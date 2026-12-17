@@ -10,6 +10,14 @@ the median; frame times are pooled over the runs and reported as p50
 and p95. Results merge into ``build/perf/results.json`` (re-running one
 step keeps the others' numbers) and ``report`` prints the table.
 
+On Linux the runs go side by side by default, each in its own slot
+(scripts/perf/slots.py): pinned cores, display, D-Bus, config and
+ports. The layout is recorded in results.json. Options:
+
+    --serial    one run at a time on the current display, unpinned
+                (the way to check a number that looks suspicious)
+    --no-soak   everything but the 10 minute soak
+
 Every app launch gets a throwaway copy of tests/config (NoDeviceDriver,
 never the real laser) and goes through scripts/perf/launch.py, which
 moves the single-instance guard off the owner's port. A launch prunes
@@ -26,7 +34,9 @@ import statistics
 import struct
 import subprocess
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
@@ -34,6 +44,7 @@ from platformdirs import user_log_dir
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import procstat
+import slots
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 PERF_DIR = ROOT / "tests" / "perf"
@@ -58,6 +69,41 @@ ACTIVE_MACHINE = "2f8f7281-9982-4473-a9b0-d72ff48630c2"
 # The ilab-614 bed, in mm, which the bench machine is given.
 BED_MM = (1400.0, 900.0)
 GUARD_PORT = 51987
+SIM_PORTS = (50200, 50207)
+# Steps whose numbers move when other runs share the machine (validated
+# against the serial reference): they run alone, unpinned.
+EXCLUSIVE: set[str] = set()
+# Set for a parallel run.
+_POOL: "slots.Pool | None" = None
+
+
+def _map(step, scratch, fn, count, kind="work"):
+    """
+    fn(scratch) `count` times, results in order: one after another in a
+    serial run, each in a slot of its own in a parallel one.
+    """
+    if _POOL is None:
+        return [fn(scratch) for _ in range(count)]
+
+    def leased(_):
+        with _POOL.lease(kind, step, step in EXCLUSIVE) as slot:
+            return fn(slot.scratch)
+
+    with ThreadPoolExecutor(max_workers=max(1, count)) as threads:
+        return list(threads.map(leased, range(count)))
+
+
+def _each(fn, items):
+    """fn(item) for every item, side by side in a parallel run."""
+    if _POOL is None:
+        return [fn(item) for item in items]
+    with ThreadPoolExecutor(max_workers=max(1, len(items))) as threads:
+        return list(threads.map(fn, items))
+
+
+def _sim_ports():
+    slot = slots.current()
+    return slot.sim_ports if slot else SIM_PORTS
 
 
 def _env(extra=None):
@@ -69,6 +115,9 @@ def _env(extra=None):
         f"{ROOT}{os.pathsep}{existing}" if existing else str(ROOT)
     )
     env.setdefault("PERF_GUARD_PORT", "51999")
+    slot = slots.current()
+    if slot:
+        env.update(slot.env)
     if extra:
         env.update(extra)
     return env
@@ -112,8 +161,8 @@ def _fresh_config(scratch, name="config", simulator=False):
         data["machine"]["driver_args"] = {
             "connection": "udp",
             "host": "127.0.0.1",
-            "port": 50200,
-            "jog_port": 50207,
+            "port": _sim_ports()[0],
+            "jog_port": _sim_ports()[1],
         }
     path.write_text(yaml.safe_dump(data), encoding="utf-8")
     return target
@@ -191,16 +240,17 @@ def cold_start(scratch):
     launch rewrites the bytecode of every touched module (20 s was
     seen once), which is a one-off, not a start.
     """
-    mark = scratch / "mapped.stamp"
-    splash_mark = scratch / "splash.stamp"
-    samples, splash_samples = [], []
-    for n in range(RUNS + 1):
+
+    def launch(scratch):
+        mark = scratch / "mapped.stamp"
+        splash_mark = scratch / "splash.stamp"
         for stamp in (mark, splash_mark):
             if stamp.exists():
                 stamp.unlink()
+        config = _fresh_config(scratch)
         started = time.time()
         proc = subprocess.run(
-            _app_cmd(_fresh_config(scratch), SCRIPTS / "mark_mapped.py"),
+            _app_cmd(config, SCRIPTS / "mark_mapped.py"),
             cwd=ROOT,
             env=_env(
                 {
@@ -215,12 +265,15 @@ def cold_start(scratch):
         if not mark.exists():
             tail = proc.stderr.decode("utf-8", "replace")[-2000:]
             raise RuntimeError(f"window never mapped:\n{tail}")
-        if n == 0:
-            continue
-        samples.append(float(mark.read_text(encoding="utf-8")) - started)
+        splash = None
         if splash_mark.exists():
-            shown = float(splash_mark.read_text(encoding="utf-8"))
-            splash_samples.append(shown - started)
+            splash = float(splash_mark.read_text(encoding="utf-8")) - started
+        return float(mark.read_text(encoding="utf-8")) - started, splash
+
+    _map("cold", scratch, launch, 1)
+    runs = _map("cold", scratch, launch, RUNS)
+    samples = [sample for sample, _ in runs]
+    splash_samples = [splash for _, splash in runs if splash is not None]
     return {
         "cold_start_s": _median(samples),
         "samples": samples,
@@ -231,16 +284,20 @@ def cold_start(scratch):
 
 def import_time_profile(scratch):
     """`-X importtime` of a start that quits at first paint."""
-    mark = scratch / "mapped.stamp"
-    proc = subprocess.run(
-        [PYTHON, "-X", "importtime"]
-        + _app_cmd(_fresh_config(scratch), SCRIPTS / "mark_mapped.py")[1:],
-        cwd=ROOT,
-        env=_env({"PERF_MARK_FILE": str(mark)}),
-        capture_output=True,
-        timeout=300,
-        check=False,
-    )
+
+    def launch(scratch):
+        mark = scratch / "mapped.stamp"
+        return subprocess.run(
+            [PYTHON, "-X", "importtime"]
+            + _app_cmd(_fresh_config(scratch), SCRIPTS / "mark_mapped.py")[1:],
+            cwd=ROOT,
+            env=_env({"PERF_MARK_FILE": str(mark)}),
+            capture_output=True,
+            timeout=300,
+            check=False,
+        )
+
+    proc = _map("importtime", scratch, launch, 1)[0]
     rows = []
     for line in proc.stderr.decode("utf-8", "replace").splitlines():
         if not line.startswith("import time:"):
@@ -333,57 +390,45 @@ ASSET_MODES = (
 
 
 def asset_imports(scratch):
-    child = scratch / "_asset_child.py"
-    child.write_text(_ASSET_CHILD, encoding="utf-8")
-    out = {}
-    for name, mode in ASSET_MODES:
+    def measure(asset):
+        name, mode = asset
         label = name if mode in ("vector", "project") else f"{name}:{mode}"
         path = PERF_DIR / name
         if not path.exists():
-            out[label] = {"error": "asset missing; see tests/perf"}
-            continue
-        times, rss, footprint = [], [], []
-        for _ in range(RUNS):
+            return label, {"error": "asset missing; see tests/perf"}
+
+        def run(scratch):
+            child = scratch / "_asset_child.py"
+            child.write_text(_ASSET_CHILD, encoding="utf-8")
+            config = _fresh_config(scratch, "import-config")
             proc = subprocess.run(
                 [PYTHON, str(child), str(path), mode, str(SCRIPTS)],
                 cwd=ROOT,
-                env=_env(
-                    {
-                        "RAYFORGE_CONFIG_DIR": str(
-                            _fresh_config(scratch, "import-config")
-                        )
-                    }
-                ),
+                env=_env({"RAYFORGE_CONFIG_DIR": str(config)}),
                 capture_output=True,
                 timeout=900,
                 check=False,
             )
-            line = next(
-                (
-                    ln
-                    for ln in proc.stdout.decode("utf-8", "replace").split(
-                        "\n"
-                    )
-                    if ln.startswith("PERFJSON")
-                ),
-                None,
-            )
-            if line is None:
-                tail = proc.stderr.decode("utf-8", "replace")[-1500:]
-                out[label] = {"error": tail}
-                break
-            data = json.loads(line[len("PERFJSON") :])
-            times.append(data["import_s"])
-            rss.append(data["rss_after"])
-            footprint.append(data["footprint_after"])
-        else:
-            out[label] = {
-                "import_s": _median(times),
-                "rss_after_mb": _median(rss) / 2**20,
-                "footprint_after_mb": _median(footprint) / 2**20,
-                "samples": times,
-            }
-    return out
+            out = proc.stdout.decode("utf-8", "replace")
+            for line in out.split("\n"):
+                if line.startswith("PERFJSON"):
+                    return json.loads(line[len("PERFJSON") :])
+            return {"error": proc.stderr.decode("utf-8", "replace")[-1500:]}
+
+        runs = _map("import", scratch, run, RUNS)
+        for data in runs:
+            if "error" in data:
+                return label, data
+        times = [d["import_s"] for d in runs]
+        return label, {
+            "import_s": _median(times),
+            "rss_after_mb": _median([d["rss_after"] for d in runs]) / 2**20,
+            "footprint_after_mb": _median([d["footprint_after"] for d in runs])
+            / 2**20,
+            "samples": times,
+        }
+
+    return dict(_each(measure, ASSET_MODES))
 
 
 # -------------------------------------------------------------- encode
@@ -404,15 +449,20 @@ def _pytest(args, timeout=1800):
     return text
 
 
-def encode(_scratch):
+def encode(scratch):
     """
     Ops generation (cold: the first build of the document) and Ruida
     encode per asset, on the send path (tests/perf/perf_encode.py), one
     fresh pytest process per run.
     """
     records = {}
-    for _ in range(RUNS):
-        text = _pytest(["tests/perf/perf_encode.py"])
+    texts = _map(
+        "encode",
+        scratch,
+        lambda _: _pytest(["tests/perf/perf_encode.py"]),
+        RUNS,
+    )
+    for text in texts:
         for line in text.splitlines():
             if line.startswith("PERFENCODE "):
                 rec = json.loads(line[len("PERFENCODE ") :])
@@ -430,7 +480,7 @@ def encode(_scratch):
     }
 
 
-def layout(_scratch):
+def layout(scratch):
     """
     Auto Layout of the 40-piece benchmark (tests/perf/perf_auto_layout,
     forty-40: the pieces of tests/perf/forty.ryp). time is the first
@@ -440,10 +490,15 @@ def layout(_scratch):
     """
     keys = ("time", "warm", "stall", "warm_stall")
     runs = []
-    for _ in range(RUNS):
-        text = _pytest(
+    texts = _map(
+        "layout",
+        scratch,
+        lambda _: _pytest(
             ["tests/perf/perf_auto_layout.py", "-k", "test_layout and forty"]
-        )
+        ),
+        RUNS,
+    )
+    for text in texts:
         line = next(ln for ln in text.splitlines() if ln.startswith("RESULT"))
         fields = dict(
             f.split("=", 1) for f in line.split() if "=" in f and "[" not in f
@@ -487,15 +542,16 @@ def _frames(runs, key):
     }
 
 
-def _canvas_runs(scratch, scene, select, extra=None):
-    runs = []
-    for _ in range(RUNS):
-        env = {"PERF_SCENE": str(PERF_DIR / scene), "PERF_FRAMES": str(FRAMES)}
-        if select:
-            env["PERF_SELECT_ALL"] = "1"
-        runs.append(
-            _run_uiscript(scratch, "ui_canvas.py", env | (extra or {}))
-        )
+def _canvas_runs(scratch, scene, select, extra=None, step="canvas"):
+    env = {"PERF_SCENE": str(PERF_DIR / scene), "PERF_FRAMES": str(FRAMES)}
+    if select:
+        env["PERF_SELECT_ALL"] = "1"
+    runs = _map(
+        step,
+        scratch,
+        lambda s: _run_uiscript(s, "ui_canvas.py", env | (extra or {})),
+        RUNS,
+    )
     first = runs[0]
     return {
         "renderer": first["renderer"],
@@ -511,11 +567,10 @@ def canvas(scratch):
     Pan and zoom frame times, before-paint to after-paint on the
     window's frame clock, pooled over the runs (scripts/perf/ui_canvas).
     """
+    measured = _each(lambda c: _canvas_runs(scratch, *c), CANVAS_SCENES)
     return {
-        f"{scene}{'+selected' if select else ''}": _canvas_runs(
-            scratch, scene, select
-        )
-        for scene, select in CANVAS_SCENES
+        f"{scene}{'+selected' if select else ''}": runs
+        for (scene, select), runs in zip(CANVAS_SCENES, measured)
     }
 
 
@@ -525,7 +580,9 @@ def renderers(scratch):
     for name in ("default", "cairo", "opengl", "vulkan"):
         extra = {} if name == "default" else {"GSK_RENDERER": name}
         try:
-            out[name] = _canvas_runs(scratch, "large.dxf", False, extra)
+            out[name] = _canvas_runs(
+                scratch, "large.dxf", False, extra, "renderers"
+            )
         except RuntimeError as e:
             out[name] = {"error": str(e)[-500:]}
     return out
@@ -542,19 +599,21 @@ def shapes(scratch):
     the longest main-thread stall during the import, pan/zoom/drag
     frames, on_motion cost and fine hit tests, idle CPU.
     """
+
+    def runs_of(scene):
+        env = {
+            "PERF_SCENE": str(PERF_DIR / scene),
+            "PERF_FRAMES": str(FRAMES),
+        }
+        return _map(
+            "shapes",
+            scratch,
+            lambda s: _run_uiscript(s, "ui_shapes.py", env),
+            RUNS,
+        )
+
     out = {}
-    for scene in SHAPES_SCENES:
-        runs = [
-            _run_uiscript(
-                scratch,
-                "ui_shapes.py",
-                {
-                    "PERF_SCENE": str(PERF_DIR / scene),
-                    "PERF_FRAMES": str(FRAMES),
-                },
-            )
-            for _ in range(RUNS)
-        ]
+    for scene, runs in zip(SHAPES_SCENES, _each(runs_of, SHAPES_SCENES)):
         stalls = [ms for r in runs for ms in r["import"]["interval_ms"]]
         first = runs[0]
         out[scene] = {
@@ -594,17 +653,16 @@ def shapes(scratch):
 
 def preview(scratch):
     """Job preview of two_layer.ryp at x16 (scripts/perf/ui_preview)."""
-    runs = [
-        _run_uiscript(
-            scratch,
-            "ui_preview.py",
-            {
-                "PERF_SCENE": str(PERF_DIR / "two_layer.ryp"),
-                "PERF_FRAMES": str(FRAMES),
-            },
-        )
-        for _ in range(RUNS)
-    ]
+    env = {
+        "PERF_SCENE": str(PERF_DIR / "two_layer.ryp"),
+        "PERF_FRAMES": str(FRAMES),
+    }
+    runs = _map(
+        "preview",
+        scratch,
+        lambda s: _run_uiscript(s, "ui_preview.py", env),
+        RUNS,
+    )
     return {
         "preview_ready_s": _median([r["preview_ready_s"] for r in runs]),
         "preview_ready_samples": [r["preview_ready_s"] for r in runs],
@@ -733,8 +791,18 @@ class _App:
 class _Simulator:
     def __init__(self, scratch):
         self.log = open(scratch / "simulator.log", "wb")  # noqa: SIM115
+        port, jog_port = _sim_ports()
         self.proc = subprocess.Popen(
-            [PYTHON, str(SIMULATOR), "--host", "127.0.0.1"],
+            [
+                PYTHON,
+                str(SIMULATOR),
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(port),
+                "--jog-port",
+                str(jog_port),
+            ],
             cwd=ROOT,
             env=_env(),
             stdout=self.log,
@@ -792,27 +860,31 @@ def idle(scratch):
     and wakeups/s of the app's process tree (never the simulator's),
     and top's POWER, which is Activity Monitor's Energy Impact.
     """
-    if not _port_free(50200):
-        return {"error": "UDP/TCP 50200 is taken; is a simulator running?"}
-    out = {}
-    for name, variant in IDLE_VARIANTS.items():
-        runs = []
-        for _ in range(RUNS):
+
+    def measure(named):
+        name, variant = named
+
+        def run(scratch):
+            if not _port_free(_sim_ports()[0]):
+                raise RuntimeError("the simulator's port is taken")
             sim = _Simulator(scratch) if variant["simulator"] else None
             app = _App(scratch, **variant)
             try:
                 ready = app.wait_ready()
                 time.sleep(5.0)
-                runs.append(_window(app.proc.pid, IDLE_S) | ready)
+                return _window(app.proc.pid, IDLE_S) | ready
             finally:
                 app.close()
                 if sim:
                     sim.close()
-        out[name] = {
+
+        runs = _map("idle", scratch, run, RUNS, kind="light")
+        return name, {
             k: _median([r[k] for r in runs if r[k] is not None])
             for k in ("cpu_pct", "wakeups_per_s", "energy", "footprint_mb")
         } | {"connected": runs[0]["connected"], "runs": runs}
-    return out
+
+    return dict(_each(measure, list(IDLE_VARIANTS.items())))
 
 
 def soak(scratch):
@@ -820,8 +892,8 @@ def soak(scratch):
     Memory over SOAK_MIN minutes idle, connected to the simulator with
     large.dxf open: the footprint of the process tree every 30 s.
     """
-    runs = []
-    for _ in range(int(os.environ.get("PERF_SOAK_RUNS", "1"))):
+
+    def run(scratch):
         sim = _Simulator(scratch)
         app = _App(scratch, simulator=True, scene="large.dxf")
         try:
@@ -846,17 +918,18 @@ def soak(scratch):
             app.close()
             sim.close()
         first, last = series[0], series[-1]
-        runs.append(
-            {
-                "minutes": last[0] / 60,
-                "footprint_start_mb": first[1],
-                "footprint_end_mb": last[1],
-                "growth_mb": last[1] - first[1],
-                "main_rss_start_mb": first[3],
-                "main_rss_end_mb": last[3],
-                "series": series,
-            }
-        )
+        return {
+            "minutes": last[0] / 60,
+            "footprint_start_mb": first[1],
+            "footprint_end_mb": last[1],
+            "growth_mb": last[1] - first[1],
+            "main_rss_start_mb": first[3],
+            "main_rss_end_mb": last[3],
+            "series": series,
+        }
+
+    count = int(os.environ.get("PERF_SOAK_RUNS", "1"))
+    runs = _map("soak", scratch, run, count, kind="light")
     return {
         k: _median([r[k] for r in runs])
         for k in ("footprint_start_mb", "footprint_end_mb", "growth_mb")
@@ -1157,8 +1230,52 @@ STEPS = {
 DEFAULT = [s for s in STEPS if s != "renderers"]
 
 
+def _parallel_possible():
+    if not sys.platform.startswith("linux") or slots.xvfb_path() is None:
+        return False
+    return bool(shutil.which("dbus-daemon")) and len(slots.layout()[0]) >= 2
+
+
+def _run_steps(wanted, scratch, merged, store):
+    """Every step but report, together in a parallel run."""
+    lock = threading.Lock()
+    failed = []
+
+    def run(key):
+        print(f"--- {key} ---", flush=True)
+        try:
+            result = STEPS[key](scratch)
+        except Exception as e:  # the other steps still run
+            if _POOL is None:
+                raise
+            with lock:
+                failed.append(f"{key}: {e}")
+            return
+        result["measured_at"] = time.strftime("%Y-%m-%d %H:%M")
+        with lock:
+            merged[key] = result
+            print(key, json.dumps(result, default=str)[:2000], flush=True)
+            # Written after every step, so an interrupted run keeps
+            # what it measured.
+            store.write_text(
+                json.dumps(merged, indent=2, default=str), encoding="utf-8"
+            )
+
+    _each(run, [k for k in wanted if k != "report"])
+    return failed
+
+
 def main(argv):
-    wanted = argv[1:] or DEFAULT
+    global _POOL
+    options = {a for a in argv[1:] if a.startswith("--")}
+    wanted = [a for a in argv[1:] if not a.startswith("--")] or list(DEFAULT)
+    if options - {"--serial", "--no-soak"}:
+        print("options: --serial, --no-soak")
+        return 2
+    for key in wanted:
+        if key not in STEPS:
+            print(f"unknown step {key!r}; known: {', '.join(STEPS)}")
+            return 2
     scratch = ROOT / "build" / "perf"
     scratch.mkdir(parents=True, exist_ok=True)
     store = scratch / "results.json"
@@ -1168,26 +1285,52 @@ def main(argv):
             merged = json.loads(store.read_text(encoding="utf-8"))
         except ValueError:
             merged = {}
-    for key in wanted:
-        if key not in STEPS:
-            print(f"unknown step {key!r}; known: {', '.join(STEPS)}")
-            return 2
+    if "--no-soak" in options:
+        wanted = [k for k in wanted if k != "soak"]
+        # An earlier soak must not read as part of this run.
+        merged.pop("soak", None)
+    parallel = "--serial" not in options and _parallel_possible()
+    started = time.time()
     with _KeepLogs(scratch):
-        for key in wanted:
-            print(f"--- {key} ---", flush=True)
-            if key == "report":
-                report(scratch, merged)
-                continue
-            merged[key] = STEPS[key](scratch)
-            merged[key]["measured_at"] = time.strftime("%Y-%m-%d %H:%M")
-            print(json.dumps(merged[key], default=str)[:2000], flush=True)
-            # Written after every step, so an interrupted run keeps
-            # what it measured.
-            store.write_text(
-                json.dumps(merged, indent=2, default=str), encoding="utf-8"
-            )
-    print(f"\nwrote {store}")
-    return 0
+        if parallel:
+            with slots.Pool(scratch) as pool:
+                _POOL = pool
+                try:
+                    failed = _run_steps(wanted, scratch, merged, store)
+                finally:
+                    _POOL = None
+                    schedule = {
+                        "slots": pool.describe(),
+                        "exclusive_steps": sorted(EXCLUSIVE),
+                        "runs": [
+                            r
+                            | {
+                                "start": round(r["start"] - started, 1),
+                                "end": round(r["end"] - started, 1),
+                            }
+                            for r in pool.records
+                        ],
+                    }
+        else:
+            failed = _run_steps(wanted, scratch, merged, store)
+            schedule = {}
+    merged["schedule"] = {
+        "mode": "parallel" if parallel else "serial",
+        "steps": [k for k in wanted if k != "report"],
+        "wall_s": round(time.time() - started, 1),
+    } | schedule
+    store.write_text(
+        json.dumps(merged, indent=2, default=str), encoding="utf-8"
+    )
+    if "report" in wanted:
+        report(scratch, merged)
+    print(
+        f"\nwrote {store} ({merged['schedule']['mode']}, "
+        f"{merged['schedule']['wall_s']:.0f} s)"
+    )
+    for failure in failed:
+        print(f"FAILED {failure}")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
