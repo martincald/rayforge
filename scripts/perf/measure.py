@@ -482,6 +482,7 @@ def _frames(runs, key):
         # Intervals over 1.5 vsyncs at 60 Hz: a frame was missed.
         "missed": sum(1 for ms in intervals if ms > 25.0),
         "tail_max_ms": max(tail) if tail else 0.0,
+        "per_run_p50_ms": [_pct(r[key]["frame_ms"], 0.5) for r in runs],
         "per_run_p95_ms": [_pct(r[key]["frame_ms"], 0.95) for r in runs],
     }
 
@@ -606,6 +607,7 @@ def preview(scratch):
     ]
     return {
         "preview_ready_s": _median([r["preview_ready_s"] for r in runs]),
+        "preview_ready_samples": [r["preview_ready_s"] for r in runs],
         "segments": runs[0]["segments"],
         "job_s": runs[0]["total_s"],
         "play": _frames(runs, "play"),
