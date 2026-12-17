@@ -1,4 +1,5 @@
 import asyncio
+import errno
 import logging
 
 import asyncudp
@@ -270,7 +271,9 @@ class TestUdpTransportIntegration:
         """
         mocker.patch(
             "swiftcut.machine.transport.udp.asyncudp.create_socket",
-            side_effect=OSError(10048, "Only one usage of each socket"),
+            side_effect=OSError(
+                errno.EADDRINUSE, "Only one usage of each socket"
+            ),
         )
         transport = UdpTransport(
             host="127.0.0.1", port=1234, local_port=40200
