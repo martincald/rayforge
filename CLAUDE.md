@@ -125,6 +125,23 @@ Never invent opcodes or byte layouts.
 
 ## 10. Environment and baselines
 
+- Linux server (primary development machine; AlmaLinux, x86_64). pixi
+  is at `~/.pixi/bin/pixi`.
+  - Test: `pixi run test`. Its OAuth port test fails while another
+    process holds port 8765.
+  - Lint without rewriting files (`pixi run lint` reformats the tree,
+    protected paths included): `pixi run python -m ruff check swiftcut
+    tests scripts`; `pixi run python -m pyright`.
+  - Headless display: `scripts/with_xvfb.sh <command>` (needs `pixi
+    global install xorg-xvfb-server`).
+  - Bench: `scripts/with_xvfb.sh pixi run bench`. Baseline:
+    docs/PERF_AUDIT_SERVER.md; compare server before with server after.
+  - UI tests: `DBUS_SESSION_BUS_ADDRESS=disabled: scripts/with_xvfb.sh
+    pixi run uitest <files>`.
+- Mac packages are built only by GitHub Actions
+  (.github/workflows/build-mac.yml and release-pkg.yml). Mac-only
+  behaviour (USB link, GPU rendering, the .app, PKG install) is
+  NEEDS-OWNER on a lab Mac.
 - macOS: pixi (`pixi run format | lint | test`).
 - Windows: pixi does not solve win-64; use the scratchpad win-64 env
   (conda-forge pyvips). Launch: `run.bat app` (console) or `run.bat
