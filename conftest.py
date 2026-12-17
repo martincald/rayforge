@@ -56,4 +56,5 @@ def pytest_xdist_auto_num_workers(config):
         ram = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
     except (AttributeError, OSError, ValueError):
         return min(cores, 2)
-    return max(1, min(cores, round(ram / 2**30) // 3))
+    # More than 12 gains nothing here (about 60 s from 8 workers up).
+    return max(1, min(cores, round(ram / 2**30) // 3, 12))
