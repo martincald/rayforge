@@ -161,3 +161,65 @@ and `dpkg-buildpackage` and `dch` are not installed. Not fixed.
 | GPU frame times | none on the server (software Cairo); `pixi run bench canvas shapes` on a lab Mac |
 | .app start time and size | none here; time it on a lab Mac with the installed PKG |
 | PKG install | CI job running `scripts/test_pkg.sh` on a macOS runner (`release-pkg.yml`), then a lab Mac |
+
+## GitHub Actions Mac build
+
+`.github/workflows/build-mac.yml`: job `test` (`pixi run test` on
+`macos-26`, arm64), then job `pkg` (`pixi run build-pkg`), which needs
+it. No bench, no VERSION bump, tag or push.
+
+**How to trigger**
+
+- Push a `v*` tag. From this server: `pixi run version-bump --changelog
+  patch` (bumps, commits and tags), then
+  `git push origin HEAD v<version>`. The workflow file only has to be in
+  the tagged commit.
+- Manually: GitHub only offers "Run workflow" when the file is on the
+  **default branch**, which is `main` and is not SwiftCut. Either make
+  the SwiftCut branch the default, or add the file to `main`; then
+  `gh workflow run build-mac.yml --ref <branch>`.
+
+**Where to download:** the run's page, under Artifacts:
+`SwiftCut-<version>-pkg` and `SwiftCut-<version>-dmg` (zipped).
+
+**Overlap to decide on:** `release-pkg.yml` already runs on `v*` tags,
+builds the same PKG, installs it with `scripts/test_pkg.sh`, signs when
+secrets exist and publishes a GitHub Release, without running tests. A
+tag push now builds the PKG twice. `build-macos-universal.yml` and
+`lint-test.yml` also run on tags. Suggested: keep one PKG workflow, for
+example `release-pkg.yml` with the `test` job added. Nothing existing
+was changed.
+
+**Unverified (NEEDS-OWNER: first real run)**
+
+- Nothing has run on macOS. The only earlier `Release PKG` run failed
+  because GitHub assigned no runner.
+- The test suite on the runner (3 cores, 7 GB). The flaky lifecycle test
+  and the job-preview teardown error seen on Linux would block the PKG if
+  they also happen there.
+- `version.py check` stops a build whose VERSION is already tagged on an
+  earlier commit: a manual run after a release needs a version bump first.
+
+**Owner-machine assumptions in `scripts/mac/`:** none breaks the
+`--pixi` build used here, so nothing was changed.
+
+| file:line | assumption | on a clean runner |
+| --- | --- | --- |
+| `mac_build.sh:138-143` | `.mac_env` (not in git, written by `mac_setup.sh`) | Homebrew path only; skipped with `--pixi` |
+| `mac_build.sh:379-600` | Homebrew under `/opt/homebrew` or `/usr/local` | skipped with `--pixi` |
+| `mac_setup.sh:93-113`, `Brewfile` | Homebrew | not used |
+| `mac_create_icon.sh:6,35` | `rsvg-convert` from brew | comes from the pixi env's librsvg |
+| `mac_build.sh:688-705` | signing identity in a keychain | only when `DEVELOPER_ID_APP` is set |
+| `mac_pkg.sh:105-107` | notarytool keychain profile | only when signing |
+
+**Signing, later** (`mac_pkg.sh:11-20,42-58`): `DEVELOPER_ID_APP`,
+`DEVELOPER_ID_INSTALLER`, `NOTARY_KEYCHAIN_PROFILE`. A runner has no
+keychain entries, so it also needs what `release-pkg.yml` imports:
+`MACOS_CERTIFICATES_P12`, `MACOS_CERTIFICATES_PASSWORD`,
+`NOTARY_APPLE_ID`, `NOTARY_TEAM_ID`, `NOTARY_PASSWORD`. None of these
+secrets was listed for the repository today.
+
+**Should `pixi run release` on the Mac change now?** No. It is still
+right if a Mac returns. Without one, use `version-bump` and push the
+tag (above). Do not run both `release` and the workflow for the same
+version and expect identical packages: each builds its own.

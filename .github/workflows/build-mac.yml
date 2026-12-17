@@ -1,0 +1,81 @@
+name: Build Mac PKG
+
+# Tests SwiftCut on an Apple Silicon runner, then builds the unsigned
+# DMG and PKG from the commit that triggered the run. It never bumps
+# VERSION, tags or pushes. Downloads are the run's artifacts.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests (macOS arm64)
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Install Pixi
+        # setup-pixi has no v0 major tag: pinned to an exact release.
+        uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          pixi-version: v0.87.0
+          locked: true
+          cache: true
+
+      - name: Compile translations
+        run: pixi run --locked compile-translations
+
+      - name: Run tests
+        run: pixi run --locked test
+
+  pkg:
+    name: Build the unsigned PKG
+    needs: test
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # The build number counts every commit, and the version
+          # check (scripts/version.py) needs the release tags.
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Install Pixi
+        uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          pixi-version: v0.87.0
+          locked: true
+          cache: true
+
+      - name: Build the app, the DMG and the PKG
+        run: pixi run --locked build-pkg
+
+      - name: Read the version
+        id: version
+        run: echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the PKG
+        uses: actions/upload-artifact@v7
+        with:
+          name: SwiftCut-${{ steps.version.outputs.version }}-pkg
+          path: dist/SwiftCut-*.pkg
+          if-no-files-found: error
+
+      - name: Upload the DMG
+        uses: actions/upload-artifact@v7
+        with:
+          name: SwiftCut-${{ steps.version.outputs.version }}-dmg
+          path: dist/SwiftCut.dmg
+          if-no-files-found: error
