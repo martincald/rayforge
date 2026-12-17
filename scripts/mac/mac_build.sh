@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [ "$(uname -s)" != Darwin ]; then
+    echo "The Mac app, DMG and PKG can only be built on macOS." >&2
+    exit 1
+fi
+
 DO_BUILD=0
 DO_BUNDLE=0
 DO_DMG=0

@@ -7,6 +7,11 @@
 #   git push origin HEAD v<version>
 set -euo pipefail
 
+if [ "$(uname -s)" != Darwin ]; then
+    echo "A release can only be built on macOS; nothing was changed." >&2
+    exit 1
+fi
+
 LEVEL=${1:?usage: pixi run release patch|minor|major}
 python scripts/version.py bump --changelog "$LEVEL"
 bash scripts/mac/mac_build.sh --pixi --all
