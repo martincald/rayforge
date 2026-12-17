@@ -4,10 +4,15 @@ import multiprocessing
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 # MUST be set before any rayforge imports to isolate config directories
-_TEST_CONFIG_DIR = Path(tempfile.gettempdir()) / "rayforge_test_config"
+# One directory per pytest-xdist worker: each session removes its own.
+_WORKER = os.environ.get("PYTEST_XDIST_WORKER", "")
+_TEST_CONFIG_DIR = (
+    Path(tempfile.gettempdir()) / f"rayforge_test_config{_WORKER}"
+)
 os.environ["RAYFORGE_CONFIG_DIR"] = str(_TEST_CONFIG_DIR)
 
 try:
@@ -285,6 +290,13 @@ def clean_context_singleton():
     gc.collect()
 
 
+async def _wait_for_tasks(task_mgr, timeout=5.0):
+    """Lets tasks that are finishing leave the manager."""
+    deadline = time.monotonic() + timeout
+    while task_mgr.has_tasks() and time.monotonic() < deadline:
+        await asyncio.sleep(0.01)
+
+
 @pytest_asyncio.fixture(scope="function")
 async def task_mgr():
     """
@@ -305,6 +317,7 @@ async def task_mgr():
     )
 
     yield tm
+    await _wait_for_tasks(tm)
     if tm.has_tasks():
         pytest.fail("Task manager still has tasks at end of test.")
     tm.shutdown()
@@ -350,6 +363,7 @@ async def context_initializer(tmp_path, task_mgr, monkeypatch):
 
     # 4. Teardown: shutdown and fully reset the context singleton and globals
     # This is crucial for test isolation.
+    await _wait_for_tasks(task_mgr)
     if task_mgr.has_tasks():
         pytest.fail("Task manager still has tasks at end of test.")
 
@@ -406,6 +420,7 @@ def lite_context(tmp_path, task_mgr, monkeypatch):
     context._dialect_mgr = DialectManager(temp_dialect_dir)
     yield context
 
+    task_mgr.wait_until_settled(5000)
     if task_mgr.has_tasks():
         pytest.fail("Task manager still has tasks at end of test.")
     context_module._context_instance = None

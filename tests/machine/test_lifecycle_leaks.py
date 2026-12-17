@@ -31,6 +31,14 @@ def _threads() -> list[str]:
     return sorted(t.name for t in threading.enumerate())
 
 
+def _without_pool_threads(names: list[str]) -> list[str]:
+    """
+    Drops asyncio's own executor threads: a capped pool that starts
+    another one whenever none happens to be idle, which is no leak.
+    """
+    return [n for n in names if not n.startswith("asyncio_")]
+
+
 def _tasks(loop=None) -> int:
     current = asyncio.current_task()
     return len(
@@ -104,7 +112,9 @@ async def test_switching_machines_leaves_no_task_or_thread(
         await _switch(lite_context, task_mgr, ilab_614)
     await _settle()
 
-    assert _threads() == threads
+    assert _without_pool_threads(_threads()) == _without_pool_threads(
+        threads
+    )
     assert await _loop_tasks(task_mgr) == tasks
     await lite_context.machine_mgr.shutdown()
 

@@ -1562,8 +1562,12 @@ async def test_run_blob_matches_encoder_and_export(driver, tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_run_dumps_sent_blob_to_temp_file(driver):
+async def test_run_dumps_sent_blob_to_temp_file(
+    driver, monkeypatch, tmp_path
+):
     """Every run leaves the exact sent blob in the temp directory."""
+    # Its own temp directory: other workers' runs write the same name.
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     client = StubJobClient()
     driver._client = cast(RuidaClient, client)
 

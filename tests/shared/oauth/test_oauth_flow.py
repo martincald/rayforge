@@ -79,9 +79,9 @@ class TestOAuthFlowStart:
             authorize_url="https://example.com/authorize",
             token_url="https://example.com/token",
             client_id="test-app",
-            redirect_port=8765,
         )
-        blocker = HTTPServer(("127.0.0.1", 8765), _OAuthCallbackHandler)
+        blocker = HTTPServer(("127.0.0.1", 0), _OAuthCallbackHandler)
+        config.redirect_port = blocker.server_port
 
         try:
             flow = OAuthFlow(config)

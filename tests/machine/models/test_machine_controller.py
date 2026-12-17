@@ -101,6 +101,9 @@ def _ruida_controller(lite_context):
     machine.driver_args = {"host": "192.168.1.100"}
     # Never let a test dial out to a real machine.
     machine.auto_connect = False
+    # Otherwise the manager makes a second controller on first use, whose
+    # background rebuild resets the machine's status mid-test.
+    lite_context.machine_mgr.controllers[machine.id] = controller
     return machine, controller
 
 
