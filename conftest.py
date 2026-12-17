@@ -9,7 +9,8 @@ import pytest
 # imports swiftcut.config: the addon tests do not load tests/conftest.py,
 # and without it they wrote to the user's real config dir.
 os.environ["RAYFORGE_CONFIG_DIR"] = str(
-    Path(tempfile.gettempdir()) / "rayforge_test_config"
+    Path(tempfile.gettempdir())
+    / f"rayforge_test_config{os.environ.get('PYTEST_XDIST_WORKER', '')}"
 )
 
 _root_dir = Path(__file__).parent
@@ -42,3 +43,17 @@ def no_builtin_recipe_sync(monkeypatch):
     from swiftcut import config
 
     monkeypatch.setattr(config, "BUILTIN_RECIPES_FILE", None)
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_xdist_auto_num_workers(config):
+    """
+    Workers for ``-n auto``: one per core, but no more than one per
+    3 GB of RAM (2 on an 8 GB machine). ``-n 0`` runs serially.
+    """
+    cores = os.cpu_count() or 1
+    try:
+        ram = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+    except (AttributeError, OSError, ValueError):
+        return min(cores, 2)
+    return max(1, min(cores, round(ram / 2**30) // 3))
