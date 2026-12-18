@@ -67,3 +67,22 @@ def obb_intersects_aabb(
     # If no separating axis was found after checking all axes, the
     # polygons must be intersecting.
     return True
+
+
+def aabb_overlaps_rect(
+    box: tuple[float, float, float, float], rect: Graphene.Rect
+) -> bool:
+    """
+    Whether an axis-aligned box (x, y, width, height) and a rectangle
+    overlap, touching included: the answer obb_intersects_aabb gives for
+    that box's four corners, without building them (every separating axis
+    of two axis-aligned boxes is one of the world axes).
+    """
+    x, y, w, h = box
+    rx, ry = rect.get_x(), rect.get_y()
+    return (
+        x <= rx + rect.get_width()
+        and rx <= x + w
+        and y <= ry + rect.get_height()
+        and ry <= y + h
+    )

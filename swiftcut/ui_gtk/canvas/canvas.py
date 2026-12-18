@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import math
+import time
 from collections.abc import Callable, Generator
 from enum import Enum, auto
 from typing import (
@@ -26,7 +27,7 @@ from ..shared.keyboard import (
 from . import snapping, transform
 from .cursor import get_cursor_for_region
 from .element import CanvasElement
-from .intersect import obb_intersects_aabb
+from .intersect import aabb_overlaps_rect
 from .multiselect import MultiSelectionGroup
 from .overlays import (
     render_angle_readout,
@@ -132,6 +133,8 @@ class Canvas(Gtk.DrawingArea):
         self._selection_just_changed: bool = False
         self._selection_group: MultiSelectionGroup | None = None
         self._framing_selection: bool = False
+        self._framing_notified_at = 0.0
+        self._framing_notice_id: int | None = None
         self._selection_frame_rect: Rect | None = None
         self._selection_before_framing: set[CanvasElement] = set()
         # The lasso's points in pixels while Alt frames freehand.
@@ -1708,10 +1711,11 @@ class Canvas(Gtk.DrawingArea):
         self.set_cursor(Gdk.Cursor.new_from_name("default"))
         self.queue_draw()
 
-    def _sync_selection_state(self):
+    def _sync_selection_state(self, notify: bool = True):
         """
         Synchronizes the internal selection state with the current `selected`
-        flags on elements.
+        flags on elements, and reports it (selection_changed) unless
+        notify is off: the rubber band reports at a limited rate.
         """
         selected = self.get_selected_elements()
 
@@ -1729,20 +1733,53 @@ class Canvas(Gtk.DrawingArea):
         else:
             self._selection_group = None
 
+        if notify:
+            self._send_selection_changed(selected)
+        self.queue_draw()
+
+    def _send_selection_changed(self, selected: list[CanvasElement]):
+        self._cancel_framing_notice()
+        self._framing_notified_at = time.monotonic()
         # The active_element is the single, primary item in the selection.
         self.active_element_changed.send(self, element=self._active_elem)
         # The selection_changed signal reports the entire group.
         self.selection_changed.send(
             self, elements=selected, active_element=self._active_elem
         )
-        self.queue_draw()
 
-    def _finalize_selection_state(self):
+    #: Shortest time between two selection_changed signals while a
+    #: rubber band is dragged: each one refreshes the properties panel and
+    #: the layer cards, which walk every selected item. The release always
+    #: reports the final selection.
+    FRAMING_NOTICE_S = 0.1
+
+    def _notify_framing_selection(self):
+        """The rubber band changed the selection: report it, rate limited."""
+        due = self._framing_notified_at + self.FRAMING_NOTICE_S
+        notify = time.monotonic() >= due
+        self._finalize_selection_state(notify=notify)
+        if not notify and self._framing_notice_id is None:
+            self._framing_notice_id = GLib.timeout_add(
+                max(1, int((due - time.monotonic()) * 1000) + 1),
+                self._on_framing_notice,
+            )
+
+    def _on_framing_notice(self) -> bool:
+        self._framing_notice_id = None
+        self._send_selection_changed(self.get_selected_elements())
+        return GLib.SOURCE_REMOVE
+
+    def _cancel_framing_notice(self):
+        if self._framing_notice_id is not None:
+            GLib.source_remove(self._framing_notice_id)
+            self._framing_notice_id = None
+
+    def _finalize_selection_state(self, notify: bool = True):
         """
         Fully updates the selection state after a user interaction, including
         resetting the interaction mode to its default.
         """
-        self._sync_selection_state()
+        self._sync_selection_state(notify=notify)
 
         selected = self.get_selected_elements()
         self._selection_mode = SelectionMode.NONE
@@ -1781,17 +1818,11 @@ class Canvas(Gtk.DrawingArea):
         ]
         chosen = set()
         for elem in selectable:
-            x, y, w, h = elem.get_world_bounding_box()
-            elem_corners = [
-                (x, y),
-                (x + w, y),
-                (x + w, y + h),
-                (x, y + h),
-            ]
             # Select if it intersects or was part of the initial set
-            # in shift-mode.
-            if elem in self._selection_before_framing or obb_intersects_aabb(
-                elem_corners, selection_rect
+            # in shift-mode. (The box is axis-aligned: the plain overlap
+            # test is the same answer as the separating-axis one.)
+            if elem in self._selection_before_framing or aabb_overlaps_rect(
+                elem.get_world_bounding_box(), selection_rect
             ):
                 chosen.add(elem)
         chosen = self._selection_units(chosen)
@@ -1802,7 +1833,7 @@ class Canvas(Gtk.DrawingArea):
                 selection_changed = True
 
         if selection_changed:
-            self._finalize_selection_state()
+            self._notify_framing_selection()
 
     def _apply_lasso_selection(self):
         """

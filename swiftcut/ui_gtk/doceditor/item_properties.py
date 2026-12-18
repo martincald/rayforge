@@ -169,10 +169,18 @@ class DocItemPropertiesWidget(Gtk.Box):
         same = len(new_items) == len(self.items) and all(
             a is b for a, b in zip(new_items, self.items)
         )
+        # Only the items that left lose the receivers and only the ones
+        # that arrived get them: a rubber band that grows the selection
+        # by a few items does not reconnect the thousand it holds.
+        old_ids = {id(item) for item in self.items}
+        new_ids = {id(item) for item in new_items}
         if not same:
             for item in self.items:
-                item.updated.disconnect(self._on_item_data_changed)
-                item.transform_changed.disconnect(self._on_item_data_changed)
+                if id(item) not in new_ids:
+                    item.updated.disconnect(self._on_item_data_changed)
+                    item.transform_changed.disconnect(
+                        self._on_item_data_changed
+                    )
 
         self.items = new_items
 
@@ -188,8 +196,9 @@ class DocItemPropertiesWidget(Gtk.Box):
 
         if not same:
             for item in self.items:
-                item.updated.connect(self._on_item_data_changed)
-                item.transform_changed.connect(self._on_item_data_changed)
+                if id(item) not in old_ids:
+                    item.updated.connect(self._on_item_data_changed)
+                    item.transform_changed.connect(self._on_item_data_changed)
 
         # The refresh below shows the current state, so a pending one is
         # redundant.
