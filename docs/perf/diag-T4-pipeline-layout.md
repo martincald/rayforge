@@ -7,16 +7,40 @@ cProfile of `_reattach`, and the `DIAG_FASTFANOUT=1` experiment),
 `layout_t4.py` (offline profile of `shared.placement.arrange` on the
 argument tuple of a real Auto Layout run, pickled by `diag_t4.py`),
 `layout_cull_t4.py`, `layout_proto_t4.py`.
-Raw outputs: `/tmp/claude-1001/s/371748794034/scratchpad/diagT4/` (not committed).
+Compact data of every run (counts, sends, records; samples stripped):
+`docs/perf/diag-T4-data.json`. Raw outputs (with samples and cProfile):
+`/tmp/claude-1001/s/371748794034/scratchpad/diagT4/` (not committed).
+
+How to run (the `dbus-run-session` and private state dir are needed when
+another SwiftCut runs, else the app exits rc 0 with "No window created"):
+
+    XDG_STATE_HOME=<private dir> PERF_GUARD_PORT=<free port> [DIAG_CPROFILE=1] \
+      [DIAG_FASTFANOUT=1] dbus-run-session -- scripts/with_xvfb.sh pixi run \
+      python scripts/perf/diag/run_t4.py N <outdir> \
+      job_ready_recalculate,job_ready_after_edit,ruida_encode,auto_layout
+
+`auto_layout` also writes `<outdir>/layout_args_<pieces>.pkl`, the input of
+`layout_t4.py`, `layout_cull_t4.py` and `layout_proto_t4.py`.
 
 Method notes. Same fixture, same document state as the baseline (the actions
 that were undone in the baseline are skipped, and the job SHA-256 after
 `job_ready_after_edit` equals the baseline's at N=100, 300, 1000 and 3000:
 the instrumentation does not change the job). Other diagnosis agents ran apps
 at the same time, so absolute times carry a few tens of percent of noise;
-exponents and shares do not. Counts are exact. "Share" = wall of the function
+exponents and shares do not. Counts are exact for the signals and functions
+that were reached (see the caveats below). "Share" = wall of the function
 (from the monkeypatch timers) over the action's `job_ready_ms` or over the
 main thread's callback time, as stated.
+
+Caveats of the instrumentation, found in review. (1) The uiscript runs after
+the window exists, so class patches do not reach bound methods that were
+connected to a signal earlier: `IntentController._on_doc_changed`,
+`Pipeline._on_wp_output` and `ViewManager.on_workpiece_artifact_ready` read 0
+or none in the data and are not measured; the number of doc events that reach
+the controller is therefore known only through its `_schedule_rebuild` calls
+(one per action). (2) In the runs before `h1000`, `_on_completed` and
+`_on_batch_progress` were wrapped twice (counts and walls doubled); the
+committed JSON and the numbers in this page are halved/corrected.
 
 ## 1. Where the pipeline's compute really runs
 
@@ -31,8 +55,11 @@ main thread's callback time, as stated.
   (`schedule_on_main_thread`, line 523). All N workpiece nodes are completed
   and reattached in every generation, changed or not (counts below).
 - So the wall of a rebuild is mostly the main thread draining N callbacks:
-  `run_intent` shows 8.5 s of wall at N=3000 with 0.003 s of CPU in the
-  worker thread; the rest is waiting for the GIL the main thread holds.
+  `run_intent` shows 9.1 s of wall at N=3000 with 0.003 s of CPU in the
+  worker thread. That this is waiting for the GIL (and for the queue) is
+  supported by the experiment below: with the main thread's fan-out routed,
+  the same `run_intent` takes 1.0 s (N=3000) and 0.29 s (N=1000, 1.27 s
+  before).
 - Auto Layout: `NestLayoutStrategy` is built on the main thread
   (22 ms at N=1000), then `arrange` runs in a worker **process**
   (`layout_cmd.py:366`, `run_process`), the result is applied on the main
@@ -53,10 +80,11 @@ Per-rebuild counts (identical in every action at that N; N=1000 shown):
 | `_compute_token` | 1000 (+6 aggregate) | same | 0.026-0.028 s |
 | compute-cache misses (nodes with progress "start" messages, 9 per computed node) | 0 | about 333 (2997 msgs) | the speed edit changes one layer of three; import 1000 misses (9000 msgs) |
 | compute-cache hits | 1000 | about 667 | inferred from progress messages (raygeo exposes no hit counter) |
-| `_on_completed` (workpiece nodes) | 1000 | 1000 | hits and misses alike |
+| `_on_completed` (workpiece nodes; 1006 incl. step/job) | 1000 | 1000 | hits and misses alike |
 | `_reattach` on the main thread | 1005 | 1005 | 1.59 s / 1.64 s wall, 1.45 s CPU |
-| `_on_batch_progress` calls (rayon thread, each queues a main-thread call) | 4074 | 10068 | `_update_rebuild_progress` 0.06 s / 0.24 s |
-| `schedule_on_main_thread` calls | 3044 | 6041 | |
+| `_on_batch_progress` calls (rayon thread, each queues a main-thread call) | 2037 | 5034 | `_update_rebuild_progress` the same count, 0.055 s / 0.245 s |
+| `schedule_on_main_thread` calls | 3044 | 6041 | = N reattach + 1 per progress message + a few |
+| `_update_actions_and_ui` (mainwindow.py:1892, per task update) | 341 | 360 | each builds the workpiece list twice, see P2 |
 
 ### Ranked causes (N=1000 unless stated)
 
@@ -84,19 +112,26 @@ only the receiver of that workpiece; `DIAG_FASTFANOUT=1`, no product change,
 same job SHA-256):
 `job_ready_recalculate` 1743 -> 577 ms (N=1000), 16920 -> 2465 ms (N=3000);
 `job_ready_after_edit` 2239 -> 1145 ms and 17157 -> 3434 ms;
-longest stall 978 -> 305 ms (N=1000); settle after recalculate
+longest main-thread stall 978 -> 305 ms (N=1000) and 11260 -> 1494 ms
+(N=3000; baseline 12800 ms, target 250 ms at 3000); settle after recalculate
 9.2 s -> 4.3 s (N=1000), 75 s -> 19.6 s (N=3000).
 
-**P2. `doc.all_workpieces` rebuilt per callback.** Fact:
-`view_manager.py:433-435` does
-`any(wp.uid == workpiece.uid for wp in doc.all_workpieces)` in
-`on_workpiece_artifact_ready`; `Doc.all_workpieces` (`core/doc.py:355`) walks
-the whole tree and builds an N-item list (`Item.get_descendants`,
-`core/item.py:736`). Two getter calls per `_reattach` (2048 at N=1000).
-Measured 0.20 s at N=1000 (12 % of `_reattach`), 1.9 s at N=3000, and after P1
-is removed it is the largest left: 1.55 s of the 1.6 s `_reattach` at N=3000
-(97 % of it; exponent 2.0). Trivial to fix with a uid index (the controller
-already keeps `_workpieces_by_uid`, `intent_controller.py:692-698`).
+**P2. `doc.all_workpieces` rebuilt per callback, from three sites.** Fact:
+`Doc.all_workpieces` (`core/doc.py:355`) walks the whole tree and builds an
+N-item list (`Item.get_descendants`, `core/item.py:736`). Callers at
+N=1000 (caller attribution with `sys._getframe`, `h1000`; per action):
+`view_manager.py:434` (`any(wp.uid == workpiece.uid for wp in doc.all_workpieces)`
+in `on_workpiece_artifact_ready`, once per workpiece): 1000 calls, 0.083-0.089 s;
+`core/doc.py:511 has_workpiece()` (`bool(self.all_workpieces)`, called twice per
+UI refresh from `mainwindow.py:1831,1834`): 682-720 calls, 0.084-0.095 s;
+`mainwindow.py:1892` in `_update_actions_and_ui`: 341-360 calls, 0.030 s.
+Total 0.20 s at N=1000, about 13 % of the 1.5 s `_reattach` wall; the share
+under `view_manager.py:434` alone is 5-6 %. At N=3000 the total is 1.9 s
+(6031 calls, exponent 2.0; callers not split there) and, once P1 is routed away,
+it is 1.55 s of the remaining 1.6 s of `_reattach` wall. Two of the three sites
+are UI refreshes driven by progress messages (P4), not by the artifacts; a fix
+must cover all three (a uid index for the first, an O(1) "is there any
+workpiece" for the second).
 
 **P3. All N nodes are re-attached, re-stored and re-rendered on every
 rebuild, changed or not.** Fact: `_on_completed` (`intent_controller.py:469-523`)
@@ -113,16 +148,34 @@ renders after the job is ready are the tail. The tail itself was not
 dissected here (canvas worker threads in `render_to_pixels`).
 No separate number: it multiplies P1 and P2 (N callbacks each).
 
-**P4. Progress message flood.** Fact: raygeo calls `_on_batch_progress`
-about 10 times per computed node (`intent_controller.py:526`), each queues a
-main-thread `_update_rebuild_progress` (line 545) which rebuilds a status
-string (gettext lookups hitting the file system:
-`status_messages.py` via `gettext.find`, 63 of 936 main-thread samples) and
-pushes the task, whose `tasks_updated` fan-out reaches
-`ui_gtk/mainwindow.py:_on_tasks_changed_idle` and the progress bar
-(`tasker/manager.py:889`: 9005 sends, 0.18 s). Linear in the number of
-computed nodes. N=1000 after_edit: 0.25 s + 0.18 s on the main thread (about
-20 % of the action); N=3000 `_on_batch_progress` 2.7 s wall.
+**P4. Progress message flood, and the UI refresh it drives.** Fact: raygeo calls
+`_on_batch_progress` (`intent_controller.py:526`) 5034 times in the N=1000
+after_edit (333 nodes computed: 9 "start" messages each, about 15 messages
+each in all); each queues a main-thread `_update_rebuild_progress`
+(line 545) which builds a status string (gettext lookups that hit the file
+system, `status_messages.py` via `gettext.find`: 63 of 936 main-thread
+samples), updates the task, whose `tasks_updated` fan-out reaches
+`ui_gtk/mainwindow.py:_on_tasks_changed_idle` -> `_update_actions_and_ui`
+(about 350 per action) and the progress bar (`tasker/manager.py:889`: 9005
+sends, 0.18 s). Linear in computed nodes: N=1000 after_edit 0.245 s
+(`_update_rebuild_progress`) + 0.18 s (task fan-out) on the main thread, about
+20 % of the action; N=3000 `_on_batch_progress` about 1.4 s wall (corrected).
+Designs: **A.** coalesce in the controller: keep the latest `(fraction,
+active window)` and schedule one main-thread update per 100 ms timer instead
+of one idle callback per message (`intent_controller.py:526-560`), with the
+final tick always delivered; **B.** keep per-message delivery but make it
+cheap: translate the fixed labels once (`status_messages.py`), and debounce
+`_update_actions_and_ui` (`mainwindow.py:1646-1669`) so a burst of task
+updates refreshes the actions once, which also removes the two
+`has_workpiece` list builds per refresh.
+
+**P4b. G-code preview refresh at the end of the job (constant).** Fact: the
+`job:encode` reattach sends `job_generation_finished` (`intent_controller.py:666`
+-> `pipeline.py:422` -> `mainwindow.py:1487 -> 1457 -> 1427 -> 986` ->
+`gcodeedit/editor.py:154 set_text` + highlighter): 0.20-0.22 s on the main
+thread at N=1000 and at N=3000 alike (the preview is capped), 35 % of the
+routed job-ready time at N=1000 (577 ms) and 8 % at N=3000 (2465 ms). It does
+not grow with N, so it is a floor after P1-P3, not a cause of the growth.
 
 **P5 (ruled out). The Python side of the builder.** `IntentBuilder.build` is
 0.022 / 0.050 / 0.124 / 0.330 s at N=100/300/1000/3000 (linear, k 1.04):
@@ -203,8 +256,8 @@ verified here to reproduce at N=100, 300, 1000, 3000 (`7167d957...`,
 that a speed edit still updates the canvas ops overlay.
 
 Expected effect, from the experiment and the counters: P1 alone takes
-N=3000 from 17 s to 2.5-3.4 s; adding P2 removes 1.5-1.9 s of that
-(about 1 s job-ready at 3000); P3 then makes a one-shape edit independent of
+N=3000 from 17 s to 2.5-3.4 s; adding P2 (all three sites) removes about 1.5-1.9 s of that
+(the 1.55 s of `_reattach` left at N=3000); P3 then makes a one-shape edit independent of
 N for the reattach part (the builder's 0.33 s and the Rust compute remain).
 
 ## 3. Auto Layout
@@ -227,6 +280,14 @@ everything is selected; the first k pieces by size):
 | 840 | 95.35 s | 2.03 |
 
 (252 pieces, from N=300: 8.7 s alone, 12.8 s under cProfile/contention.)
+The fit of the real runs (baseline, N=100/300/1000, 2102 / 11856 / 94952 ms):
+k = 1.65 (1.66 in the baseline table, over 100-1000; offline over 400-840
+pieces: 2.0). Candidate evaluations per piece (840 pieces): 1.78
+`find_position` calls (turns after de-duplication), each over a grid of about
+286,000 candidate cells (`classify_grid_cells` 426.9 M / 1493 calls) with 556
+obstacles on average (988 obstacle visits per piece), and about 61 exact
+`is_free` tests per call (90,853 in all). At N=3000 the layout was not run
+(more than 180 s in the baseline; extrapolating k = 2: about 15 min).
 
 ### Ranked causes (840 pieces, 95.3 s)
 
@@ -255,16 +316,18 @@ property panel's `item_properties.py:201 _update_ui`, called by the
 `Item.matrix` setter for each of the 840 commands (same root as the
 undo-of-drag finding in the baseline).
 
-### Obstacle culling does not help (measured, negative result)
+### Culling obstacles by one bounding box does not help (measured)
 
 `layout_cull_t4.py` re-executes the engine with a hook after `todo` is decided
-and counts the obstacles whose no-fit-polygon bounding box meets the box of the cells
-the search can still reach (cost <= the cheapest clear cell). At 252 pieces:
-**99.9 %** of the visits are needed (74,305 of 74,361). The reachable
-cells (8 % of the grid, the tight pile and its rim) lie on top of the
-pile, which is exactly where all obstacles are. A spatial grid, an R-tree or a
-sorted sweep keyed on obstacle boxes therefore culls nothing here; do not spend
-Package C on them in this form.
+and counts the obstacles whose no-fit-polygon bounding box (obstacle box grown
+by the piece's reach) meets the **one bounding box** of the cells the search can
+still reach (cost <= the cheapest clear cell; 8 % of the grid in cells). At
+252 pieces **99.9 %** of the visits pass that test (74,305 of 74,361): the
+reachable cells include the whole pile, where all obstacles are. So a
+per-piece box query (a uniform grid, an R-tree or a sweep over obstacle
+boxes used that way) culls nothing. What was **not** tested: culling per cell
+or tile, or by what an obstacle adds (obstacles whose NFP covers only cells
+already blocked by others), which is design B below.
 
 ### Designs for Package C
 
@@ -288,7 +351,9 @@ Package C on them in this form.
   cells lets `classify` skip, in one vectorized bbox test over all obstacles,
   every obstacle whose NFP covers only already-blocked cells (the pile's
   interior). Expected cost per piece: O(grid + rim obstacles) instead of
-  O(all obstacles), so about N^1.3 overall. Files: `engine.py`
+  O(all obstacles), so perhaps N^1.3 overall (an estimate; to test first: for
+  each `find_position` count the obstacles that add at least one cell to the
+  blocked mask that the earlier-visited ones left, which bounds the gain). Files: `engine.py`
   (`classify`, new occupancy helper), `layout.py` (update raster after each
   placement). Not prototyped; risk is the sound-only marking and the raster
   resolution; placements must be compared to the current ones on the
@@ -308,15 +373,17 @@ Auto Layout has no job-bytes check; the pipeline's SHA-256 is unaffected
 
 ## 4. Recommendation
 
-1. P1 (keyed dispatch or canvas-level router) + P2 (uid index): one small
-   change each, measured 5-7x on `job_ready_*` at N=3000 with the job
-   byte-identical; first.
+1. P1 (keyed dispatch or canvas-level router) + P2 (uid index and O(1)
+   `has_workpiece`): small changes; P1 alone measured 5-7x on `job_ready_*` at
+   N=3000 with the job byte-identical; first. Floor afterwards: the 0.2 s preview
+   refresh (P4b) and the progress traffic (P4).
 2. P3 (skip unchanged nodes by token): structural, makes edits independent of
    N; compete A (token diff in the controller) against B (stamp in
    `_on_wp_output`).
 3. Layout: A (prepared obstacles) is safe and gives about 1.5x; B (raster +
    summed-area skip) is the only design in sight that changes the exponent
-   without changing results; the two compose.
+   without changing results (estimate, not measured: it assumes the rim
+  obstacles per piece stay about constant); the two compose.
 4. Not worth doing: a per-workpiece memo of the builder's prepared payload,
    spatial indexes over obstacle boxes.
 

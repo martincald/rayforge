@@ -1,7 +1,17 @@
 """Launches scripts/perf/diag/diag_t4.py (pipeline + auto-layout
 diagnosis) on the N-shape fixture, own scratch dir and guard port.
 
-    scripts/with_xvfb.sh python scripts/perf/diag/run_t4.py N [outdir] [actions]
+    XDG_STATE_HOME=/some/private/dir PERF_GUARD_PORT=<free port> \
+      [DIAG_CPROFILE=1] [DIAG_FASTFANOUT=1] \
+      dbus-run-session -- scripts/with_xvfb.sh pixi run python \
+      scripts/perf/diag/run_t4.py N [outdir] [actions]
+
+The private session bus (dbus-run-session) and state dir are required when
+another SwiftCut is running: otherwise the app exits with "No window created
+(another instance is likely running)" and rc 0. Results: outdir/diag.json,
+outdir/result.json, layout_args_<pieces>.pkl (the arguments of an Auto
+Layout `arrange`, for layout_t4.py / layout_proto_t4.py / layout_cull_t4.py;
+produced by running the `auto_layout` action).
 
 actions: comma list of ui_scaling actions to run (default
 job_ready_recalculate,job_ready_after_edit,ruida_encode,auto_layout).

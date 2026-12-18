@@ -5,6 +5,16 @@ call counts and cumulative times of the instrumented functions, and a
 sampling profile per thread (sys._current_frames every SAMPLE_S).
 
 Used through scripts/perf/diag/run_t4.py (env DIAG_DIR, PERF_*).
+Optional env: DIAG_CPROFILE=1 (cProfile of the main-thread _reattach
+callbacks, interpreter-wide in 3.12+), DIAG_FASTFANOUT=1 (experiment:
+route the ViewManager signals to the one element of the workpiece).
+
+Caveat: the uiscript runs after the window exists, so class patches
+reach only methods looked up through the class at call time. Bound
+methods that were connected to a signal before the script ran
+(IntentController._on_doc_changed, Pipeline._on_wp_output,
+ViewManager.on_workpiece_artifact_ready) are NOT timed (their rows read
+0 or are absent); the blinker send hook covers the sends that matter.
 """
 
 import collections
@@ -103,10 +113,8 @@ for name in intent_builder.__dict__:
 
 for name in (
     "_on_doc_changed",
-    "_on_completed",
     "_reattach",
     "_refresh_key_to_item_map",
-    "_on_batch_progress",
     "_update_rebuild_progress",
     "_emit_rebuild_finished",
 ):
@@ -224,9 +232,27 @@ from swiftcut.pipeline.view.view_manager import ViewManager  # noqa: E402
 patch(Pipeline, "_on_wp_output")
 patch(ViewManager, "on_workpiece_artifact_ready")
 patch(ViewManager, "request_view_render")
-Doc.all_workpieces = property(
-    timed("Doc.all_workpieces(getter)", Doc.all_workpieces.fget)
-)
+ALLWP_CALLERS = collections.defaultdict(lambda: [0, 0.0])
+_allwp = Doc.all_workpieces.fget
+
+
+def _allwp_timed(self):
+    f = sys._getframe(1)
+    site = f"{'/'.join(f.f_code.co_filename.split('/')[-2:])}:{f.f_lineno}:{f.f_code.co_name}"
+    t = time.perf_counter()
+    try:
+        return _allwp(self)
+    finally:
+        with lock:
+            rec = ALLWP_CALLERS[site]
+            rec[0] += 1
+            rec[1] += time.perf_counter() - t
+            rec2 = COUNTS["Doc.all_workpieces(getter)"]
+            rec2[0] += 1
+            rec2[1] += time.perf_counter() - t
+
+
+Doc.all_workpieces = property(_allwp_timed)
 SENDS = collections.defaultdict(lambda: [0, 0, 0.0])  # calls, receivers, s
 _orig_send = blinker.Signal.send
 
@@ -460,6 +486,7 @@ def action(name, fn, always=False):
         COUNTS.clear()
         EXTRA.clear()
         SENDS.clear()
+        ALLWP_CALLERS.clear()
     sampler = Sampler()
     sampler.start()
     t0 = time.perf_counter()
@@ -474,6 +501,10 @@ def action(name, fn, always=False):
                 for k, v in sorted(COUNTS.items())
             },
             "extra": dict(EXTRA),
+            "all_workpieces_callers": {
+                k: {"calls": v[0], "wall_s": round(v[1], 4)}
+                for k, v in sorted(ALLWP_CALLERS.items(), key=lambda kv: -kv[1][1])
+            },
             "main_thread_sends": {
                 k: {"calls": v[0], "receivers_total": v[1], "wall_s": round(v[2], 4)}
                 for k, v in sorted(SENDS.items(), key=lambda kv: -kv[1][2])[:15]
