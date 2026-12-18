@@ -170,9 +170,13 @@ def count_draw_callers():
         original = getattr(surface, name)
 
         def counted(*args, **kwargs):
-            frame = traceback.extract_stack(limit=3)[0]
+            # [-1] is this wrapper, [-2] the caller, [-3] its caller.
+            stack = traceback.extract_stack(limit=3)
             current = (results.get("in_progress") or {}).get("action", "-")
-            where = f"{Path(frame.filename).name}:{frame.lineno} {frame.name}"
+            where = " < ".join(
+                f"{Path(f.filename).name}:{f.lineno} {f.name}"
+                for f in reversed(stack[:-1])
+            )
             counts[current][f"{name} {where}"] += 1
             return original(*args, **kwargs)
 
