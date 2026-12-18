@@ -12,9 +12,20 @@ import math
 
 import numpy as np
 import pytest
-from raygeo.geo.shape.polygon import get_circle_polygon, is_polygon_convex
+from raygeo.geo.shape.polygon import (
+    do_polygons_intersect,
+    get_circle_polygon,
+    is_polygon_convex,
+    translate_polygon,
+)
 
-from swiftcut.shared.placement import Piece, arrange, engine, find_position
+from swiftcut.shared.placement import (
+    Piece,
+    arrange,
+    engine,
+    find_position,
+    layout,
+)
 
 BED = (0.0, 0.0, 300.0, 200.0)
 
@@ -233,3 +244,159 @@ def test_obstacles_given_as_lists_or_prepared_are_the_same():
         probe.outlines, engine.Obstacles(shifted), BED, (150.0, 100.0)
     )
     assert a == b
+
+
+@pytest.mark.parametrize("kinds", [("convex", "circle"), ALL])
+@pytest.mark.parametrize("max_tests", [0, 1, 6, 1000])
+def test_small_batches_and_test_caps_match_the_exhaustive_path(
+    kinds, max_tests, monkeypatch
+):
+    """Many batches of cells (a few cells each) and few exact tests."""
+    pieces = make_pieces(11, 50, kinds)
+    rng = np.random.default_rng(111)
+    obstacles = [
+        (np.asarray(p.outlines[0]) + rng.uniform(0, 250, 2)).tolist()
+        for p in pieces[:40]
+    ]
+    for piece in pieces[40:]:
+        args = (piece.outlines, obstacles, BED, (150.0, 100.0), 1.0, max_tests)
+        with monkeypatch.context() as m:
+            m.setattr(engine, "_REGION_CELLS", 10**9)
+            plain = find_position(*args)
+            plain_cost = find_position(
+                *args,
+                cost=lambda x, y: ((x - 140) ** 2 + (y - 90) ** 2,),
+            )
+        for cells, sort in ((7, 5), (64, 64), (500, 128)):
+            with monkeypatch.context() as m:
+                m.setattr(engine, "_REGION_CELLS", cells)
+                m.setattr(engine, "_SORT_CELLS", sort)
+                assert find_position(*args) == plain
+                cost = find_position(
+                    *args,
+                    cost=lambda x, y: ((x - 140) ** 2 + (y - 90) ** 2,),
+                )
+                assert cost == plain_cost
+
+
+@pytest.mark.parametrize("kinds", [("convex", "circle"), ALL])
+@pytest.mark.parametrize("count", [5, 30])
+def test_classify_cells_match_classify_with_a_region(kinds, count):
+    rng = np.random.default_rng(count)
+    pieces = make_pieces(21, 40, kinds)
+    obstacles = engine.Obstacles()
+    for piece in pieces[:count]:
+        obstacles.add(np.asarray(piece.outlines[0]) + rng.uniform(0, 250, 2))
+    probe = pieces[35]
+    raw = [np.asarray(o, dtype=float) for o in probe.outlines]
+    centre = (
+        probe.frame[0] + probe.frame[2] / 2,
+        probe.frame[1] + probe.frame[3] / 2,
+    )
+    search = engine._Search(raw, centre, obstacles, 1.0)
+    xs = np.linspace(5, 295, 97)
+    ys = np.linspace(5, 195, 61)
+    ref_blocked, ref_unknown = classify_reference(search, xs, ys)
+    for size in (1, 40, 900):
+        rows = rng.integers(0, len(ys), size)
+        cols = rng.integers(0, len(xs), size)
+        b, u = search.classify_cells(xs, ys, rows, cols)
+        assert np.array_equal(b, ref_blocked[rows, cols])
+        assert np.array_equal(u & ~b, ref_unknown[rows, cols])
+    b, u = search.classify_cells(xs, ys, rows[:0], cols[:0])
+    assert not b.size and not u.size
+
+
+@pytest.mark.parametrize("kinds", [("convex", "circle"), ALL])
+def test_is_free_with_the_nearby_obstacles_matches_all_of_them(kinds):
+    rng = np.random.default_rng(31)
+    pieces = make_pieces(31, 60, kinds)
+    obstacles = engine.Obstacles()
+    for piece in pieces[:50]:
+        obstacles.add(np.asarray(piece.outlines[0]) + rng.uniform(0, 250, 2))
+    for probe in pieces[50:56]:
+        raw = [np.asarray(o, dtype=float) for o in probe.outlines]
+        centre = (
+            probe.frame[0] + probe.frame[2] / 2,
+            probe.frame[1] + probe.frame[3] / 2,
+        )
+        search = engine._Search(raw, centre, obstacles, 1.0)
+        # Positions in runs that stay close, with jumps between the runs.
+        spots = []
+        for _ in range(12):
+            x, y = rng.uniform(0, 300), rng.uniform(0, 200)
+            spots += [
+                (x + dx, y + dy) for dx, dy in rng.uniform(-30, 30, (15, 2))
+            ]
+        for x, y in spots:
+            dx, dy = x - centre[0], y - centre[1]
+            exact = not any(
+                do_polygons_intersect(
+                    translate_polygon(grown, dx, dy), outline
+                )
+                for grown in search.grown
+                for outline in obstacles.points
+            )
+            assert search.is_free(x, y) == exact
+
+
+def _plain(cost):
+    """The cost as a function alone, without its parts per axis."""
+    return lambda x, y: cost(x, y)
+
+
+@pytest.mark.parametrize("kinds", [("convex", "circle"), ALL])
+@pytest.mark.parametrize("cells", [7, 100, 2048])
+def test_a_cost_by_axis_gives_the_same_positions(kinds, cells, monkeypatch):
+    pieces = make_pieces(41, 50, kinds)
+    rng = np.random.default_rng(141)
+    obstacles = [
+        (np.asarray(p.outlines[0]) + rng.uniform(40, 220, 2)).tolist()
+        for p in pieces[:40]
+    ]
+    pile = (60.0, 50.0, 240.0, 170.0)
+    for piece in pieces[40:]:
+        outlines = [np.asarray(o, dtype=float) for o in piece.outlines]
+        points = np.concatenate(outlines)
+        (x0, y0), (x1, y1) = points.min(axis=0), points.max(axis=0)
+        hw, hh = (x1 - x0) / 2, (y1 - y0) / 2
+        by_axis = layout._PileCost(pile, hw, hh, 1.5, 0.5, 2.5, 1.0)
+        args = (outlines, obstacles, BED, (150.0, 100.0), 1.0)
+        with monkeypatch.context() as m:
+            m.setattr(engine, "_REGION_CELLS", cells)
+            m.setattr(engine, "_SORT_CELLS", cells)
+            a = find_position(*args, cost=by_axis)
+            b = find_position(*args, cost=_plain(by_axis))
+        assert a == b
+
+
+def _quadratic(a, b):
+    return a * b + 2.0 * np.maximum(a, b) ** 2
+
+
+def _keys(gx, gy, off_x, off_y):
+    def keys(rows, cols):
+        return (off_x[cols], off_y[rows], _quadratic(gx[cols], gy[rows]))
+
+    return keys
+
+
+def test_cells_by_axis_come_in_the_order_of_all_cells():
+    rng = np.random.default_rng(5)
+    for width, height in ((1, 1), (1, 9), (9, 1), (30, 17), (64, 64)):
+        # Few distinct numbers, so that many cells tie.
+        gx = rng.integers(0, 6, width).astype(float)
+        gy = rng.integers(0, 6, height).astype(float)
+        off_x = np.arange(width, dtype=float)
+        off_y = np.arange(height, dtype=float)
+
+        first = _quadratic(gx[None, :], gy[:, None])
+        rows, cols = np.nonzero(np.ones_like(first))
+        keys = _keys(gx, gy, off_x, off_y)
+        every = np.lexsort(keys(rows, cols))
+        for size in (1, 2, 5, 40, width * height):
+            ranked = engine._AxisOrder(gx, gy, _quadratic, keys)
+            r, c = ranked.cells(size)
+            assert len(r) == min(size, width * height)
+            assert np.array_equal(r, rows[every][: len(r)])
+            assert np.array_equal(c, cols[every][: len(c)])

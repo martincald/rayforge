@@ -21,6 +21,7 @@ where touching outlines can then share one cut.
 """
 
 import math
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Sequence
 from typing import NamedTuple
 
@@ -68,10 +69,10 @@ _SAMPLES = 8
 # first, and this many times more each time none of them is free.
 # Giving it more cells than the grid has (as the tests do) classifies
 # all of them.
-_REGION_CELLS = 1024
+_REGION_CELLS = 2048
 _REGION_GROWTH = 2
 # The cells are sorted this many at a time (see _Order).
-_SORT_CELLS = 2048
+_SORT_CELLS = 4096
 # Blocking cells without a visit (see _Search.classify): each hull gives
 # _BANDS rectangles stacked and _BANDS side by side, the reach
 # _REACH_BANDS of each; a band stops short of the hull's ends by
@@ -84,6 +85,9 @@ _BAND_INSET = 0.07
 # checked again after _CULL_BATCH visits, then after twice as many.
 _CULL_MIN = 16
 _CULL_BATCH = 16
+# At most this many convex obstacles have their Minkowski sums made and
+# rastered together (see _nfps).
+_VISIT_BATCH = 64
 # Float slack in mm, so a piece scaled to the bed's size still fits.
 _EPSILON_MM = 1e-6
 # At most this many snap moves (see find_position) get an exact test
@@ -217,70 +221,112 @@ def find_position(
     off_y = _offsets(ty, lo_y, hi_y, step)
     xs, ys = tx + off_x, ty + off_y
     search = _Search(raw, (cx, cy), obstacles, clearance)
-    dist = off_y[:, None] ** 2 + off_x[None, :] ** 2
-    costs = []
-    if cost is not None:
+    axes = None if cost is None else getattr(cost, "axes", None)
+    if cost is None or axes is not None:
+        # The first key is combine(a number for the column, one for the
+        # row), so it need not be made for every cell.
+        if axes is None:
+            gx, gy, combine = off_x**2, off_y**2, _plus
+        else:
+            gx, gy, combine = axes(xs, ys)
+
+        def order(
+            rows: np.ndarray, cols: np.ndarray
+        ) -> tuple[np.ndarray, ...]:
+            """The sort keys of the cells (last first, as lexsort takes them)."""
+            keys = (
+                off_x[cols],
+                off_y[rows],
+                off_y[rows] ** 2 + off_x[cols] ** 2,
+            )
+            if axes is None:
+                return keys
+            return (*keys, combine(gx[cols], gy[rows]))
+
+        total = len(gx) * len(gy)
+        ranked = _AxisOrder(gx, gy, combine, order)
+
+        def first_of_all() -> np.ndarray:
+            return combine(gx[None, :], gy[:, None])
+
+    else:
+        dist = off_y[:, None] ** 2 + off_x[None, :] ** 2
         costs = [
             np.broadcast_to(c, dist.shape)
             for c in cost(xs[None, :], ys[:, None])
         ]
-    first = costs[0] if costs else dist
 
-    def order(rows: np.ndarray, cols: np.ndarray) -> tuple[np.ndarray, ...]:
-        """The sort keys of the cells (last first, as lexsort takes them)."""
-        keys = (off_x[cols], off_y[rows], dist[rows, cols])
-        return keys + tuple(c[rows, cols] for c in reversed(costs))
+        def order(
+            rows: np.ndarray, cols: np.ndarray
+        ) -> tuple[np.ndarray, ...]:
+            """The sort keys of the cells (last first, as lexsort takes them)."""
+            keys = (off_x[cols], off_y[rows], dist[rows, cols])
+            return keys + tuple(c[rows, cols] for c in reversed(costs))
+
+        total = dist.size
+        ranked = _Order(costs[0], order)
+
+        def first_of_all() -> np.ndarray:
+            return costs[0]
 
     # The cells are tried in the order of their keys, and the first one
     # known to be free ends the search, so only the cells up to it need
     # exact classification: the first few, then twice as many
     # while none of them is free.
-    ranked = _Order(first, order)
-    region = None
     k = _REGION_CELLS
-    blocked = np.zeros(first.shape, dtype=bool)
-    unknown = np.zeros_like(blocked)
+    row = col = None
     # A piece that is not convex blocks no cell without a visit, and
     # visiting the obstacles again for each batch of cells costs more
     # than it saves.
-    while search.convex and k < first.size:
-        # Cells are classified alone, so only the new ones are done.
-        cells = ranked.prefix(k)
-        new = cells if region is None else cells & ~region
-        region = cells
-        b, u = search.classify(xs, ys, new)
-        blocked |= b
-        unknown |= u
-        clear = ~blocked & ~unknown & region
-        if clear.any():
-            break
-        k *= _REGION_GROWTH
-    else:
-        region = None
+    if search.convex:
+        seen = 0
+        blocked = np.empty(0, dtype=bool)
+        unknown = np.empty(0, dtype=bool)
+        while k < total:
+            # Each cell is classified once, when the prefix reaches it;
+            # its blocked and unknown flags are kept by its position in
+            # the order.
+            rows, cols = ranked.cells(k)
+            b, u = search.classify_cells(xs, ys, rows[seen:], cols[seen:])
+            blocked = np.concatenate((blocked, b))
+            unknown = np.concatenate((unknown, u))
+            seen = k
+            clear = ~blocked & ~unknown
+            if clear.any():
+                # The first cell known to be free ends the search; the
+                # undecided cells before it get exact tests (up to
+                # max_tests, past which only known ones are left).
+                j = int(np.argmax(clear))
+                row, col = rows[j], cols[j]
+                for i in np.flatnonzero(~blocked[:j])[:max_tests]:
+                    if search.is_free(xs[cols[i]], ys[rows[i]]):
+                        row, col = rows[i], cols[i]
+                        break
+                break
+            k *= _REGION_GROWTH
+    if row is None:
         blocked, unknown = search.classify(xs, ys)
         clear = ~blocked & ~unknown
-
-    # Exact tests only for the undecided positions that come no later
-    # than the first one known to be free.
-    todo = ~blocked
-    if region is not None:
-        todo &= region
-    if clear.any():
-        todo &= first <= first[clear].min()
-    # Past max_tests, only the positions known to be free are left.
-    rows, cols = np.nonzero(todo)
-    tests = 0
-    keys = order(rows, cols)
-    for k in np.lexsort(keys):
-        row, col = rows[k], cols[k]
-        if clear[row, col]:
-            break
-        if tests < max_tests:
-            tests += 1
-            if search.is_free(xs[col], ys[row]):
+        # Exact tests only for the undecided positions that come no
+        # later than the first one known to be free. Past max_tests,
+        # only the positions known to be free are left.
+        todo = ~blocked
+        if clear.any():
+            first = first_of_all()
+            todo &= first <= first[clear].min()
+        rows, cols = np.nonzero(todo)
+        tests = 0
+        keys = order(rows, cols)
+        for k in np.lexsort(keys):
+            row, col = rows[k], cols[k]
+            if clear[row, col]:
                 break
-    else:
-        return Placement(float(goal[0] - cx), float(goal[1] - cy), False)
+            if tests < max_tests:
+                tests += 1
+                if search.is_free(xs[col], ys[row]):
+                    break
+        else:
+            return Placement(float(goal[0] - cx), float(goal[1] - cy), False)
 
     x, y = xs[col], ys[row]
     bounds = (lo_x, lo_y, hi_x, hi_y)
@@ -577,11 +623,17 @@ class _Search:
         self.grown_boxes = np.array(
             [(*np.min(g, axis=0), *np.max(g, axis=0)) for g in self.grown]
         )
+        # The same as plain floats, for is_free.
+        self._grown_box = tuple(map(float, self.grown_box))
+        self._grown_boxes = self.grown_boxes.tolist()
         if not isinstance(obstacles, Obstacles):
             obstacles = Obstacles(obstacles)
         self.prepared = obstacles
         self.obstacles = obstacles.points
         self.boxes = obstacles.boxes
+        self._reach = None
+        #: The window of moves the obstacles in _refocus are kept for.
+        self._focus = (1.0, 0.0, 1.0, 0.0, None, None)
 
     def classify(
         self,
@@ -604,49 +656,124 @@ class _Search:
         """
         blocked = np.zeros((len(ys), len(xs)), dtype=bool)
         unknown = np.zeros_like(blocked)
+        if region is None:
+            crop = (0, len(ys), 0, len(xs))
+            live = None
+        else:
+            # Only the part of the grid around the region counts.
+            rows_in = np.flatnonzero(region.any(axis=1))
+            cols_in = np.flatnonzero(region.any(axis=0))
+            if not rows_in.size:
+                return blocked, unknown
+            crop = (rows_in[0], rows_in[-1] + 1, cols_in[0], cols_in[-1] + 1)
+            live = region[crop[0] : crop[1], crop[2] : crop[3]]
+        b, u = self._classify_crop(xs, ys, crop, live)
+        ra, rb, ca, cb = crop
+        blocked[ra:rb, ca:cb] = b
+        unknown[ra:rb, ca:cb] = u
+        return blocked, unknown & ~blocked
+
+    def classify_cells(
+        self,
+        xs: np.ndarray,
+        ys: np.ndarray,
+        rows: np.ndarray,
+        cols: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """
+        What classify with a region of just these cells gives for each
+        of them: whether it is blocked, and whether it is unknown (not
+        yet cleared of the blocked ones: see classify).
+        """
+        if not rows.size:
+            return np.empty(0, dtype=bool), np.empty(0, dtype=bool)
+        ra, ca = rows.min(), cols.min()
+        crop = (ra, rows.max() + 1, ca, cols.max() + 1)
+        live = np.zeros((crop[1] - ra, crop[3] - ca), dtype=bool)
+        live[rows - ra, cols - ca] = True
+        b, u = self._classify_crop(xs, ys, crop, live)
+        return b[rows - ra, cols - ca], u[rows - ra, cols - ca]
+
+    def _prepare(self) -> None:
+        """What classify needs from the piece alone, computed once."""
         centre = np.array(self.centre)
         reach = centre - _hull([v for g in self.grown for v in g])
-        reach_edges = _edges_by_angle(reach)
         hull = _hull([v for p in self.piece for v in p]) - centre
         pick = np.linspace(0, len(hull), _SAMPLES, endpoint=False)
-        samples = hull[np.unique(pick.astype(int))]
+        self._reach = reach
+        self._reach_edges = _edges_by_angle(reach)
+        self._samples = hull[np.unique(pick.astype(int))]
+        self._reach_rects = _inner_rects(reach, _REACH_BANDS)
+
+    def _classify_crop(
+        self,
+        xs: np.ndarray,
+        ys: np.ndarray,
+        crop: tuple[int, int, int, int],
+        live: np.ndarray | None,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """
+        The blocked and unknown masks (see classify) of the crop
+        (rows ra:rb, columns ca:cb) of the grid, exact for the cells of
+        the mask `live` (all of them if None); the other cells never
+        claim what is not true.
+        """
+        ra, rb, ca, cb = crop
+        blocked = np.zeros((rb - ra, cb - ca), dtype=bool)
+        unknown = np.zeros_like(blocked)
+        if self._reach is None:
+            self._prepare()
+        reach, reach_edges = self._reach, self._reach_edges
+        samples = self._samples
         convex = self.convex
         prepared = self.prepared
 
-        # Cells outside the crop are not needed; a row's cells are found
-        # one by one, and the crossings left of the crop still count.
-        crop = (0, len(ys), 0, len(xs))
+        xs_list, ys_list = xs.tolist(), ys.tolist()
 
         def visit(i: int) -> None:
             nfp = _minkowski(prepared.merge(i), reach_edges)
-            rows = _span(ys, nfp[:, 1])
-            cols = _span(xs, nfp[:, 0])
-            rows = slice(max(rows.start, crop[0]), min(rows.stop, crop[1]))
-            cols = slice(max(cols.start, crop[2]), min(cols.stop, crop[3]))
-            if rows.start >= rows.stop or cols.start >= cols.stop:
+            rows = _span(ys_list, nfp[:, 1])
+            cols = _span(xs_list, nfp[:, 0])
+            r0, r1 = max(rows.start, ra), min(rows.stop, rb)
+            c0, c1 = max(cols.start, ca), min(cols.stop, cb)
+            if r0 >= r1 or c0 >= c1:
                 return
-            hit = _inside(nfp, xs[cols], ys[rows])
+            hit = _inside(nfp, xs[c0:c1], ys[r0:r1])
+            at = (slice(r0 - ra, r1 - ra), slice(c0 - ca, c1 - ca))
             if convex and prepared.convex[i]:
-                blocked[rows, cols] |= hit
+                blocked[at] |= hit
                 return
             outline = prepared.array(i)
-            sure = _inside_any(outline - samples[:, None], xs[cols], ys[rows])
-            blocked[rows, cols] |= sure
-            unknown[rows, cols] |= hit & ~sure
+            sure = _inside_any(
+                outline - samples[:, None], xs[c0:c1], ys[r0:r1]
+            )
+            blocked[at] |= sure
+            unknown[at] |= hit & ~sure
 
-        if region is None or len(prepared) < _CULL_MIN:
-            for i in range(len(prepared)):
-                visit(i)
-            return blocked, unknown & ~blocked
-        # Only the part of the grid around the region counts.
-        rows_in = np.flatnonzero(region.any(axis=1))
-        cols_in = np.flatnonzero(region.any(axis=0))
-        if not rows_in.size:
+        def visit_all(ids: np.ndarray) -> None:
+            """Visit the obstacles, the convex pairs together."""
+            if convex:
+                together = prepared.convex[ids]
+                for i in ids[~together]:
+                    visit(i)
+                ids = ids[together]
+                for k in range(0, len(ids), _VISIT_BATCH):
+                    batch = ids[k : k + _VISIT_BATCH]
+                    cells = _inside_nfps(
+                        _nfps([prepared.merge(i) for i in batch], reach_edges),
+                        xs,
+                        ys,
+                        crop,
+                    )
+                    blocked[cells[0] - ra, cells[1] - ca] = True
+            else:
+                for i in ids:
+                    visit(i)
+
+        if live is None or len(prepared) < _CULL_MIN:
+            visit_all(np.arange(len(prepared)))
             return blocked, unknown
-        ra, rb = rows_in[0], rows_in[-1] + 1
-        ca, cb = cols_in[0], cols_in[-1] + 1
-        crop = (ra, rb, ca, cb)
-        live = region[ra:rb, ca:cb].copy()
+        live = live.copy()
         # Each obstacle's cells, as a superset of the slices visit takes
         # (the box of the Minkowski sum is the sum of the boxes), and
         # which obstacles can reach the cells at all.
@@ -674,12 +801,12 @@ class _Search:
             # reach lies in the Minkowski sum, the cells are blocked.
             inner = (
                 prepared.rects[big[prepared.convex[big]]][:, :, None]
-                + _inner_rects(reach, _REACH_BANDS)
+                + self._reach_rects
             ).reshape(-1, 4)
             inner[:, :2] += _EPSILON_MM
             inner[:, 2:] -= _EPSILON_MM
-            blocked[ra:rb, ca:cb] |= _covered(inner, xs[ca:cb], ys[ra:rb])
-            live &= ~blocked[ra:rb, ca:cb]
+            blocked |= _covered(inner, xs[ca:cb], ys[ra:rb])
+            live &= ~blocked
         # The biggest first: they block the most.
         pending = big[np.argsort(-((r1 - r0) * (c1 - c0))[big], kind="stable")]
         count = _CULL_BATCH
@@ -688,42 +815,66 @@ class _Search:
                 live, r0[pending], r1[pending], c0[pending], c1[pending]
             )
             pending = pending[seen > 0]
-            for i in pending[:count]:
-                visit(i)
+            visit_all(pending[:count])
             pending = pending[count:]
-            live &= ~blocked[ra:rb, ca:cb]
+            live &= ~blocked
             count *= 2
-        return blocked, unknown & ~blocked
+        return blocked, unknown
 
     def is_free(self, x: float, y: float) -> bool:
         """Whether the piece centred at (x, y) misses every obstacle."""
-        dx, dy = x - self.centre[0], y - self.centre[1]
-        gx0, gy0, gx1, gy1 = self.grown_box
-        b = self.boxes
-        near = np.flatnonzero(
-            (b[:, 0] < gx1 + dx)
-            & (b[:, 2] > gx0 + dx)
-            & (b[:, 1] < gy1 + dy)
-            & (b[:, 3] > gy0 + dy)
-        )
-        if not near.size:
-            return True
+        dx, dy = float(x - self.centre[0]), float(y - self.centre[1])
+        focus = self._focus
+        if not (focus[0] <= dx <= focus[1] and focus[2] <= dy <= focus[3]):
+            focus = self._refocus(dx, dy)
+        gx0, gy0, gx1, gy1 = self._grown_box
+        boxes, outlines = focus[4], focus[5]
         # Exact tests only for the outline pairs whose boxes overlap.
-        g = self.grown_boxes[:, None, :] + (dx, dy, dx, dy)
-        b = b[near]
-        outlines, hits = np.nonzero(
-            (b[:, 0] < g[..., 2])
-            & (b[:, 2] > g[..., 0])
-            & (b[:, 1] < g[..., 3])
-            & (b[:, 3] > g[..., 1])
+        for (bx0, by0, bx1, by1), outline in zip(boxes, outlines):
+            if not (
+                bx0 < gx1 + dx
+                and bx1 > gx0 + dx
+                and by0 < gy1 + dy
+                and by1 > gy0 + dy
+            ):
+                continue
+            for grown, (g0, h0, g1, h1) in zip(self.grown, self._grown_boxes):
+                if (
+                    bx0 < g1 + dx
+                    and bx1 > g0 + dx
+                    and by0 < h1 + dy
+                    and by1 > h0 + dy
+                    and do_polygons_intersect(
+                        translate_polygon(grown, dx, dy), outline
+                    )
+                ):
+                    return False
+        return True
+
+    def _refocus(self, dx: float, dy: float) -> tuple:
+        """
+        The obstacles whose boxes can meet the piece moved by (dx, dy)
+        or by anything within a piece's size of it, kept for the calls
+        that follow, which mostly stay close: their boxes and outlines.
+        """
+        gx0, gy0, gx1, gy1 = self._grown_box
+        m = max(gx1 - gx0, gy1 - gy0)
+        b = self.boxes
+        ids = np.flatnonzero(
+            (b[:, 0] < gx1 + dx + m)
+            & (b[:, 2] > gx0 + dx - m)
+            & (b[:, 1] < gy1 + dy + m)
+            & (b[:, 3] > gy0 + dy - m)
         )
-        return not any(
-            do_polygons_intersect(
-                translate_polygon(self.grown[i], dx, dy),
-                self.obstacles[near[j]],
-            )
-            for i, j in zip(outlines, hits)
+        self._focus = (
+            dx - m,
+            dx + m,
+            dy - m,
+            dy + m,
+            b[ids].tolist(),
+            [self.obstacles[i] for i in ids],
         )
+        return self._focus
 
     def slide(self, start: Point, goal: Point) -> Point:
         """
@@ -824,7 +975,7 @@ class _Order:
     """
     The cells of a grid in the order of their sort keys (see lexsort),
     the primary one being `first`, as far as asked for: sorted at
-    least as far as a call to prefix needs, from the cells with the
+    least as far as a call to cells needs, from the cells with the
     lowest `first`.
     """
 
@@ -837,8 +988,8 @@ class _Order:
         self.keys = keys
         self.rows = self.cols = np.empty(0, dtype=np.intp)
 
-    def prefix(self, count: int) -> np.ndarray:
-        """A mask of the first `count` cells."""
+    def cells(self, count: int) -> tuple[np.ndarray, np.ndarray]:
+        """The rows and columns of the first `count` cells, in order."""
         if count > len(self.rows):
             # Ties at the limit come along, so this is a prefix of the
             # whole order.
@@ -847,9 +998,76 @@ class _Order:
             rows, cols = np.nonzero(self.first <= limit)
             order = np.lexsort(self.keys(rows, cols))
             self.rows, self.cols = rows[order], cols[order]
-        mask = np.zeros(self.first.shape, dtype=bool)
-        mask[self.rows[:count], self.cols[:count]] = True
-        return mask
+        return self.rows[:count], self.cols[:count]
+
+
+class _AxisOrder:
+    """
+    _Order for cells whose first key is combine(gx[col], gy[row]), for
+    a combine that does not decrease with either number: the cells
+    that come first are found from the two arrays, without a number
+    for every cell of the grid.
+    """
+
+    def __init__(
+        self,
+        gx: np.ndarray,
+        gy: np.ndarray,
+        combine: Callable[[np.ndarray, np.ndarray], np.ndarray],
+        keys: Callable[[np.ndarray, np.ndarray], tuple[np.ndarray, ...]],
+    ):
+        self.gx, self.gy = gx, gy
+        self.combine = combine
+        self.keys = keys
+        self.rows = self.cols = np.empty(0, dtype=np.intp)
+
+    def cells(self, count: int) -> tuple[np.ndarray, np.ndarray]:
+        """The rows and columns of the first `count` cells, in order."""
+        if count > len(self.rows):
+            self._sort(
+                min(max(count, _SORT_CELLS), len(self.gx) * len(self.gy))
+            )
+        return self.rows[:count], self.cols[:count]
+
+    def _sort(self, size: int) -> None:
+        """
+        Sort the cells whose first key is at most that of the cell
+        (a, b) of the columns and rows by their numbers, where a * b
+        is at least `size`: at least `size` cells, and all those
+        that tie with the last, so the first `size` are the first of
+        the whole order.
+        """
+        gx, gy, combine = self.gx, self.gy, self.combine
+        by_x, by_y = (
+            np.argsort(gx, kind="stable"),
+            np.argsort(gy, kind="stable"),
+        )
+        sx, sy = gx[by_x], gy[by_y]
+        a = min(len(sx), math.isqrt(size - 1) + 1)
+        b = min(len(sy), -(-size // a))
+        a = min(len(sx), -(-size // b))
+        # Arrays of one, so that the numbers are made as the others are.
+        limit = combine(sx[a - 1 : a], sy[b - 1 : b])[0]
+        # In each row (by its number), the columns up to the last
+        # whose first key is at most the limit: a search in each.
+        lo = np.zeros(len(sy), dtype=np.intp)
+        hi = np.full(len(sy), len(sx), dtype=np.intp)
+        while (lo < hi).any():
+            live = lo < hi
+            mid = (lo + hi) // 2
+            fits = combine(sx[np.minimum(mid, len(sx) - 1)], sy) <= limit
+            lo = np.where(live & fits, mid + 1, lo)
+            hi = np.where(live & ~fits, mid, hi)
+        rows = np.repeat(by_y, lo)
+        at = np.arange(len(rows)) - np.repeat(np.cumsum(lo) - lo, lo)
+        cols = by_x[at]
+        order = np.lexsort(self.keys(rows, cols))
+        self.rows, self.cols = rows[order], cols[order]
+
+
+def _plus(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """The squared distance to the target, from its two parts."""
+    return b + a
 
 
 def _inner_rects(hull: np.ndarray, bands: int) -> np.ndarray:
@@ -930,11 +1148,11 @@ def _covered(rects: np.ndarray, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
     return (np.cumsum(np.cumsum(count, axis=0), axis=1) > 0)[:-1, :-1]
 
 
-def _span(axis: np.ndarray, values: np.ndarray) -> slice:
+def _span(axis: list[float], values: np.ndarray) -> slice:
     """The slice of a sorted axis that lies within the values' range."""
     return slice(
-        int(np.searchsorted(axis, values.min())),
-        int(np.searchsorted(axis, values.max(), side="right")),
+        bisect_left(axis, values.min()),
+        bisect_right(axis, values.max()),
     )
 
 
@@ -970,6 +1188,100 @@ def _minkowski(
     edge = edge[np.argsort(angle, kind="stable")]
     walk = np.cumsum(edge[:-1], axis=0)
     return a[0] + b[0] + np.vstack(((0.0, 0.0), walk))
+
+
+def _nfps(
+    merges: list[tuple[np.ndarray, ...]], b: tuple[np.ndarray, ...]
+) -> np.ndarray:
+    """
+    _minkowski of each of the hulls (each as from _edges_by_angle) with
+    b, as one (n, m, 2) array: m is the largest number of vertices, and
+    a polygon with fewer ends in copies of its first vertex.
+    """
+    most = max(len(a[1]) for a in merges)
+    width = most + len(b[1])
+    edge = np.zeros((len(merges), width, 2))
+    angle = np.full((len(merges), width), np.inf)
+    edge[:, most:], angle[:, most:] = b[1], b[2]
+    start = np.empty((len(merges), 2))
+    for k, a in enumerate(merges):
+        edge[k, : len(a[1])] = a[1]
+        angle[k, : len(a[1])] = a[2]
+        start[k] = a[0]
+    # The same stable merge as _minkowski's, the padding going last.
+    order = np.argsort(angle, axis=1, kind="stable")
+    edge = np.take_along_axis(edge, order[..., None], axis=1)
+    walk = np.cumsum(edge[:, :-1], axis=1)
+    walk = np.concatenate((np.zeros((len(merges), 1, 2)), walk), axis=1)
+    nfp = (start + b[0])[:, None, :] + walk
+    count = np.array([len(a[1]) for a in merges]) + len(b[1])
+    padding = np.arange(width) >= count[:, None]
+    return np.where(padding[..., None], nfp[:, :1], nfp)
+
+
+def _inside_nfps(
+    polygons: np.ndarray,
+    xs: np.ndarray,
+    ys: np.ndarray,
+    crop: tuple[int, int, int, int],
+) -> tuple[np.ndarray, np.ndarray]:
+    """
+    The cells of the crop (rows ra:rb, columns ca:cb) of the grid xs by
+    ys that lie inside any of the polygons (see _nfps), by _inside's
+    arithmetic, as their rows and columns. Each polygon is done on the
+    cells of its own box only.
+    """
+    ra, rb, ca, cb = crop
+    n, m = polygons.shape[:2]
+    px, py = polygons[..., 0], polygons[..., 1]
+    r0 = np.clip(np.searchsorted(ys, py.min(axis=1)), ra, rb)
+    r1 = np.clip(np.searchsorted(ys, py.max(axis=1), side="right"), ra, rb)
+    c0 = np.clip(np.searchsorted(xs, px.min(axis=1)), ca, cb)
+    c1 = np.clip(np.searchsorted(xs, px.max(axis=1), side="right"), ca, cb)
+    h, w = r1 - r0, c1 - c0
+    h[w <= 0] = 0
+    # Every polygon edge against every row of its box.
+    count = h * m
+    owner = np.repeat(np.arange(n), count)
+    at = np.arange(count.sum()) - np.repeat(np.cumsum(count) - count, count)
+    row = r0[owner] + at // m
+    edge = at % m
+    after = (edge + 1) % m
+    ya, yb = py[owner, edge], py[owner, after]
+    y = ys[row]
+    cross = np.flatnonzero((ya <= y) != (yb <= y))
+    owner, row, edge, after = (
+        owner[cross],
+        row[cross],
+        edge[cross],
+        after[cross],
+    )
+    ya, yb = ya[cross], yb[cross]
+    xa, xb = px[owner, edge], px[owner, after]
+    x = xa + (ys[row] - ya) / (yb - ya) * (xb - xa)
+    # A crossing toggles every cell of its row to its right, in the
+    # polygon's box.
+    column = np.clip(
+        np.searchsorted(xs, x, side="right") - c0[owner], 0, w[owner]
+    )
+    size = h * (w + 1)
+    first = np.cumsum(size) - size
+    toggles = np.bincount(
+        first[owner] + (row - r0[owner]) * (w[owner] + 1) + column,
+        minlength=size.sum(),
+    )
+    total = np.concatenate(((0,), np.cumsum(toggles)))
+    # Each cell of each box, with the toggles from its row's start.
+    cell = np.arange(size.sum())
+    box = np.repeat(np.arange(n), size)
+    local = cell - first[box]
+    line = local // (w[box] + 1)
+    col = local % (w[box] + 1)
+    inside = (
+        (total[cell + 1] - total[first[box] + line * (w[box] + 1)]) & 1
+    ) > 0
+    inside &= col < w[box]
+    return r0[box][inside] + line[inside], c0[box][inside] + col[inside]
 
 
 def _inside_any(
