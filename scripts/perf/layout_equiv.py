@@ -14,24 +14,34 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from swiftcut.shared.placement import layout  # noqa: E402
+from swiftcut.shared.placement import layout
 
 
 class Proxy:
-    def set_total(self, n): pass
-    def set_progress(self, n): pass
-    def is_cancelled(self): return False
+    def set_total(self, n):
+        pass
+
+    def set_progress(self, n):
+        pass
+
+    def is_cancelled(self):
+        return False
 
 
-args = pickle.load(open(sys.argv[1], "rb"))
+with open(sys.argv[1], "rb") as f:
+    args = pickle.load(f)
 k = int(sys.argv[2])
 args = (list(args[0])[:k], *args[1:])
 t = time.perf_counter()
+c = time.process_time()
 res = layout.arrange(Proxy(), *args)
 dt = time.perf_counter() - t
+cpu = time.process_time() - c
 if sys.argv[3] == "save":
-    pickle.dump(res, open(sys.argv[4], "wb"))
-    print(f"pieces={k} time={dt:.2f}s saved")
+    with open(sys.argv[4], "wb") as f:
+        pickle.dump(res, f)
+    print(f"pieces={k} time={dt:.2f}s cpu={cpu:.2f}s saved")
 else:
-    ref = pickle.load(open(sys.argv[4], "rb"))
-    print(f"pieces={k} time={dt:.2f}s identical={res == ref}")
+    with open(sys.argv[4], "rb") as f:
+        ref = pickle.load(f)
+    print(f"pieces={k} time={dt:.2f}s cpu={cpu:.2f}s identical={res == ref}")
