@@ -253,6 +253,10 @@ class Pipeline:
     # ------------------------------------------------------------------
 
     def recalculate(self, force: bool = False) -> None:
+        if force:
+            # Deliver every workpiece artifact to the views again, even
+            # those whose inputs did not change.
+            self._intent_ctl.reset_deliveries()
         self._intent_ctl.force_rebuild()
 
     def set_cache_budget_bytes(self, budget: int) -> None:

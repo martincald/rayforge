@@ -343,6 +343,13 @@ class ViewManager:
         self._current_view_context = context
         self._view_generation_id += 1
 
+        # A source artifact that arrived before there was a context has
+        # no view entry yet. The pipeline delivers an artifact only once
+        # per change, so nothing else would ever render it.
+        for key in list(self._source_artifact_handles):
+            if key not in self._view_entries:
+                self.request_view_render(key[0], key[1])
+
         # Re-render each view only if its rendered ppm differs from the
         # requested ppm by more than 25%. This avoids frequent re-renders
         # during small zoom adjustments.

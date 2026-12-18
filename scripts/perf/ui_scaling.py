@@ -87,6 +87,42 @@ uiperf.PRIORITY = GLib.PRIORITY_DEFAULT
 
 surface = win.surface
 editor = win.doc_editor
+
+# Call counters (primary evidence for the delivery work: counts do not
+# move with the load of the machine, times do). Each is the number of
+# calls of the named function during the action.
+_counts = {}
+_counts_lock = threading.Lock()
+
+
+def _count_calls(owner, name, label):
+    orig = getattr(owner, name)
+
+    def wrapper(*args, **kwargs):
+        with _counts_lock:
+            _counts[label] = _counts.get(label, 0) + 1
+        return orig(*args, **kwargs)
+
+    setattr(owner, name, wrapper)
+
+
+def _install_counters():
+    from swiftcut.pipeline.intent_controller import IntentController
+    from swiftcut.pipeline.pipeline import Pipeline
+    from swiftcut.pipeline.view.view_manager import ViewManager
+    from swiftcut.shared.tasker.manager import TaskManager
+
+    _count_calls(IntentController, "_on_completed", "on_completed")
+    _count_calls(IntentController, "_reattach", "reattach")
+    _count_calls(Pipeline, "_on_wp_output", "wp_output")
+    _count_calls(ViewManager, "request_view_render", "view_render_req")
+    _count_calls(
+        ViewManager, "_request_view_render_internal", "view_render_run"
+    )
+    _count_calls(TaskManager, "schedule_on_main_thread", "main_cb")
+
+
+_install_counters()
 results = {"n": N, "actions": {}}
 dirty = False
 
@@ -231,6 +267,7 @@ def action(name, fn, always=False):
     results["in_progress"] = {"action": name, "since": time.time()}
     flush()
     depth0 = history_depth()
+    counts0 = dict(_counts)
     t0 = time.perf_counter()
     record = {}
     if dirty:
@@ -254,6 +291,11 @@ def action(name, fn, always=False):
         record["timeout_what"] = str(e)[:200]
     except Exception as e:  # noqa: BLE001 - recorded, the run goes on
         record["error"] = f"{type(e).__name__}: {e}"[:300]
+    record["counts"] = {
+        k: v - counts0.get(k, 0)
+        for k, v in sorted(_counts.items())
+        if v - counts0.get(k, 0)
+    }
     record["undo_delta"] = history_depth() - depth0
     record["undo_top"] = history_top()
     record["rss_peak_mb"] = read_status("VmHWM:")

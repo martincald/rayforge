@@ -27,6 +27,7 @@ On each debounced rebuild:
 from __future__ import annotations
 
 import logging
+import weakref
 from collections.abc import Callable
 from gettext import gettext as _
 from typing import (
@@ -216,6 +217,28 @@ class IntentController:
         # The steps the last build gave a node, in workflow order. The
         # job aggregate is audited against this list.
         self._job_step_uids: list[str] = []
+        # Version token and view signature of every node of the last
+        # build, by node key. The token covers what the artifact is made
+        # from; the signature (layer uid, laser uid) covers what the view
+        # additionally keys its render on.
+        self._key_token: dict[str, int] = {}
+        self._step_sig: dict[str, tuple[Any, Any]] = {}
+        # What the views were last given, by workpiece uid:
+        # ``(weakref to the WorkPiece, {step_uid: (token, signature)})``.
+        # A node is delivered again only if this does not describe it
+        # exactly (see :meth:`_is_delivered`). Written on the main thread
+        # only; the worker threads only read it.
+        self._delivered: dict[
+            str,
+            tuple[weakref.ref, dict[str, tuple[int, tuple[Any, Any]]]],
+        ] = {}
+        # Counters (diagnostics and tests): workpiece nodes completed,
+        # skipped because the views already had them, and delivered.
+        self.stats: dict[str, int] = {
+            "wp_completed": 0,
+            "wp_skipped": 0,
+            "wp_delivered": 0,
+        }
 
         # Signals for notifying the UI of generation progress.
         self.workpiece_artifact_ready = Signal()
@@ -305,7 +328,7 @@ class IntentController:
         doc.descendant_updated.connect(self._on_doc_changed)
         doc.descendant_transform_changed.connect(self._on_doc_changed)
         doc.descendant_added.connect(self._on_doc_changed)
-        doc.descendant_removed.connect(self._on_doc_changed)
+        doc.descendant_removed.connect(self._on_descendant_removed)
         doc.job_assembly_invalidated.connect(self._on_doc_changed)
 
     def disconnect(self) -> None:
@@ -316,7 +339,7 @@ class IntentController:
         doc.descendant_updated.disconnect(self._on_doc_changed)
         doc.descendant_transform_changed.disconnect(self._on_doc_changed)
         doc.descendant_added.disconnect(self._on_doc_changed)
-        doc.descendant_removed.disconnect(self._on_doc_changed)
+        doc.descendant_removed.disconnect(self._on_descendant_removed)
         doc.job_assembly_invalidated.disconnect(self._on_doc_changed)
 
     # ------------------------------------------------------------------
@@ -332,6 +355,36 @@ class IntentController:
             return
         self._schedule_rebuild()
 
+    def _on_descendant_removed(
+        self, sender: Any = None, *args: Any, **kwargs: Any
+    ) -> None:
+        """Forget what the views were given for what left the document.
+
+        The view manager drops its handles for a removed workpiece or
+        step on the same signal, so the next build (undo of the delete
+        included) must deliver the node again even if its token is the
+        same. Anything else removed (a layer, a group) is not tracked
+        per node: everything is delivered again.
+        """
+        from ..core.step import Step
+        from ..core.workpiece import WorkPiece
+
+        origin = kwargs.get("origin")
+        for item in kwargs.get("origins") or (origin,):
+            if isinstance(item, WorkPiece):
+                self._delivered.pop(item.uid, None)
+            elif isinstance(item, Step):
+                for _ref, steps in self._delivered.values():
+                    steps.pop(item.uid, None)
+            else:
+                self._delivered.clear()
+                break
+        self._on_doc_changed(sender, *args, **kwargs)
+
+    def reset_deliveries(self) -> None:
+        """Deliver every workpiece node again on the next build."""
+        self._delivered.clear()
+
     def set_doc(self, doc: Doc | None) -> None:
         """Replace the document and trigger a rebuild.
 
@@ -341,6 +394,7 @@ class IntentController:
         """
         self.disconnect()
         self._doc = doc
+        self.reset_deliveries()
         if doc is not None:
             self.connect()
         self.force_rebuild()
@@ -353,6 +407,7 @@ class IntentController:
         swap.
         """
         self._machine = machine
+        self.reset_deliveries()
         self.force_rebuild()
 
     def force_rebuild(self) -> None:
@@ -542,9 +597,40 @@ class IntentController:
             self._task_manager.schedule_on_main_thread(
                 self._emit_pipeline_warnings, warnings
             )
+        stamp = None
+        if key.startswith("workpiece:"):
+            self.stats["wp_completed"] += 1
+            stamp = self._stamp_for(key)
+            if stamp is not None and self._is_delivered(item, stamp):
+                # The views hold exactly this artifact already (same
+                # token, same element, same layer and laser): delivering
+                # it again would only rebuild their state.
+                self.stats["wp_skipped"] += 1
+                return
         self._task_manager.schedule_on_main_thread(
-            self._reattach, key, item, output
+            self._reattach, key, item, output, stamp
         )
+
+    def _stamp_for(self, key: str) -> tuple[str, str, int, tuple] | None:
+        """``(wp_uid, step_uid, token, signature)`` of a workpiece node
+        of the current build, taken now: the maps are replaced by the
+        next build while a delivery may still be queued."""
+        token = self._key_token.get(key)
+        parsed = parse_workpiece_key(key)
+        if token is None or parsed is None:
+            return None
+        sig = self._step_sig.get(parsed[1], (None, None))
+        return (parsed[0], parsed[1], token, sig)
+
+    def _is_delivered(self, item: DocItem, stamp: tuple) -> bool:
+        """True if the views were given this node's artifact for this
+        very WorkPiece object, token and layer/laser, and not since told
+        to forget it."""
+        wp_uid, step_uid, token, sig = stamp
+        rec = self._delivered.get(wp_uid)
+        if rec is None or rec[0]() is not item:
+            return False
+        return rec[1].get(step_uid) == (token, sig)
 
     def _on_batch_progress(self, fraction: float, message: str) -> None:
         """raygeo ``on_batch_progress`` callback.
@@ -616,7 +702,13 @@ class IntentController:
             )
         return text
 
-    def _reattach(self, key: str, item: DocItem, output: Any) -> None:
+    def _reattach(
+        self,
+        key: str,
+        item: DocItem,
+        output: Any,
+        stamp: tuple | None = None,
+    ) -> None:
         """
         Reattach a completed node's output onto the owning DocItem and
         emit the corresponding signal so the UI can update.
@@ -641,6 +733,7 @@ class IntentController:
             workpiece = self._find_workpiece(wp_uid)
             step = self._find_step(step_uid)
             if workpiece is not None and step is not None:
+                self.stats["wp_delivered"] += 1
                 self.workpiece_artifact_ready.send(
                     self,
                     step=step,
@@ -648,6 +741,7 @@ class IntentController:
                     output=output,
                     generation_id=gen,
                 )
+                self._record_delivered(workpiece, output, stamp)
         elif key.startswith("step:"):
             step = self._find_step(key.split(":", 1)[1])
             if step is not None:
@@ -667,6 +761,32 @@ class IntentController:
                 self, handle=output, task_status="completed"
             )
 
+    def _record_delivered(
+        self,
+        workpiece: WorkPiece,
+        output: Any,
+        stamp: tuple | None,
+    ) -> None:
+        """Remember (main thread) that the views were given *output*.
+
+        Only if it really reached them: the view manager ignores a
+        workpiece or step that is no longer in the document, and a
+        missing output is not an artifact.
+        """
+        if stamp is None or output is None or self._doc is None:
+            return
+        _wp_uid, step_uid, token, sig = stamp
+        step = self._steps_by_uid.get(step_uid)
+        if workpiece.doc is not self._doc:
+            return
+        if step is None or step.doc is not self._doc:
+            return
+        rec = self._delivered.get(workpiece.uid)
+        if rec is None or rec[0]() is not workpiece:
+            rec = (weakref.ref(workpiece), {})
+            self._delivered[workpiece.uid] = rec
+        rec[1][step_uid] = (token, sig)
+
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
@@ -681,6 +801,8 @@ class IntentController:
 
         self._key_to_item = {}
         self._job_step_uids = []
+        self._key_token = {n.key: n.version_token for n in nodes}
+        self._step_sig = {}
         if self._doc is None:
             return
         # Index workpieces and steps by uid for fast lookup.  Kept on
@@ -694,6 +816,10 @@ class IntentController:
             if layer.workflow:
                 for step in layer.workflow.steps:
                     steps[step.uid] = step
+                    self._step_sig[step.uid] = (
+                        layer.uid,
+                        step.selected_head_uid,
+                    )
         self._workpieces_by_uid = workpieces
         self._steps_by_uid = steps
 

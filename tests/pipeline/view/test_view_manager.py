@@ -298,6 +298,29 @@ def test_update_render_context_triggers_renders(view_manager, source_handle):
     assert view_manager._view_generation_id == 1
 
 
+def test_update_render_context_renders_handles_without_entry(
+    view_manager, source_handle
+):
+    """A source artifact delivered before there was a render context has
+    no view entry; the pipeline delivers it once, so the first context
+    must render it (and only it)."""
+    with_entry = ("a", "s")
+    without = ("b", "s")
+    view_manager._source_artifact_handles[with_entry] = source_handle
+    view_manager._source_artifact_handles[without] = source_handle
+    view_manager._view_entries[with_entry] = ViewEntry()
+    context = RenderContext(
+        pixels_per_mm=(10.0, 10.0),
+        show_travel_moves=False,
+        margin_px=0,
+        color_set_dict={},
+    )
+    with patch.object(view_manager, "request_view_render") as req:
+        view_manager.update_render_context(context)
+    requested = {c.args for c in req.call_args_list}
+    assert ("b", "s") in requested
+
+
 def test_on_workpiece_artifact_ready_manages_handles(
     view_manager, mock_store, source_handle
 ):

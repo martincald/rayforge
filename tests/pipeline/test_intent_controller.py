@@ -334,7 +334,7 @@ def test_on_completed_superseded_generation_discarded(
     ctrl._on_completed(current)
     assert len(idle_calls) == 1
     _fn, args = idle_calls[0]
-    assert isinstance(args, tuple) and len(args) == 3
+    assert isinstance(args, tuple) and args[:3] == (wpk, wp, "fresh")
     ctrl.shutdown()
 
 
@@ -376,7 +376,7 @@ def test_on_completed_reaches_correct_doc_item(monkeypatch, isolated_machine):
     ctrl._on_completed(node)
     assert len(idle_calls) == 1
     _fn, args = idle_calls[0]
-    key, item, output = args
+    key, item, output = args[:3]
     assert key == wpk
     assert item is wp
     assert output == "ok"
@@ -761,3 +761,230 @@ def test_disconnect_prevents_further_rebuilds(isolated_machine):
 
     wp.updated.send(wp)
     assert tm.delayed == []
+
+
+# ----------------------------------------------------------------------
+# Unchanged workpiece nodes are not delivered again (F3a)
+# ----------------------------------------------------------------------
+
+
+class _Rig:
+    """A controller whose completions the test drives by hand."""
+
+    def __init__(self, monkeypatch, machine, position_sensitive=False):
+        self.step = _TestStep(name="s1", position_sensitive=position_sensitive)
+        self.wp = WorkPiece(name="wp")
+        self.doc = _make_doc(self.step, self.wp)
+        self.tm = FakeTaskManager()
+        self.calls: list = []
+
+        def _capture(cb: Callable[..., Any], *args: Any, **_kw: Any):
+            self.calls.append((cb, args))
+            return FakeCancelHandle()
+
+        self.tm.schedule_on_main_thread = _capture
+        self.ctrl = IntentController(self.doc, self.tm, machine=machine)
+        self.ctrl.connect()
+        monkeypatch.setattr(
+            "swiftcut.pipeline.intent_controller.run_intent",
+            lambda *a, **kw: None,
+        )
+        self.delivered: list = []
+        self.ctrl.workpiece_artifact_ready.connect(
+            lambda s, **kw: self.delivered.append(kw), weak=False
+        )
+        self.rebuild()
+
+    def rebuild(self):
+        self.doc.job_assembly_invalidated.send(self.doc)
+        self.tm.fire_latest()
+        self.calls.clear()
+
+    @property
+    def key(self):
+        return workpiece_key(self.wp.uid, self.step.uid)
+
+    def complete(self, key=None, output="ops", wp=None):
+        """Complete a node of the current generation; run what was
+        queued for the main thread."""
+        key = key or self.key
+        self.calls.clear()
+        self.ctrl._on_completed(
+            _StubNode(key, self.ctrl.generation_id, output=output)
+        )
+        for fn, args in list(self.calls):
+            fn(*args)
+        self.calls.clear()
+
+
+def test_unchanged_node_is_not_delivered_twice(monkeypatch, isolated_machine):
+    rig = _Rig(monkeypatch, isolated_machine)
+    rig.complete()
+    assert len(rig.delivered) == 1
+    rig.rebuild()
+    rig.calls.clear()
+    rig.ctrl._on_completed(
+        _StubNode(rig.key, rig.ctrl.generation_id, output="ops")
+    )
+    # Nothing was even queued for the main thread.
+    assert rig.calls == []
+    assert len(rig.delivered) == 1
+    assert rig.ctrl.stats["wp_skipped"] == 1
+    rig.ctrl.shutdown()
+
+
+def test_changed_step_param_is_delivered(monkeypatch, isolated_machine):
+    rig = _Rig(monkeypatch, isolated_machine)
+    rig.complete()
+    rig.step.cut_speed = 1234
+    rig.rebuild()
+    rig.complete()
+    assert len(rig.delivered) == 2
+    # and then it is quiet again
+    rig.rebuild()
+    rig.complete()
+    assert len(rig.delivered) == 2
+    rig.ctrl.shutdown()
+
+
+def test_changed_geometry_is_delivered(monkeypatch, isolated_machine):
+    rig = _Rig(monkeypatch, isolated_machine)
+    rig.complete()
+    rig.wp.updated.send(rig.wp)  # bumps geometry_revision
+    rig.rebuild()
+    rig.complete()
+    assert len(rig.delivered) == 2
+    rig.ctrl.shutdown()
+
+
+def test_transform_delivered_only_for_position_sensitive_step(
+    monkeypatch, isolated_machine
+):
+    for sensitive, expected in ((True, 2), (False, 1)):
+        rig = _Rig(monkeypatch, isolated_machine, sensitive)
+        rig.complete()
+        rig.wp.transform_changed.send(rig.wp)  # bumps transform_revision
+        rig.rebuild()
+        rig.complete()
+        assert len(rig.delivered) == expected, sensitive
+        rig.ctrl.shutdown()
+
+
+def test_laser_or_layer_change_is_delivered(monkeypatch, isolated_machine):
+    # The view re-renders when the step's laser changes, whatever the
+    # artifact: the signature carries it.
+    rig = _Rig(monkeypatch, isolated_machine)
+    rig.complete()
+    rig.step.selected_head_uid = "another-head"
+    rig.rebuild()
+    rig.complete()
+    assert len(rig.delivered) == 2
+    rig.ctrl.shutdown()
+
+
+def test_removed_and_readded_element_gets_its_artifact(
+    monkeypatch, isolated_machine
+):
+    # Undo of a delete: same object, same token, but the views dropped
+    # it when it was removed.
+    rig = _Rig(monkeypatch, isolated_machine)
+    rig.complete()
+    layer = rig.wp.parent
+    layer.remove_child(rig.wp)
+    layer.add_child(rig.wp)
+    rig.rebuild()
+    rig.complete()
+    assert len(rig.delivered) == 2
+    rig.ctrl.shutdown()
+
+
+def test_recreated_workpiece_object_gets_its_artifact(
+    monkeypatch, isolated_machine
+):
+    # Same uid, same token, new Python object (document load, undo that
+    # rebuilds the item from its dict): the old record does not apply.
+    rig = _Rig(monkeypatch, isolated_machine)
+    rig.complete()
+    new_wp = WorkPiece.from_dict(rig.wp.to_dict())
+    assert new_wp.uid == rig.wp.uid and new_wp is not rig.wp
+    stamp = rig.ctrl._stamp_for(rig.key)
+    assert rig.ctrl._is_delivered(rig.wp, stamp)
+    assert not rig.ctrl._is_delivered(new_wp, stamp)
+    rig.ctrl.shutdown()
+
+
+def test_new_document_and_forced_recalculate_redeliver(
+    monkeypatch, isolated_machine
+):
+    rig = _Rig(monkeypatch, isolated_machine)
+    rig.complete()
+    rig.ctrl.reset_deliveries()
+    rig.rebuild()
+    rig.complete()
+    assert len(rig.delivered) == 2
+    rig.ctrl.set_doc(rig.doc)
+    rig.tm.fire_latest() if rig.tm.delayed else None
+    rig.calls.clear()
+    rig.complete()
+    assert len(rig.delivered) == 3
+    rig.ctrl.shutdown()
+
+
+def test_failed_or_cancelled_node_is_not_recorded(
+    monkeypatch, isolated_machine
+):
+    from raygeo.pipeline.completed import ErrorKind
+
+    rig = _Rig(monkeypatch, isolated_machine)
+    for kind in (ErrorKind.CANCELLED, ErrorKind.UPSTREAM_FAILED):
+        node = _StubNode(
+            rig.key, rig.ctrl.generation_id, output=None, error="x"
+        )
+        node.error_kind = kind
+        rig.ctrl._on_completed(node)
+    assert rig.ctrl._delivered == {}
+    rig.complete()
+    assert len(rig.delivered) == 1
+    rig.ctrl.shutdown()
+
+
+def test_step_job_and_encode_nodes_are_always_delivered(
+    monkeypatch, isolated_machine
+):
+    rig = _Rig(monkeypatch, isolated_machine)
+    seen = []
+    rig.ctrl.job_aggregate_ready.connect(
+        lambda s, **kw: seen.append("job"), weak=False
+    )
+    rig.ctrl.job_generation_finished.connect(
+        lambda s, **kw: seen.append("encode"), weak=False
+    )
+    rig.ctrl.step_artifact_ready.connect(
+        lambda s, **kw: seen.append("step"), weak=False
+    )
+    out = type("O", (), {"time_estimate": None, "ops": None})()
+    for _ in range(2):
+        rig.rebuild()
+        for k in (step_key(rig.step.uid), job_key(), job_encode_key()):
+            rig.complete(key=k, output=out)
+    assert seen.count("job") == 2
+    assert seen.count("encode") == 2
+    assert seen.count("step") == 2
+    rig.ctrl.shutdown()
+
+
+def test_warnings_still_emitted_for_skipped_node(
+    monkeypatch, isolated_machine
+):
+    rig = _Rig(monkeypatch, isolated_machine)
+    warned = []
+    rig.ctrl.pipeline_warnings.connect(
+        lambda s, **kw: warned.append(kw["warnings"]), weak=False
+    )
+    out = type("O", (), {"warnings": ["w"]})()
+    rig.complete(output=out)
+    rig.rebuild()
+    rig.complete(output=out)
+    assert len(rig.delivered) == 1
+    assert len(warned) == 2
+    rig.ctrl.shutdown()
