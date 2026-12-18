@@ -48,6 +48,36 @@ class TestMachineManager:
         assert len(manager.machines) == 1
         assert manager.machines[machine.id] == machine
 
+    def test_machine_save_is_atomic_and_falls_back_to_backup(
+        self, lite_context, tmp_path
+    ):
+        """A crashed save keeps the old file; a corrupt file recovers."""
+        manager = MachineManager(tmp_path)
+        machine = Machine(lite_context)
+        machine.name = "First"
+        manager.add_machine(machine)
+        machine_file = manager.filename_from_id(machine.id)
+        first = machine_file.read_text()
+
+        machine.name = "Second"
+        with (
+            patch("os.replace", side_effect=OSError("power cut")),
+            pytest.raises(OSError),
+        ):
+            manager.save_machine(machine)
+        assert machine_file.read_text() == first
+        assert not list(tmp_path.glob("*.tmp"))
+
+        manager.save_machine(machine)
+        assert "Second" in machine_file.read_text()
+        assert not list(tmp_path.glob("*.tmp"))
+
+        machine_file.write_text("{not: yaml: [")
+        fresh = MachineManager(tmp_path)
+        loaded = fresh.load_machine(machine.id)
+        assert loaded is not None
+        assert loaded.name == "First"
+
     def test_manager_get_machine_by_id(self, lite_context, tmp_path):
         """Test getting a machine by its ID."""
         manager = MachineManager(tmp_path)

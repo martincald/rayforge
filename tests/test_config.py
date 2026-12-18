@@ -290,3 +290,41 @@ def test_a_config_from_before_source_units_still_loads():
 
     assert "import_dpi" not in old.to_dict()
     assert not hasattr(old, "import_dpi")
+
+
+def test_config_save_is_atomic_and_corrupt_file_recovers(tmp_path, caplog):
+    import logging
+    from unittest.mock import patch
+
+    import pytest
+    from blinker import Signal
+
+    from swiftcut.core.config import ConfigManager
+
+    class Machines:
+        machine_removed = Signal()
+
+        @staticmethod
+        def get_machine_by_id(machine_id):
+            return None
+
+    path = tmp_path / "config.yaml"
+    manager = ConfigManager(path, Machines())
+    manager.config.set_getting_started_seen(True)
+    manager.save()
+    good = path.read_text()
+
+    with (
+        patch("os.replace", side_effect=OSError("power cut")),
+        pytest.raises(OSError),
+    ):
+        manager.save()
+    assert path.read_text() == good
+    assert not list(tmp_path.glob("*.tmp"))
+
+    manager.save()  # makes the previous good file the backup
+    path.write_text("{not: yaml: [")
+    with caplog.at_level(logging.WARNING):
+        reloaded = ConfigManager(path, Machines())
+    assert reloaded.config.getting_started_seen
+    assert "backup" in caplog.text

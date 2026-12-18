@@ -2,7 +2,7 @@
 
 import tempfile
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pytest
 import yaml
@@ -111,6 +111,28 @@ class TestRecipeManager:
         with open(recipe_file, "r") as f:
             data = yaml.safe_load(f)
         assert data["name"] == "New Recipe"
+
+    def test_save_is_atomic_and_corrupt_file_recovers(
+        self, recipes_dir: Path
+    ):
+        manager = RecipeManager(recipes_dir)
+        recipe = Recipe(uid="r1", name="One")
+        manager.save_recipe(recipe)
+        recipe_file = recipes_dir / "r1.yaml"
+        first = recipe_file.read_text()
+
+        recipe.name = "Two"
+        with patch("os.replace", side_effect=OSError("power cut")):
+            manager.save_recipe(recipe)  # logs, does not raise
+        assert recipe_file.read_text() == first
+        assert not list(recipes_dir.glob("*.tmp"))
+
+        manager.save_recipe(recipe)
+        recipe_file.write_text("{not: yaml: [")
+        fresh = RecipeManager(recipes_dir)
+        fresh.load()
+        assert fresh.recipes["r1"].name == "One"
+        assert not list(recipes_dir.glob("*.tmp"))
 
     def test_save_load_transformer_dicts_round_trip(self, recipes_dir: Path):
         """transformer_dicts survive a save + reload through the manager."""

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Optional
 
 import yaml
 
+from ..shared.util.atomic import atomic_write_yaml, load_yaml_with_backup
 from .recipe import Recipe
 
 if TYPE_CHECKING:
@@ -182,8 +183,7 @@ class RecipeManager:
         self.recipes.clear()
         for file in self.base_dir.glob("*.yaml"):
             try:
-                with open(file, "r") as f:
-                    data = yaml.safe_load(f)
+                data, _ = load_yaml_with_backup(file)
                 if not data:
                     logger.warning(
                         f"Skipping empty or invalid recipe {file.name}"
@@ -205,9 +205,9 @@ class RecipeManager:
         logger.debug(f"Saving recipe {recipe.name} ({recipe.uid})")
         recipe_file = self.filename_from_id(recipe.uid)
         try:
-            with open(recipe_file, "w") as f:
-                data = recipe.to_dict()
-                yaml.safe_dump(data, f, sort_keys=False)
+            atomic_write_yaml(
+                recipe_file, recipe.to_dict(), sort_keys=False
+            )
         except (OSError, yaml.YAMLError) as e:
             logger.error(f"Failed to save recipe {recipe.uid}: {e}")
 

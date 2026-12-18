@@ -1,0 +1,106 @@
+import logging
+from unittest.mock import patch
+
+import pytest
+import yaml
+
+from swiftcut.shared.util.atomic import (
+    atomic_write_yaml,
+    load_yaml_with_backup,
+)
+
+
+def _no_leftovers(directory):
+    return not [p for p in directory.iterdir() if p.suffix == ".tmp"]
+
+
+def test_round_trip_and_format(tmp_path):
+    path = tmp_path / "d.yaml"
+    data = {"b": 1, "a": [1, 2]}
+    atomic_write_yaml(path, data)
+    assert path.read_text() == yaml.safe_dump(data)
+    assert load_yaml_with_backup(path) == (data, False)
+    atomic_write_yaml(path, data, sort_keys=False)
+    assert path.read_text() == yaml.safe_dump(data, sort_keys=False)
+    assert _no_leftovers(tmp_path)
+
+
+def test_keeps_backup_of_previous_version(tmp_path):
+    path = tmp_path / "d.yaml"
+    atomic_write_yaml(path, {"v": 1})
+    atomic_write_yaml(path, {"v": 2})
+    assert yaml.safe_load(path.read_text()) == {"v": 2}
+    assert yaml.safe_load((tmp_path / "d.yaml.bak").read_text()) == {"v": 1}
+
+
+def test_crash_during_replace_keeps_previous_file(tmp_path):
+    path = tmp_path / "d.yaml"
+    atomic_write_yaml(path, {"v": 1})
+    with (
+        patch("os.replace", side_effect=OSError("power cut")),
+        pytest.raises(OSError),
+    ):
+        atomic_write_yaml(path, {"v": 2})
+    assert yaml.safe_load(path.read_text()) == {"v": 1}
+    assert _no_leftovers(tmp_path)
+
+
+def test_crash_during_write_keeps_previous_file(tmp_path):
+    path = tmp_path / "d.yaml"
+    atomic_write_yaml(path, {"v": 1})
+    with (
+        patch("os.fsync", side_effect=OSError("disk full")),
+        pytest.raises(OSError),
+    ):
+        atomic_write_yaml(path, {"v": 2})
+    assert yaml.safe_load(path.read_text()) == {"v": 1}
+    assert _no_leftovers(tmp_path)
+
+
+def test_serialization_error_keeps_previous_file(tmp_path):
+    path = tmp_path / "d.yaml"
+    atomic_write_yaml(path, {"v": 1})
+    with pytest.raises(yaml.YAMLError):
+        atomic_write_yaml(path, {"bad": object()})
+    assert yaml.safe_load(path.read_text()) == {"v": 1}
+    assert _no_leftovers(tmp_path)
+
+
+def test_corrupt_main_falls_back_to_backup_and_logs(tmp_path, caplog):
+    path = tmp_path / "d.yaml"
+    atomic_write_yaml(path, {"v": 1})
+    atomic_write_yaml(path, {"v": 2})
+    path.write_text("{not: yaml: [")
+    with caplog.at_level(logging.WARNING):
+        data, recovered = load_yaml_with_backup(path)
+    assert (data, recovered) == ({"v": 1}, True)
+    assert "backup" in caplog.text
+    # Damaged file is kept aside and the good one restored, so the
+    # next save does not overwrite the backup with garbage.
+    assert (tmp_path / "d.yaml.corrupt").read_text() == "{not: yaml: ["
+    assert yaml.safe_load(path.read_text()) == {"v": 1}
+    atomic_write_yaml(path, {"v": 3})
+    assert yaml.safe_load((tmp_path / "d.yaml.bak").read_text()) == {"v": 1}
+
+
+def test_missing_main_uses_backup(tmp_path):
+    path = tmp_path / "d.yaml"
+    (tmp_path / "d.yaml.bak").write_text("v: 1\n")
+    assert load_yaml_with_backup(path) == ({"v": 1}, True)
+
+
+def test_corrupt_without_backup_raises(tmp_path):
+    path = tmp_path / "d.yaml"
+    path.write_text("{not: yaml: [")
+    with pytest.raises(yaml.YAMLError):
+        load_yaml_with_backup(path)
+    with pytest.raises(FileNotFoundError):
+        load_yaml_with_backup(tmp_path / "none.yaml")
+
+
+def test_both_corrupt_raises_primary_error(tmp_path):
+    path = tmp_path / "d.yaml"
+    path.write_text("{not: yaml: [")
+    (tmp_path / "d.yaml.bak").write_text("[also bad")
+    with pytest.raises(yaml.YAMLError):
+        load_yaml_with_backup(path)
