@@ -207,7 +207,7 @@ class Watchdog:
 def sample_stalls():
     """
     $PERF_STALL_STACKS=<file>: while the main loop has not ticked for
-    80 ms, a thread samples the main thread's stack every 20 ms; written
+    $PERF_STALL_MS (default 80) ms, a thread samples the main thread's stack every 20 ms; written
     as JSON (per action: samples by stack, innermost frames last, with the
     seconds since the action started) at the end of the launch. Tells
     where a stall is, not only how long. A diagnosis aid.
@@ -221,6 +221,7 @@ def sample_stalls():
     import traceback
 
     main_id = threading.main_thread().ident
+    STALL_S = float(os.environ.get("PERF_STALL_MS", "80")) / 1000
     phases = []
 
     def connect_phases():
@@ -258,7 +259,7 @@ def sample_stalls():
         while True:
             time.sleep(0.02)
             ticks = watchdog.ticks if watchdog else None
-            if not ticks or time.perf_counter() - ticks[-1] < 0.08:
+            if not ticks or time.perf_counter() - ticks[-1] < STALL_S:
                 continue
             frame = sys._current_frames().get(main_id)
             if frame is None:
