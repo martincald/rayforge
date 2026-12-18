@@ -4,3 +4,6 @@ Copyright (c) 2026 Martín Calderón (SwiftCut modifications)
 Copyright (c) 2025 Samuel Abels (Rayforge)
 
 SwiftCut is based on Rayforge and distributed under the MIT License; see LICENSE.
+
+Ported from upstream Rayforge (MIT, https://github.com/barebaric/rayforge):
+- Material test: treat Line Interval 0 as the laser spot size (Rayforge 1.14.0, commit e3bad75d8)

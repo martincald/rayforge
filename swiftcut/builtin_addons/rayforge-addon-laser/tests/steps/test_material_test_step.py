@@ -75,6 +75,20 @@ class TestMaterialTestStep:
         }
         assert set(kwargs.keys()) == expected_keys
 
+    @pytest.mark.parametrize(
+        "interval, expected",
+        [(0.0, 0.1), (None, 0.1), (0.25, 0.25)],
+    )
+    def test_line_interval_resolution(self, machine, interval, expected):
+        """Line Interval 0 (or unset) means the laser spot size; passing
+        0 on divides the cell height by zero and exhausts memory."""
+        step = MaterialTestStep(name="Test")
+        step.line_interval_mm = interval
+        workpiece = MagicMock(spec=["size"])
+        workpiece.size = (100, 100)
+        kwargs = step.get_assembler_kwargs(machine, workpiece)
+        assert kwargs["line_interval_mm"] == pytest.approx(expected)
+
     def test_roundtrip_serialization(self):
         step = MaterialTestStep(name="Test")
         step.test_type = "Engrave"
