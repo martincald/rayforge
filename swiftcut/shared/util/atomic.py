@@ -4,11 +4,15 @@ Writes YAML payloads to disk without ever leaving a truncated or
 half-written file behind. The previous content is kept as a ``.bak``
 sidecar so a file damaged by an external event (power loss, disk
 full) can still be recovered.
+
+One process writes these files (the app). Two processes saving the same
+file at once are not coordinated.
 """
 
 import logging
 import os
 import shutil
+import stat
 import threading
 import uuid
 from pathlib import Path
@@ -19,22 +23,56 @@ import yaml
 logger = logging.getLogger(__name__)
 
 # Saves of one file can overlap (autosave on a worker thread while a
-# change is saved from another). The lock keeps the backup copy and the
-# replace of one save from interleaving with another's.
+# change is saved from another), and a load that recovers must not
+# interleave with a save. One lock orders every write and recovery.
 _write_lock = threading.RLock()
+
+
+def _read_umask() -> int:
+    mask = os.umask(0)
+    os.umask(mask)
+    return mask
+
+
+# Read once, at import (single threaded): os.umask cannot be read
+# without setting it, which is not safe while other threads create files.
+_UMASK = _read_umask()
+
+
+def _new_file_mode() -> int:
+    return 0o666 & ~_UMASK
 
 
 def _temp_path(path: Path) -> Path:
     """
-    A new empty temp file of its own, in the same directory as ``path``.
-
-    Created with the umask's default permissions (``mkstemp`` would make
-    it private to the owner, and the saved file would inherit that).
+    A new empty private temp file of its own, in the same directory as
+    ``path``. It is private until its content is complete; the caller
+    then gives it the file's real permissions.
     """
     tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex[:8]}.tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     os.close(fd)
     return tmp
+
+
+def _mode_for(path: Path) -> int:
+    """An existing file keeps its permissions; a new one follows the umask."""
+    try:
+        return stat.S_IMODE(path.stat().st_mode)
+    except OSError:
+        return _new_file_mode()
+
+
+def _copy_atomically(source: Path, dest: Path, mode: int) -> None:
+    """Copy ``source`` over ``dest`` through a temp file, never in place."""
+    tmp = _temp_path(dest)
+    try:
+        shutil.copyfile(source, tmp)
+        os.chmod(tmp, mode)
+        os.replace(tmp, dest)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def atomic_write_yaml(
@@ -45,41 +83,43 @@ def atomic_write_yaml(
 ) -> None:
     """Serializes ``data`` to YAML and atomically replaces ``path``.
 
-    The payload is rendered in memory first (the default ``sort_keys``
-    matches ``yaml.safe_dump``, so the file format is unchanged), then
+    The payload is rendered in memory (the default ``sort_keys``
+    matches ``yaml.safe_dump``, so the file format is unchanged),
     written to a temp file in the same directory, flushed and fsynced,
     and moved into place with :func:`os.replace`. Either the old or the
     new version exists afterwards, never a truncated mix. When
     ``keep_backup`` is set the previous version stays next to the file
-    with a ``.bak`` suffix.
+    with a ``.bak`` suffix. Saves are serialized by a lock and render
+    the data when they get it, so the last save to run writes the
+    newest state.
 
     Raises whatever serialization or the filesystem raise; the
     original file is left untouched and no temp file remains.
     """
-    content = yaml.safe_dump(data, sort_keys=sort_keys)
     backup_path = path.with_name(path.name + ".bak")
     with _write_lock:
+        content = yaml.safe_dump(data, sort_keys=sort_keys)
         tmp_path = _temp_path(path)
         try:
             with open(tmp_path, "w") as f:
                 f.write(content)
                 f.flush()
                 os.fsync(f.fileno())
-            if path.exists():
-                try:  # an existing file keeps its permissions
-                    shutil.copymode(path, tmp_path)
-                except OSError:
-                    pass
+            mode = _mode_for(path)
+            os.chmod(tmp_path, mode)
             if keep_backup and path.exists():
                 try:
-                    shutil.copyfile(path, backup_path)
+                    _copy_atomically(path, backup_path, mode)
                 except OSError as e:
                     logger.warning(
                         "Could not update backup copy of %s: %s", path, e
                     )
             os.replace(tmp_path, path)
         except BaseException:
-            tmp_path.unlink(missing_ok=True)
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
             raise
 
 
@@ -87,46 +127,84 @@ def load_yaml_with_backup(path: Path) -> tuple[Any | None, bool]:
     """Loads YAML from ``path``, falling back to its ``.bak`` sidecar.
 
     Returns ``(data, recovered)``. ``recovered`` is True when the main
-    file could not be read and the backup was used. In that case the
-    damaged file is kept as ``.corrupt`` and the backup is restored as
-    the main file, so the next save does not overwrite the good backup
-    with the damaged content. Raises ``FileNotFoundError`` / the parse
-    error of the main file when no readable backup exists.
+    file could not be read (or was empty while a good backup exists)
+    and the backup was used. In that case the damaged file is kept as
+    ``.corrupt`` and the backup is restored as the main file, so the
+    next save does not overwrite the good backup with the damaged
+    content. Raises ``FileNotFoundError`` / the parse error of the main
+    file when no readable backup exists.
     """
     try:
-        return _read_yaml(path), False
-    except (OSError, yaml.YAMLError) as e:
+        data = _read_yaml(path)
+        if data is not None:
+            return data, False
+        problem: Exception = ValueError("the file is empty")
+    except (OSError, ValueError, yaml.YAMLError) as e:
+        problem = e
+    # Recovery and saves must not interleave: look again under the lock,
+    # a save may have just replaced the damaged file.
+    with _write_lock:
+        try:
+            data = _read_yaml(path)
+            if data is not None:
+                return data, False
+        except (OSError, ValueError, yaml.YAMLError) as e:
+            problem = e
         backup_path = path.with_name(path.name + ".bak")
         if not backup_path.exists():
-            raise
+            if isinstance(problem, ValueError) and not isinstance(
+                problem, (UnicodeDecodeError, yaml.YAMLError)
+            ):
+                return None, False  # an empty file, nothing to recover
+            raise problem
         logger.warning(
-            "Could not read %s (%s); trying backup %s", path, e, backup_path
+            "Could not read %s (%s); trying backup %s",
+            path,
+            problem,
+            backup_path,
         )
         try:
             data = _read_yaml(backup_path)
-        except (OSError, yaml.YAMLError) as backup_error:
+        except (OSError, ValueError, yaml.YAMLError) as backup_error:
             logger.error(
                 "Backup %s is also unreadable: %s", backup_path, backup_error
             )
-            raise e
+            if isinstance(problem, ValueError) and not isinstance(
+                problem, (UnicodeDecodeError, yaml.YAMLError)
+            ):
+                return None, False
+            raise problem
+        if data is None:
+            return None, False
         logger.warning("Recovered %s from backup %s", path, backup_path)
         _restore_from_backup(path, backup_path)
         return data, True
 
 
 def _restore_from_backup(path: Path, backup_path: Path) -> None:
+    """Put the backup in place; the damaged file is kept as ``.corrupt``."""
     corrupt_path = path.with_name(path.name + ".corrupt")
-    with _write_lock:
+    tmp_path: Path | None = None
+    moved = False
+    try:
+        # Copy first: until the copy exists nothing has been moved.
         tmp_path = _temp_path(path)
-        try:
-            if path.exists():
-                os.replace(path, corrupt_path)
-                logger.warning("Kept the unreadable file as %s", corrupt_path)
-            shutil.copyfile(backup_path, tmp_path)
-            os.replace(tmp_path, path)
-        except OSError as e:
+        shutil.copyfile(backup_path, tmp_path)
+        os.chmod(tmp_path, _mode_for(backup_path))
+        if path.exists():
+            os.replace(path, corrupt_path)
+            moved = True
+            logger.warning("Kept the unreadable file as %s", corrupt_path)
+        os.replace(tmp_path, path)
+    except OSError as e:
+        if tmp_path is not None:
             tmp_path.unlink(missing_ok=True)
-            logger.warning("Could not restore %s from backup: %s", path, e)
+        if moved and not path.exists():
+            try:  # leave a primary file behind, damaged as it was
+                os.replace(corrupt_path, path)
+            except OSError:
+                pass
+        logger.warning("Could not restore %s from backup: %s", path, e)
 
 
 def _read_yaml(path: Path) -> Any:

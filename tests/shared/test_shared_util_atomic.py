@@ -147,3 +147,64 @@ def test_permissions_are_kept_and_new_files_follow_the_umask(tmp_path):
         assert stat.S_IMODE(target.stat().st_mode) == 0o664
     finally:
         os.umask(old_umask)
+
+
+def _with_backup(tmp_path):
+    target = tmp_path / "m.yaml"
+    atomic_write_yaml(target, {"v": 1})
+    atomic_write_yaml(target, {"v": 2})  # the backup now holds v: 1
+    return target
+
+
+def test_an_empty_main_file_recovers_from_the_backup(tmp_path):
+    from swiftcut.shared.util.atomic import load_yaml_with_backup
+
+    target = _with_backup(tmp_path)
+    target.write_text("")
+    data, recovered = load_yaml_with_backup(target)
+    assert recovered and data == {"v": 1}
+    assert yaml.safe_load(target.read_text()) == {"v": 1}
+
+
+def test_an_empty_main_file_without_a_backup_is_still_empty(tmp_path):
+    from swiftcut.shared.util.atomic import load_yaml_with_backup
+
+    target = tmp_path / "m.yaml"
+    target.write_text("")
+    assert load_yaml_with_backup(target) == (None, False)
+
+
+def test_a_main_file_with_bad_encoding_recovers(tmp_path):
+    from swiftcut.shared.util.atomic import load_yaml_with_backup
+
+    target = _with_backup(tmp_path)
+    target.write_bytes(b"\xff\xfe\x00bad")
+    data, recovered = load_yaml_with_backup(target)
+    assert recovered and data == {"v": 1}
+
+
+def test_a_failed_restore_never_leaves_the_main_file_missing(tmp_path):
+    from swiftcut.shared.util.atomic import load_yaml_with_backup
+
+    target = _with_backup(tmp_path)
+    target.write_text("a: [unclosed")
+    with patch(
+        "swiftcut.shared.util.atomic.shutil.copyfile",
+        side_effect=OSError("disk full"),
+    ):
+        data, recovered = load_yaml_with_backup(target)
+    assert recovered and data == {"v": 1}
+    assert target.exists()  # still there for the next load to try again
+
+
+def test_a_restored_file_has_the_backups_permissions(tmp_path):
+    import os
+    import stat
+
+    from swiftcut.shared.util.atomic import load_yaml_with_backup
+
+    target = _with_backup(tmp_path)
+    os.chmod(target.with_name(target.name + ".bak"), 0o640)
+    target.write_text("a: [unclosed")
+    load_yaml_with_backup(target)
+    assert stat.S_IMODE(target.stat().st_mode) == 0o640
