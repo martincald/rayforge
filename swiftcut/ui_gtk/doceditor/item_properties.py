@@ -1,8 +1,9 @@
 import logging
+import weakref
 from gettext import gettext as _
 from typing import TYPE_CHECKING, Optional
 
-from gi.repository import Gtk
+from gi.repository import GLib, Gtk
 from raygeo.geo import Matrix
 
 from ...context import get_context
@@ -164,11 +165,16 @@ class DocItemPropertiesWidget(Gtk.Box):
         """
         for provider in self.providers:
             provider.propagate = propagate
-        for item in self.items:
-            item.updated.disconnect(self._on_item_data_changed)
-            item.transform_changed.disconnect(self._on_item_data_changed)
+        new_items = items or []
+        same = len(new_items) == len(self.items) and all(
+            a is b for a, b in zip(new_items, self.items)
+        )
+        if not same:
+            for item in self.items:
+                item.updated.disconnect(self._on_item_data_changed)
+                item.transform_changed.disconnect(self._on_item_data_changed)
 
-        self.items = items or []
+        self.items = new_items
 
         count = len(self.items)
         if count == 1:
@@ -180,11 +186,38 @@ class DocItemPropertiesWidget(Gtk.Box):
         else:
             self._main_expander.set_subtitle("")
 
-        for item in self.items:
-            item.updated.connect(self._on_item_data_changed)
-            item.transform_changed.connect(self._on_item_data_changed)
+        if not same:
+            for item in self.items:
+                item.updated.connect(self._on_item_data_changed)
+                item.transform_changed.connect(self._on_item_data_changed)
 
+        # The refresh below shows the current state, so a pending one is
+        # redundant.
+        self._cancel_pending_refresh()
         self._update_ui()
+
+    def _cancel_pending_refresh(self):
+        source_id = getattr(self, "_refresh_source", 0)
+        if source_id:
+            self._refresh_source = 0
+            GLib.source_remove(source_id)
+
+    def do_dispose(self):
+        self._cancel_pending_refresh()
+        for item in self.items:
+            item.updated.disconnect(self._on_item_data_changed)
+            item.transform_changed.disconnect(self._on_item_data_changed)
+        self.items = []
+        Gtk.Box.do_dispose(self)
+
+    @staticmethod
+    def _run_refresh(ref) -> bool:
+        self = ref()
+        if self is None:
+            return GLib.SOURCE_REMOVE
+        self._refresh_source = 0
+        self._update_ui()
+        return GLib.SOURCE_REMOVE
 
     def _on_item_data_changed(
         self, item, *, old_matrix: Optional["Matrix"] = None
@@ -193,10 +226,17 @@ class DocItemPropertiesWidget(Gtk.Box):
         Handles data changes from the DocItem model by updating the UI to
         reflect the new state.
         """
-        logger.debug(
-            f"Item data changed for {item.name}, updating properties UI."
+        # A move of N items sends N signals in a row, and every refresh
+        # walks all N items. Only note that one is due: a single refresh
+        # runs from the main loop. HIGH_IDLE is above the redraw priority,
+        # so the panel is current before the frame that shows the change.
+        if getattr(self, "_refresh_source", 0):
+            return
+        self._refresh_source = GLib.idle_add(
+            self._run_refresh,
+            weakref.ref(self),
+            priority=GLib.PRIORITY_HIGH_IDLE,
         )
-        self._update_ui()
 
     def _update_ui(self):
         """

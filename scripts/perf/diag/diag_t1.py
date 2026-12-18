@@ -40,6 +40,8 @@ def count_wrap(cls, name, label=None):
         COUNTS[label] += 1
         return orig(*a, **k)
 
+    if isinstance(cls.__dict__.get(name), staticmethod):
+        w = staticmethod(w)
     setattr(cls, name, w)
 
 
@@ -62,6 +64,9 @@ def install_counters():
     _RevisionSignal.send = send
     count_wrap(ip.DocItemPropertiesWidget, "_update_ui")
     count_wrap(ip.DocItemPropertiesWidget, "_on_item_data_changed")
+    from swiftcut.doceditor.transform_cmd import TransformCmd as _TC
+
+    count_wrap(_TC, "group_bbox_world")
     count_wrap(WorkPieceElement, "_on_transform_changed")
     count_wrap(WorkPieceElement, "_on_model_content_changed")
     count_wrap(canvas_mod.Canvas, "queue_draw")
@@ -105,7 +110,35 @@ def install_variant():
                 _update_ui runs from flush() (what an idle callback would)
     """
     W = ip.DocItemPropertiesWidget
-    if VARIANT == "nopanel":
+    if VARIANT == "real":
+        # The app's own coalescing (idle refresh): capture the idle
+        # callback instead of waiting for the loop, and run it in flush().
+        import gi.repository.GLib as _GLib
+
+        pending = []
+
+        class _Shim:
+            def __getattr__(self, name):
+                return getattr(_GLib, name)
+
+            def idle_add(self, fn, *args, priority=0):
+                pending.append((fn, args))
+                return len(pending)
+
+            def source_remove(self, sid):
+                pending.clear()
+
+        ip.GLib = _Shim()
+
+        def flush():
+            todo = list(pending)
+            pending.clear()
+            for fn, args in todo:
+                fn(*args)
+
+        globals()["flush_panels"] = flush
+        results["flush"] = True
+    elif VARIANT == "nopanel":
         W._on_item_data_changed = lambda self, item, **kw: None
     elif VARIANT == "coalesce":
         orig_update = W._update_ui
@@ -138,7 +171,7 @@ def profiled(label, fn):
             pr.enable()
         try:
             value = fn()
-            if VARIANT == "coalesce":
+            if VARIANT in ("coalesce", "real"):
                 globals()["flush_panels"]()
         finally:
             if pr:

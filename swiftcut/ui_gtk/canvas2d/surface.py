@@ -607,8 +607,13 @@ class WorkSurface(WorldSurface):
                     element.data.get_descendants(WorkPiece)
                 )
 
+        # One walk of the element tree, not one per workpiece.
+        elements_by_data = {}
+        for el in self.root.get_all_children_recursive():
+            if isinstance(el.data, DocItem):
+                elements_by_data.setdefault(el.data, el)
         for wp in affected_workpieces:
-            wp_element = self.find_by_data(wp)
+            wp_element = elements_by_data.get(wp)
             if not wp_element:
                 logger.warning(
                     f"Got a transformation for workpiece {wp.name} "
