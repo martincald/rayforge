@@ -55,6 +55,7 @@ import uiperf
 from gi.repository import Gdk, GLib
 from uiperf import on_main, win
 
+from swiftcut.core.item_group import ItemGroup
 from swiftcut.core.undo.property_cmd import ChangePropertyCommand
 from swiftcut.core.vectorization_spec import PassthroughSpec
 from swiftcut.doceditor.array import ArrayMode, ArrayParams, GridArrayParams
@@ -78,6 +79,7 @@ ARRAY_UNIT = 20
 surface = win.surface
 editor = win.doc_editor
 results = {"n": N, "actions": {}}
+dirty = False
 
 
 # ------------------------------------------------------------ plumbing
@@ -190,17 +192,23 @@ def frame_stats(d):
     }
 
 
-def action(name, fn):
+def action(name, fn, always=False):
     """
     One measured action: fn() runs on this thread and does its own
     on_main calls; it returns extra fields, or None. Skipped when
-    $PERF_ACTIONS excludes it.
+    $PERF_ACTIONS excludes it, unless `always` (the import).
     """
-    if ONLY and name not in ONLY:
+    global dirty
+    if ONLY and name not in ONLY and not always:
         return
     reset_peak()
+    depth0 = history_depth()
     t0 = time.perf_counter()
     record = {}
+    if dirty:
+        # The one before did not settle in time: this one started with
+        # the pipeline still busy, and its numbers say so.
+        record["started_unsettled"] = True
     try:
         extra = fn()
         call_end = time.perf_counter()
@@ -212,8 +220,14 @@ def action(name, fn):
         record["settled_ms"] = (quiet - t0) * 1000
         record["stall_ms"] = watchdog.longest(t0, end + 0.25)
         record.update(extra or {})
+    except TimeoutError as e:
+        # A wait inside the action ran out: recorded as a timeout.
+        record["timeout_s"] = TIMEOUT_S
+        record["timeout_what"] = str(e)[:200]
     except Exception as e:  # noqa: BLE001 - recorded, the run goes on
         record["error"] = f"{type(e).__name__}: {e}"[:300]
+    record["undo_delta"] = history_depth() - depth0
+    record["undo_top"] = history_top()
     record["rss_peak_mb"] = read_status("VmHWM:")
     record["rss_mb"] = read_status("VmRSS:")
     record["rss_tree_mb"] = rss_tree_mb()
@@ -222,7 +236,26 @@ def action(name, fn):
     flush()
     print(f"[scaling n={N}] {name}: {json.dumps(record)[:300]}", flush=True)
     # What the next action starts from: nothing pending.
-    wait_settled()
+    dirty = wait_settled() is False
+
+
+def history_depth():
+    return on_main(lambda: len(editor.history_manager.undo_stack))
+
+
+def history_top():
+    def top():
+        stack = editor.history_manager.undo_stack
+        return stack[-1].name if stack else None
+
+    return on_main(top)
+
+
+def restore(mark):
+    """Undoes back to a recorded history depth, never past it."""
+    while history_depth() > mark:
+        on_main(editor.history_manager.undo)
+    settle_quietly()
 
 
 def settle_quietly():
@@ -267,13 +300,18 @@ def setup_machine():
 
 def build_structure():
     """
-    Groups the fixture's shapes (fixture.structure) with the editor's
-    own group command, then drops that history: the measured document
-    starts clean. The shapes are put in the fixture's order (row by
-    row, by their centres), so the groups are of neighbours as made.
+    Groups the fixture's shapes (fixture.structure) in one step, as a
+    document load installs them (ItemGroups.load: one change signal),
+    not with the group command once per group, whose cost is
+    quadratic and would make the setup of the 10000-shape document the
+    longest thing in the run (the command's own cost is measured by
+    group_all). The shapes are put in the fixture's order (row by row,
+    by their centres), so the groups are of neighbours as made. The
+    history is dropped: the measured document starts clean.
     """
 
     def run():
+        t = time.perf_counter()
         doc = editor.doc
         _cols, rows, _px, py = fixture.grid(N)
 
@@ -285,16 +323,20 @@ def build_structure():
 
         ordered = sorted(doc.all_workpieces, key=cell)
         _layers, groups = fixture.structure(N)
-        made = 0
-        for members in groups:
-            items = [ordered[i] for i in members if i < len(ordered)]
-            if editor.group.group_items(items) is not None:
-                made += 1
+        made = [
+            ItemGroup(
+                [ordered[i].uid for i in members if i < len(ordered)],
+                name=f"Group {k + 1}",
+            )
+            for k, members in enumerate(groups)
+        ]
+        doc.item_groups.load([g.to_dict() for g in made])
         editor.history_manager.clear()
         return {
             "layers": [len(layer.get_content_items()) for layer in doc.layers],
-            "groups": made,
+            "groups": len(made),
             "shapes": len(ordered),
+            "setup_s": time.perf_counter() - t,
         }
 
     return on_main(run)
@@ -366,8 +408,8 @@ def mock_gesture(x, y):
 
 def drag_all():
     """
-    A press on one selected shape, FRAMES drag steps (one per frame,
-    out and back), the release: the selection moves as one.
+    A press on one selected shape, FRAMES drag steps (one per frame, one
+    way), the release: the selection moves as one.
     """
     gesture = mock_gesture(0, 0)
     state = {}
@@ -383,6 +425,8 @@ def drag_all():
             ),
         )
         x, y = screen_center(elem)
+        state["elem"] = elem
+        state["x0"] = elem.get_world_bounding_box()[0]
         gesture.get_start_point.return_value = (True, x, y)
         state["saved"] = surface._drag_gesture
         surface._drag_gesture = gesture
@@ -391,11 +435,19 @@ def drag_all():
 
     def step(i):
         half = FRAMES // 2
-        offset = 1.0 * (i if i < half else FRAMES - i)
+        # One way, so that it ends off its start: a drag that ends
+        # where it began commits nothing.
+        offset = 1.0 * (i + 1)
+        state["last"] = offset
         surface.on_mouse_drag(gesture, offset, offset * 0.5)
+        if i == half - 1:
+            # Proof that the drag moved the shape, in world mm.
+            state["moved_mm"] = (
+                state["elem"].get_world_bounding_box()[0] - state["x0"]
+            )
 
     def release():
-        surface.on_drag_end(gesture, 0.0, 0.0)
+        surface.on_drag_end(gesture, state["last"], state["last"] * 0.5)
         surface._drag_gesture = state["saved"]
 
     def run():
@@ -406,6 +458,7 @@ def drag_all():
             "selected": selected,
             "press_ms": press_ms,
             "release_ms": release_ms,
+            "moved_mm": state.get("moved_mm"),
             **frame_stats(frames),
         }
 
@@ -422,22 +475,16 @@ def nudge():
         return run
 
     def run():
+        probe = on_main(lambda: surface.get_selected_items()[0])
+        x0 = on_main(lambda: probe.pos[0])
         _ok, ms = timed_main(press(Gdk.KEY_Right))
         return {
             "selected": len(on_main(surface.get_selected_items)),
             "key_ms": ms,
+            "moved_mm": on_main(lambda: probe.pos[0]) - x0,
         }
 
     return run
-
-
-def nudge_back():
-    on_main(
-        lambda: surface.on_key_pressed(
-            None, Gdk.KEY_Left, 0, Gdk.ModifierType(0)
-        )
-    )
-    settle_quietly()
 
 
 def gesture_pan(i):
@@ -689,11 +736,6 @@ def paste_100():
     return run
 
 
-def undo():
-    on_main(editor.history_manager.undo)
-    settle_quietly()
-
-
 def array_5x5():
     """
     The array dialog's apply: create_array of the 20 shapes (grouped
@@ -787,17 +829,22 @@ def auto_layout():
     """
 
     def run():
+        probe = on_main(lambda: surface.get_selected_items()[0])
+        p0 = on_main(lambda: tuple(probe.pos))
         _r, ms = timed_main(act("layout-pixel-perfect"))
-        out = {"call_ms": ms}
+        out = {"call_ms": ms, "probe_pos_before": p0}
         deadline = time.monotonic() + TIMEOUT_S
         # The worker's task runs for a while; the settle wait below
         # polls it, but cancel it ourselves at the cap.
         while time.monotonic() < deadline:
             if not on_main(lambda: task_mgr.has_tasks()):
-                return out
+                break
             time.sleep(0.1)
-        on_main(task_mgr.cancel_task, AUTO_LAYOUT_KEY)
-        out["cancelled_at_s"] = TIMEOUT_S
+        else:
+            on_main(task_mgr.cancel_task, AUTO_LAYOUT_KEY)
+            out["cancelled_at_s"] = TIMEOUT_S
+        time.sleep(0.5)  # its result is applied on the main loop
+        out["probe_pos_after"] = on_main(lambda: tuple(probe.pos))
         return out
 
     return run
@@ -814,8 +861,9 @@ def main():
         lambda: (surface.get_width(), surface.get_height())
     )
 
-    action("import", import_scene())
-    if "error" in results["actions"].get("import", {}):
+    action("import", import_scene(), always=True)
+    imported = results["actions"].get("import", {})
+    if "error" in imported or "timeout_s" in imported:
         return
     results["structure"] = build_structure()
     settle_quietly()
@@ -825,9 +873,11 @@ def main():
 
     action("select_all", select_all_action())
     settle_quietly()
+    mark = history_depth()
     action("drag_all", drag_all())
+    restore(mark)
     action("nudge", nudge())
-    nudge_back()
+    restore(mark)
     action("pan_selected", frames_of(gesture_pan))
     fit()
     deselect()
@@ -840,9 +890,10 @@ def main():
     fit()
 
     action("layer_step_change", change_layer_step())
-    undo()
+    restore(mark)
     action("layer_hide", set_visibility(False))
     action("layer_show", set_visibility(True))
+    restore(mark)
 
     run_recalc, _box = job_ready(recalculate=True)
     action("job_ready_recalculate", run_recalc)
@@ -852,30 +903,31 @@ def main():
     run_preview, preview_off = preview()
     action("preview_ready", run_preview)
     preview_off()
+    restore(mark)
 
     select_everything()
     action("group_all", action_call("group"))
     action("ungroup_all", action_call("ungroup"))
+    restore(mark)
     deselect()
 
     action("copy_100", copy_100())
     action("paste_100", paste_100())
-    undo()
+    restore(mark)
     deselect()
 
     prepare, run_array = array_5x5()
     if not ONLY or "array_5x5" in ONLY:
         prepare()
     action("array_5x5", run_array)
-    undo()
-    undo()  # the group made for it
+    restore(mark)
     deselect()
 
     select_everything()
     action("delete_all", action_call("remove"))
     action("undo_delete", action_call("undo"))
     action("redo_delete", action_call("redo"))
-    undo()
+    restore(mark)
     deselect()
 
     path = Path(tempfile.mkdtemp(prefix="scaling-")) / "scaling.ryp"

@@ -19,12 +19,15 @@ Options (environment):
     PERF_SCALING_RUNS       launches per N, default 1; with more, each
                             numeric field is the median over the runs
     PERF_SCALING_TIMEOUT_S  cap for one launch (default by N: 600 for
-                            N <= 1000, 1200 for 3000, 2400 for 10000)
+                            N <= 1000, 3000 for 3000, 3600 for 10000)
     PERF_ACTION_TIMEOUT_S   cap for waiting on one action, default 180
     PERF_FRAMES             frames per gesture, default 60
     PERF_SCALING_IDLE_S     the idle CPU window, default 10
     PERF_SCALING_OUT        the JSON, default
                             docs/perf/many-shapes-baseline.json
+    PERF_SCALING_MERGE=1    keep the actions of an earlier JSON that this
+                            launch did not record (a rerun of the ones
+                            that timed out, with PERF_ACTIONS)
 
 The JSON keeps every launch's records; scripts/perf/scaling_fit.py
 fits and ranks them.
@@ -46,7 +49,7 @@ import scaling_fixture as fixture
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULT_OUT = ROOT / "docs" / "perf" / "many-shapes-baseline.json"
-LAUNCH_TIMEOUT_S = {10000: 2400, 3000: 1200}
+LAUNCH_TIMEOUT_S = {10000: 3600, 3000: 3000}
 #: The order ui_scaling.py runs them in; the ones a launch lacks are
 #: marked missing.
 ACTIONS = (
@@ -193,11 +196,25 @@ def run(helpers, scratch):
         "by_n": {},
     }
     out_path = Path(os.environ.get("PERF_SCALING_OUT", DEFAULT_OUT))
+    merge = os.environ.get("PERF_SCALING_MERGE") == "1" and out_path.exists()
+    if merge:
+        previous = json.loads(out_path.read_text(encoding="utf-8"))
+        result["by_n"] = previous["by_n"]
+        result["sizes"] = sorted({*previous["sizes"], *sizes})
     for n in sizes:
         print(f"--- scaling N={n} ---", flush=True)
         runs = [launch(helpers, scratch, n, i) for i in range(runs_per_n)]
+        records = _median_records(runs)
+        if merge and str(n) in result["by_n"]:
+            kept = result["by_n"][str(n)]["actions"]
+            records = {
+                name: kept[name]
+                if rec.get("missing") and name in kept
+                else rec
+                for name, rec in records.items()
+            }
         result["by_n"][str(n)] = {
-            "actions": _median_records(runs),
+            "actions": records,
             "structure": runs[0].get("structure"),
             "renderer": runs[0].get("renderer"),
             "wall_s": [r["wall_s"] for r in runs],

@@ -14,7 +14,7 @@ The longest main-thread stall is fitted the same way.
 
 An action is a TARGET when
   - its k_tail is above 1.25 and it costs more than 50 ms at the
-    largest N it completed at or above 1000, or
+    largest N it completed at or above 1000, or it timed out there, or
   - its longest stall at N = 1000 is over 100 ms (250 ms at 3000), or
   - a frame-driven gesture's p95 frame time at 3000 is over 1.5x its
     value at 100.
@@ -82,18 +82,46 @@ def fit_exponent(points):
     return k, math.exp(my - k * mx)
 
 
+def usable(rec):
+    """
+    A record that measured the action: not missing, not an error, not
+    a timeout (its numbers are the cap's), and not started with the
+    pipeline still busy from the action before.
+    """
+    return not (
+        rec.get("missing")
+        or "error" in rec
+        or "timeout_s" in rec
+        or rec.get("started_unsettled")
+    )
+
+
 def values(data, action, field):
     """{N: value} of an action's field over the N that completed it."""
     out = {}
     for n, entry in data["by_n"].items():
         rec = entry["actions"].get(action, {})
         value = rec.get(field)
-        if (
-            isinstance(value, (int, float))
-            and not rec.get("missing")
-            and "error" not in rec
-        ):
+        if isinstance(value, (int, float)) and usable(rec):
             out[int(n)] = float(value)
+    return dict(sorted(out.items()))
+
+
+def unusable(data, action):
+    """{N: why} for the N whose record is not a measurement."""
+    out = {}
+    for n, entry in data["by_n"].items():
+        rec = entry["actions"].get(action)
+        if rec is None or usable(rec):
+            continue
+        if rec.get("missing"):
+            out[int(n)] = "not reached"
+        elif "error" in rec:
+            out[int(n)] = "error"
+        elif "timeout_s" in rec:
+            out[int(n)] = f">{rec['timeout_s']:.0f} s"
+        else:
+            out[int(n)] = "after a timeout"
     return dict(sorted(out.items()))
 
 
@@ -104,8 +132,13 @@ def analyse(data):
         cost = values(data, action, field)
         stall = values(data, action, "stall_ms")
         rss = values(data, action, "rss_peak_mb")
+        why = unusable(data, action)
         both = fit_exponent(list(cost.items()))
         tail = fit_exponent([(n, v) for n, v in cost.items() if n >= 1000])
+        # Fewer than two points from 1000 up: the slope over every N,
+        # marked as such in the tables.
+        tail_all = tail is None and both is not None
+        tail = tail or both
         stall_k = fit_exponent([(n, v) for n, v in stall.items() if n >= 300])
         reasons = []
         big = [n for n in cost if n >= 1000]
@@ -119,6 +152,9 @@ def analyse(data):
                 f"k_tail {tail[0]:.2f} and {cost[max(big)]:.0f} ms at "
                 f"N={max(big)}"
             )
+        for n, label in why.items():
+            if n >= 1000 and label.startswith(">"):
+                reasons.append(f"timed out at N={n} ({label})")
         for n, limit in STALL_LIMIT_MS.items():
             if stall.get(n, 0.0) > limit:
                 reasons.append(f"stall {stall[n]:.0f} ms at N={n}")
@@ -141,6 +177,8 @@ def analyse(data):
                 "rss": rss,
                 "k": both[0] if both else None,
                 "k_tail": tail[0] if tail else None,
+                "k_tail_all": tail_all,
+                "why": why,
                 "stall_k": stall_k[0] if stall_k else None,
                 "targets": reasons,
             }
@@ -152,15 +190,28 @@ def _f(v, fmt="{:.0f}"):
     return "-" if v is None else fmt.format(v)
 
 
-def _series(series, sizes, fmt="{:.0f}"):
-    return " | ".join(_f(series.get(n), fmt) for n in sizes)
+def _series(series, sizes, fmt="{:.0f}", why=None):
+    cells = []
+    for n in sizes:
+        if n not in series and why and n in why:
+            cells.append(why[n])
+        else:
+            cells.append(_f(series.get(n), fmt))
+    return " | ".join(cells)
+
+
+def _kt(row):
+    """k_tail as text; a * when it is the slope over every N."""
+    if row["k_tail"] is None:
+        return "-"
+    return f"{row['k_tail']:.2f}" + ("*" if row["k_tail_all"] else "")
 
 
 def markdown(data):
     sizes = sorted(int(n) for n in data["by_n"])
     rows = analyse(data)
     head = " | ".join(f"N={n}" for n in sizes)
-    sep = "|".join(["---"] * (len(sizes) + 4))
+    sep = "|".join(["---"] * (len(sizes) + 3))
     out = []
 
     def table(title, key, fmt):
@@ -169,17 +220,25 @@ def markdown(data):
         out.append(f"|{sep}|")
         for r in rows:
             series = r[key]
-            if not series:
+            if not series and not r["why"]:
                 continue
             label = f"{r['action']} ({r['field'] if key == 'cost' else key})"
             k = r["k"] if key == "cost" else r["stall_k"]
-            kt = r["k_tail"] if key == "cost" else None
+            kt = _kt(r) if key == "cost" else "-"
             out.append(
-                f"| {label} | {_series(series, sizes, fmt)} | "
-                f"{_f(k, '{:.2f}')} | {_f(kt, '{:.2f}')} |"
+                f"| {label} | {_series(series, sizes, fmt, r['why'])} | "
+                f"{_f(k, '{:.2f}')} | {kt} |"
             )
         out.append("")
 
+    out.append(
+        "Cells: a number is a measurement; `>X s` is an action that did "
+        "not settle within the cap; `not reached` is one the launch was "
+        "killed before; `after a timeout` is one that started with the "
+        "pipeline still busy from the one before (left out of the fits). "
+        "k_tail is the slope over N >= 1000, `*` where fewer than two "
+        "points exist there and it is the slope over every N.\n"
+    )
     table("Cost per action (ms; idle_cpu in %)", "cost", "{:.0f}")
     table("Longest main-thread stall (ms)", "stall", "{:.0f}")
     table("Peak RSS during the action (MB)", "rss", "{:.0f}")
@@ -193,7 +252,7 @@ def markdown(data):
     )
     for i, r in enumerate(ranked, 1):
         out.append(
-            f"| {i} | {r['action']} | {r['k_tail']:.2f} | "
+            f"| {i} | {r['action']} | {_kt(r)} | "
             f"{_f(r['k'], '{:.2f}')} | {_f(r['cost'].get(1000))} | "
             f"{_f(r['cost'].get(3000))} |"
         )
@@ -208,7 +267,7 @@ def markdown(data):
         for i, r in enumerate(sorted(have, key=lambda r: -r["cost"][n]), 1):
             out.append(
                 f"| {i} | {r['action']} | {r['cost'][n]:.0f} | "
-                f"{_f(r['stall'].get(n))} | {_f(r['k_tail'], '{:.2f}')} |"
+                f"{_f(r['stall'].get(n))} | {_kt(r)} |"
             )
         out.append("")
     out.append("### Targets\n")
