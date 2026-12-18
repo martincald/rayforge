@@ -289,7 +289,8 @@ class Canvas(Gtk.DrawingArea):
         super().queue_draw()
 
     #: Shortest time between two redraws asked for by background results.
-    COALESCE_MS = 100
+    #: A frame is O(elements), so more often only costs the burst time.
+    COALESCE_MS = 200
 
     def queue_draw_coalesced(self):
         """
