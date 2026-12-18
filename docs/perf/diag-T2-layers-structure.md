@@ -37,19 +37,22 @@ The suspects in the brief (layer column rebuild, groups column rebuild,
 per-child natural size, `update_row_selection`) are real but small. They
 are **not** why the layer actions take 9 s at N=1000. Those 9 s are the
 main thread handling a stream of 1000 per-work-piece pipeline results
-that nothing changed, each of which fans out to 1000 receivers and
-triggers a full-canvas redraw.
+(0 of 1000 changed for hide/show; 333 of 1000 changed for the step
+change), each of which is treated as a new artifact, fans out to 1000
+receivers and triggers a full-canvas redraw.
 
 | # | Cause (fact, with place) | Share of layer_hide at N=1000 (9.06 s settled, 7.4 s main-thread CPU) | k (300 to 1000) |
 |---|---|---|---|
-| 1 | Every pipeline pass re-delivers all N work piece outputs as new artifacts (`pipeline.py:320-345`, `view_manager.py:397-500`) | 79 % of the action (experiment: 9.0 s to 1.9 s when repeats are dropped); it is the trigger of 2, 3, 4 | n/a (N events) |
-| 2 | Each event is a redraw: 2 `queue_draw` per work piece, 300 to 350 full-canvas frames (`workpiece.py:1197`, `:646`, `canvas.py:273`) | frame paint 4.1 s = 45 % of the action (56 % of main-thread CPU) | frames 1.13, paint 1.46 |
+| 1 | Every pipeline pass re-delivers all N work piece outputs as new artifacts (`pipeline.py:320-345`, `view_manager.py:397-509`); version tokens: hide/show 0 of 1000 changed, step change 333 of 1000 | 79 % of the action (experiment: 9.1 s to 1.9 s when repeats are dropped); it is the trigger of 2, 3, 4 | n/a (N events) |
+| 2 | Each event is a redraw: 2 `queue_draw` per work piece, 300 to 350 full-canvas frames (`workpiece.py:1197`, `:646`, `canvas.py:273`) | frame paint 4.1 s = 45 % of the action (56 % of main-thread CPU) | frames 1.1 to 1.2 (step change 1.13), paint 1.5 to 1.9 (step 1.46, hide 1.9) |
 | 3 | O(N) fan-out of two ViewManager signals to one handler per work piece (`workpiece.py:175-186`) | 2.3 s = 26 % (1.0 s source_artifact_ready + 1.3 s generation_finished) | 1.9 (exact N^2: 1 us per receiver call) |
-| 4 | `doc.all_workpieces` rebuilt and scanned per event (`view_manager.py:433-445`) | 0.19 s = 2 % | 1.8 |
-| 5 | Progress text per node does a filesystem lookup (`gettext.translation` -> `os.path.exists`, from `intent_controller.py:561` / `status_messages.py:54`) | 4 to 6 % of stack samples at step change; 213 of 336 samples in the longest stall of undo_delete | linear in N events |
-| 6 | File log at DEBUG with a flush per record on the main thread (about 10 000 records per action) | 0.18 to 0.21 s = 2 % | linear |
-| 7 | G-code preview highlighting on the main thread after each job (`mainwindow.py:986` -> `highlighter.py:96`) | 0.25 to 0.5 s of stall episodes | linear |
-| - | `_rebuild_workpiece_list`, `GroupsColumn._rebuild`, `update_row_selection`, `sync_with_model`, `on_doc_changed` | 23 + 30 + 1.4 + (not separable) + 1.4 ms = about 0.6 % | 0.4 to 1.0 |
+| 4 | `MainWindow._update_actions_and_ui` run per `tasks_updated` idle (`mainwindow.py:1646-1669`): about 340 runs per action | 0.50 to 0.61 s = 6 % | not measured at 300 |
+| 5 | G-code preview refresh: `_update_gcode_preview` -> `set_gcode` -> `highlighter._highlight_line` on the main thread (`mainwindow.py:986`) | 0.21 to 0.41 s (1 to 2 calls) = 2 to 4 % | linear in job size |
+| 6 | `doc.all_workpieces` rebuilt and scanned per event (`view_manager.py:433-445`) | 0.19 s = 2 % | 1.8 |
+| 7 | File log at DEBUG (app default, `logging_setup.py:241`) with a flush per record on the main thread: 9 700 to 11 000 records per action | 0.18 to 0.21 s = 2 % | linear |
+| 8 | Progress text per node (`_update_rebuild_progress`, `intent_controller.py:561`, 2 037 to 11 037 calls; its `_()` does `gettext.translation` -> `os.path.exists` each time) | 0.05 s hide/show, 0.23 s step change, 0.73 s undo_delete (6 %) | linear in N events |
+| 9 | `task_mgr.tasks_updated.send` (progress bar, status label): 6 000 to 15 000 sends | 0.12 to 0.23 s = 1.5 to 2 % | linear |
+| - | `_rebuild_workpiece_list`, `GroupsColumn._rebuild`, `update_row_selection`, `on_doc_changed` (`LayerElement.sync_with_model` is reached once per layer-level signal: 1 for hide/show, 3 for undo/redo, but could not be timed alone) | 23 + 30 + 1.4 + 1.4 ms = about 0.6 % | 0.4 to 1.0 |
 
 For the structure actions (delete, undo/redo of delete, group, ungroup;
 stalls of 150 to 450 ms at N=1000) the picture is different: see
@@ -90,9 +93,16 @@ The 9 s are all work that arrives afterwards.
 `IntentController._rebuild` rebuilds the node list for the whole document
 on any `descendant_updated` / `descendant_added` / `descendant_removed`
 (`intent_controller.py:305-308`). raygeo's `on_completed` fires for every
-node, including nodes whose result did not change (the
-`intent-rebuild` thread used 0.25 to 0.4 s CPU in total: the compute is
-cached, the notifications are not). For each node `_on_completed`
+node. Whether the content changed was measured with the node's
+`version_token` (a SHA-1 of geometry revision, step params and
+transformer params, `intent_builder.py:19-30`), compared with the same
+key's token in the pass before (hook on `_refresh_key_to_item_map`,
+`n1000-plain-v3-primed.json`): layer_hide and layer_show 1000 same,
+0 changed; layer_step_change 667 same, 333 changed (the last layer's
+third of the shapes); undo_delete 1000 same. (The `intent-rebuild`
+thread used 0.25 to 0.4 s CPU in total, so the compute itself is
+cheap or cached; the tokens are what proves the content did not
+change.) For each node `_on_completed`
 (`intent_controller.py:484`) schedules `_reattach` on the main thread
 (`:619`); for a work piece node that sends `workpiece_artifact_ready`;
 `Pipeline._on_wp_output` (`pipeline.py:320-345`) always builds a new
@@ -106,13 +116,15 @@ signals. The output objects themselves are new Python objects each pass
 (`output is previous` false 1000 of 1000, `.ops` as well), so an identity
 test on the output cannot replace a cache-hit signal from raygeo.
 
-Measured upper bound (experiment, not a fix): with repeated
+Measured upper bound (experiment, not a fix; valid for hide/show, where
+0 of 1000 tokens changed): with repeated
 `workpiece:` keys dropped in `_reattach`, `layer_hide` / `layer_show`
 settle in 1.9 s / 1.8 s instead of 9.1 s / 9.4 s (stall 1148 to 249 ms,
 main-thread CPU 7.4 to 1.0 s, frames 354 to 35). (`n1000-plain-skip.json`;
 the first action, `layer_step_change`, populated the set and ran as
-before: 9.4 s. A real step change can change outputs, so it needs the
-"unchanged" decision to be made by content, not by key.) At N=300 the
+before: 9.4 s. For the step change 333 of 1000 outputs do change, so there the
+decision has to be made per node by token, and at most two thirds of the
+events can be dropped: the fan-out, frame and per-event designs below are needed for it.) At N=300 the
 same actions settle in 1.9 to 2.4 s, so most of what is left at 1.9 s is
 floor (debounce 0.2 s, quiet window 0.4 s, job aggregate reattach 0.2 s,
 job-preview text 0.25 s).
@@ -156,7 +168,7 @@ call (2 x 10^6 calls at N=1000). In cProfile this shows as 2 045 110
 `inspect.iscoroutinefunction` calls per action (blinker checks each
 receiver).
 
-### Fact 4. `all_workpieces` rebuilt per event
+### Fact 6. `all_workpieces` rebuilt per event
 
 `ViewManager.on_workpiece_artifact_ready` (`view_manager.py:433-445`)
 checks `any(wp.uid == workpiece.uid for wp in doc.all_workpieces)` and
@@ -164,21 +176,40 @@ scans every layer's steps; `Doc.all_workpieces` (`doc.py:355`) builds a
 new list each time. 2020 to 2066 calls, 186 to 216 ms at N=1000
 (k = 1.7 to 1.9).
 
-### Facts 5 to 7. Smaller per-event main-thread costs
+### Facts 4, 5, 7, 8, 9. Smaller per-event main-thread costs (wall timers, N=1000, `n1000-plain-v2.json`)
 
-- Progress messages: `_update_rebuild_progress` (`intent_controller.py:561`)
-  calls `status_message_for_key` (`status_messages.py:54`), whose
-  `_()` goes through `gettext.translation` -> `find` ->
-  `os.path.exists` for every call. 4 to 6 % of main-thread stack samples
-  at layer_step_change, and in `undo_delete` 213 + 56 + 21 of the 336 + 133
-  + 86 samples taken while the loop was blocked more than 150 ms.
-- The session log is written at DEBUG with a flush per record: 9 670 to
-  11 018 records per action on the main thread, 180 to 208 ms
-  (`logging.Logger.handle` timer), and 25 to 70 of the stalled-loop
-  samples sit in `StreamHandler.flush`.
-- The job preview calls `viewer.set_gcode` -> `highlighter._highlight_line`
-  on the main thread (`mainwindow.py:986`): two stall episodes of
-  0.2 to 0.3 s after each job at N=1000, linear in N.
+| | step change | hide | show | undo_delete |
+|---|---|---|---|---|
+| `MainWindow._update_actions_and_ui` (runs, ms) | 346, 607 | 339, 534 | 341, 541 | 342, 505 |
+| `MainWindow._update_gcode_preview` (calls, ms) | 2, 396 | 1, 208 | 2, 413 | 2, 401 |
+| `_update_rebuild_progress` (calls, ms) | 5034, 229 | 2037, 50 | 2037, 50 | 11037, 731 |
+| `task_mgr.tasks_updated.send` (sends, ms) | 9004, 132 | 6040, 137 | 6040, 121 | 14946, 231 |
+| `Doc.all_workpieces` getter (ms) | 188 | 216 | 186 | 213 |
+| main-thread log records (ms) | 200 | 179 | 205 | 208 |
+| settled ms of that run | 10088 | 8514 | 9853 | 11549 |
+
+- `_on_tasks_changed_idle` (`mainwindow.py:1646`) coalesces the
+  task updates into about 340 runs of `_update_actions_and_ui`
+  (1.5 to 1.8 ms each: it re-evaluates the machine and action state for
+  every render task that starts or ends).
+- `_update_rebuild_progress` -> `status_message_for_key`
+  (`status_messages.py:54`): its `_()` goes through `gettext.translation`
+  -> `find` -> `os.path.exists` every call (the stalled-loop stack
+  samples showed `exists` under `gettext` in 213 + 56 + 21 of the 336 +
+  133 + 86 samples of undo_delete's three longest stalls; the sampler
+  over-represents file-system calls, the 0.73 s timer is the figure to
+  use).
+- The session log is written at DEBUG to a file with a flush per record
+  (`logging_setup.py:241`, app default, not a bench setting).
+- The job preview calls `viewer.set_gcode` ->
+  `highlighter._highlight_line` on the main thread: 0.2 to 0.4 s per
+  action at N=1000, linear in N.
+- `layer.updated` / `descendant_added` / `descendant_removed` receivers
+  reached (counting receiver on each layer; `LayerElement.sync_with_model`
+  is connected to the same three signals): hide and show 1 `updated`;
+  undo_delete 3 `descendant_added`, redo_delete 3 `descendant_removed`
+  (one per layer, the batch collapsed 1000 sends); step change none on
+  the layer (the step's own `updated`: 1).
 
 ### Why undo_delete takes 11.6 s and redo_delete 0.45 s
 
@@ -241,14 +272,17 @@ pipeline has nothing to do for them (frames 15 to 18, main-thread CPU
 ## Ranking by action time saved at N=1000 (layer actions)
 
 1. Cause 1 (skip or short-circuit unchanged work piece outputs): up to
-   -7.2 s (-79 %) on hide/show; and removes 2, 3, 4 for those actions.
+   -7.2 s (-79 %) on hide/show; and removes 2, 3, 4, 6 for those actions.
 2. Cause 3 (fan-out): -2.3 s (-26 %), also the quadratic term in the
    1000 to 3000 range, and applies to undo_delete and every pipeline
    pass that really changes outputs (job_ready, preview, etc.).
 3. Cause 2 (frames): -2.5 to -3.3 s of paint (throttle experiment alone:
    -29 to -36 %); applies to undo_delete and every real update.
-4. Cause 4: -0.2 s. 5 and 6: -0.4 to -0.6 s together. 7: -0.25 to
-   -0.5 s.
+4. Cause 4 (`_update_actions_and_ui` per tasks idle): -0.5 s. Cause 5
+   (G-code highlight): -0.2 to -0.4 s. Cause 6 (`all_workpieces`):
+   -0.2 s. Cause 7 (log): -0.2 s. Cause 8 (progress text): -0.05 to
+   -0.73 s. Cause 9: -0.12 to -0.23 s. Together these small ones are
+   about 1.3 s (14 %) of layer_hide.
 5. Structure: natural-size recompute -0.12 s per 1000 children (and
    quadratic beyond); `GroupsColumn` rebuild -0.2 s on a 1000-member
    group; `update_row_selection` -0.03 s.
@@ -270,7 +304,7 @@ pipeline has nothing to do for them (frames 15 to 18, main-thread CPU
   (workpiece geometry revision, step revision, size) are unchanged, so
   `view_manager.py:470-509` takes its existing `same_artifact` path (no
   render, no signals, no redraw). Files: `pipeline.py` only. Leaves 1000
-  cheap main-thread callbacks (about 0.2 s at 1000) and cause 4.
+  cheap main-thread callbacks (about 0.2 s at 1000) and cause 6.
 - C. Layer-scoped invalidation: visibility and step-only changes rebuild
   only the affected layer's nodes (hide needs none: a hidden layer's
   pieces are not drawn). Files: `intent_controller.py` `_on_doc_changed`
@@ -308,19 +342,25 @@ pipeline has nothing to do for them (frames 15 to 18, main-thread CPU
   tested; larger change).
 - Recommend A first (cheap, no semantics change), B as the competitor.
 
-**Cause 4: `all_workpieces`.** A. a uid index built once per
+**Cause 6: `all_workpieces`.** A. a uid index built once per
 generation (`IntentController._workpieces_by_uid` already exists:
 expose and use it from the ViewManager); B. a per-event cache keyed on a
 structure revision. Files: `view_manager.py` (+ `intent_controller.py`
 for A). Recommend A.
 
-**Cause 5 and 6 (cheap):** cache the gettext translation object (one
-`functools.lru_cache` around `translation(...)`, or resolve once at
-startup) and rate-limit `_update_rebuild_progress` to about 10 per
-second; for the log, drop the per-record flush on the file handler or
-buffer it (`logging.handlers.MemoryHandler`). Files: `status_messages.py`
-or the i18n helper, `intent_controller.py`, the logging setup. Cause 7:
-highlight the G-code lazily (visible lines) or in idle slices.
+**Causes 4, 5, 7, 8, 9 (cheap, per-event main-thread overhead):**
+- 4 and 9: coalesce `tasks_updated` handling by time (one
+  `_update_actions_and_ui` per 100 ms, not per idle) or skip it while
+  only view-render tasks change; files: `mainwindow.py`, `manager.py`
+  (`_emit_tasks_updated_unsafe`).
+- 8: cache the gettext translation (an `lru_cache` around
+  `translation(...)`, or resolve once at startup) and rate-limit
+  `_update_rebuild_progress` to about 10 per second; files:
+  `status_messages.py` or the i18n helper, `intent_controller.py`.
+- 7: drop the per-record flush on the file handler or buffer it
+  (`logging.handlers.MemoryHandler`); file: `logging_setup.py`.
+- 5: highlight the G-code lazily (visible lines) or in idle slices;
+  files: `highlighter.py`, `mainwindow.py:986`.
 
 **Structure actions.**
 
@@ -353,12 +393,22 @@ highlight the G-code lazily (visible lines) or in idle slices.
   `flush`, G-code highlighting, `progress_bar._on_tasks_updated`; GIL
   waits (futex) were about 10 %. It is a train of back-to-back
   callbacks, not one synchronous call: `call_ms` is 17 to 70 ms.
-- The skip-reattach experiment shows the ceiling for unchanged outputs
-  only; whether `layer_step_change` outputs really change was not tested.
+- The skip-reattach experiment was run for hide/show (0 of 1000 tokens
+  changed). For the step change (333 changed) no skip experiment was run.
 - `LayerElement.sync_with_model` could not be timed on its own (it is
-  connected as a bound method before the patches); its handler share in
-  `delete_all` is about 8 % of the profiled handler (80 of 950 ms
-  inflated), which is inside the "rest" row.
+  connected as a bound method before the patches), only counted by its
+  signals; its handler share in `delete_all` is about 8 % of the
+  profiled handler (80 of 950 ms, profiler-inflated), inside the "rest"
+  row.
+- The stack sampler only runs when the main thread releases the GIL and
+  over-represents calls that block in the kernel (stat, write); counts
+  from it are used only to name where a stall sits. Every share and
+  second quoted in the tables is a wall timer, the frame clock or the
+  per-thread CPU counter.
+- Structure design B (use `remove_children` / `add_children` from
+  `remove_items`) touches `edit_cmd.py`, a fenced file; it is the
+  removal path, not group logic, but needs a decision before Package C
+  edits it. Design A (`item.py` lazy natural size) does not.
 - Idle priority arithmetic (redraw above `schedule_on_main_thread`'s
   idle callbacks) was read from the numbers (a frame per 1 to 3
   callbacks), not from the GLib source.

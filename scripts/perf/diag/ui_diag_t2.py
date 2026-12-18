@@ -251,6 +251,63 @@ def install_extra():
 
     logging.Logger.handle = handle
 
+    # What changed between passes: the node's version token (a SHA-1 of
+    # geometry revision, step params and transformer params).
+    tokens = {}
+    orig_refresh = IntentController._refresh_key_to_item_map
+
+    def refresh(self, nodes):
+        changed = same = new = 0
+        for n in nodes:
+            if not n.key.startswith("workpiece:"):
+                continue
+            prev = tokens.get(n.key)
+            tok = getattr(n, "version_token", None)
+            if prev is None:
+                new += 1
+            elif prev == tok:
+                same += 1
+            else:
+                changed += 1
+            tokens[n.key] = tok
+        STATS["nodes: wp version_token changed vs last pass"][0] += changed
+        STATS["nodes: wp version_token same as last pass"][0] += same
+        STATS["nodes: wp not seen in an earlier pass"][0] += new
+        return orig_refresh(self, nodes)
+
+    IntentController._refresh_key_to_item_map = refresh
+
+    mw = win.__class__
+    timed(mw, "_update_actions_and_ui", "MainWindow._update_actions_and_ui")
+    timed(mw, "_update_gcode_preview", "MainWindow._update_gcode_preview")
+    timed(IntentController, "_update_rebuild_progress")
+    timed(mw, "_update_status_message", "MainWindow._update_status_message")
+
+    # tasks_updated: time of the whole send (progress bar, status).
+    from swiftcut.shared.tasker import task_mgr as _tm
+
+    orig_tu = _tm.tasks_updated.send
+
+    def tu(*a, **k):
+        t = time.perf_counter()
+        try:
+            return orig_tu(*a, **k)
+        finally:
+            STATS["task_mgr.tasks_updated.send"][0] += 1
+            STATS["task_mgr.tasks_updated.send"][1] += time.perf_counter() - t
+
+    _tm.tasks_updated.send = tu
+
+    # sync_with_model: count what reaches a layer (the element's handler
+    # is one receiver of each of these three signals).
+    for layer in editor.doc.layers:
+        for nm in ("updated", "descendant_added", "descendant_removed"):
+            sig = getattr(layer, nm)
+            sig.connect(
+                lambda *a, _nm=nm, **k: STATS[f"layer.{_nm} reached receivers"].__setitem__(0, STATS[f"layer.{_nm} reached receivers"][0] + 1),
+                weak=False,
+            )
+
     orig_qd = Canvas.queue_draw
 
     def qd(self):
@@ -567,6 +624,14 @@ def main():
     deselect()
     fit()
 
+    if os.environ.get("DIAG_PRIME"):
+        # Two passes before the first measured one, so that the version
+        # tokens of the pass before it are known.
+        layer = on_main(lambda: editor.doc.layers[-1])
+        for vis in (False, True):
+            on_main(lambda v=vis: editor.layer.set_layer_visibility(layer, v))
+            settle_quietly()
+        restore(mark)
     diag_action("layer_step_change", change_layer_step())
     restore(mark)
     diag_action("layer_hide", set_visibility(False))
