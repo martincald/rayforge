@@ -1889,7 +1889,7 @@ class MainWindow(Adw.ApplicationWindow):
 
         # Update sensitivity for Tab buttons
         show_tabs_action = am.get_action("show_tabs")
-        has_any_tabs = any(wp.tabs for wp in doc.all_workpieces)
+        has_any_tabs = any(wp.tabs for wp in doc.iter_workpieces())
         show_tabs_action.set_enabled(has_any_tabs)
 
     def on_machine_warning_clicked(self, sender):

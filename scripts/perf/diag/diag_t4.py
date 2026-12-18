@@ -269,7 +269,9 @@ def _send(self, *a, **kw):
             with lock:
                 rec = SENDS[site]
                 rec[0] += 1
-                rec[1] += len(self.receivers)
+                # receivers actually called for this sender (the old
+                # len(self.receivers) counted every connection)
+                rec[1] += len(list(self.receivers_for(a[0] if a else None)))
                 rec[2] += dt
 
 
