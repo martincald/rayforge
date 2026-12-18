@@ -190,6 +190,47 @@ def count_draw_callers():
     )
 
 
+def save_canvas_png(path):
+    """The canvas as drawn now, as a PNG (the widget's own snapshot)."""
+
+    def run():
+        from gi.repository import Gtk
+
+        paintable = Gtk.WidgetPaintable.new(surface)
+        snap = Gtk.Snapshot.new()
+        paintable.snapshot(snap, surface.get_width(), surface.get_height())
+        node = snap.to_node()
+        renderer = surface.get_native().get_renderer()
+        renderer.render_texture(node, None).save_to_png(str(path))
+
+    on_main(run)
+
+
+def take_shots(directory):
+    """
+    $PERF_SHOT_DIR: after the import, PNGs of the canvas in three fixed
+    states (fit; a 40-shape selection; that selection panned and zoomed),
+    for a before/after pixel comparison; then the run ends.
+    """
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    fit()
+    save_canvas_png(directory / "1_fit.png")
+    items = on_main(lambda: list(editor.doc.all_workpieces)[10:50])
+    on_main(lambda: surface.select_items(items))
+    settle_quietly()
+    save_canvas_png(directory / "2_selected.png")
+
+    def pan_zoom():
+        surface.set_zoom(2.0)
+        surface._pan_by_scroll_delta(120.0, 70.0)
+
+    on_main(pan_zoom)
+    settle_quietly()
+    time.sleep(0.5)
+    save_canvas_png(directory / "3_panned_zoomed.png")
+
+
 def profile_draws():
     """
     $PERF_PROFILE_DRAW=<file>: cProfile of the canvas's draw_frame over
@@ -1004,6 +1045,10 @@ def main():
         return
     results["structure"] = build_structure()
     settle_quietly()
+    shot_dir = os.environ.get("PERF_SHOT_DIR")
+    if shot_dir:
+        take_shots(shot_dir)
+        return
     on_main(lambda: surface.set_zoom(1.0))
     settle_quietly()
     action("idle_cpu", idle_cpu())
