@@ -80,6 +80,10 @@ class GcodeHighlighter:
             tag.set_property(prop, value)
         tag_table.add(tag)
 
+    @property
+    def is_live(self) -> bool:
+        return self._changed_handler_id is not None
+
     def start(self):
         """Connects to buffer signals to enable live highlighting."""
         if self._changed_handler_id is None:

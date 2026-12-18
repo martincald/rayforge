@@ -44,6 +44,7 @@ class GcodeViewer(Gtk.Box):
         self.editor = GcodeEditor()
         self.op_map: MachineCodeOpMap | None = None
         self._line_count: int = 0
+        self._shown_gcode: str | None = None
         self._size_bytes: int = 0
 
         self.editor.text_view.set_editable(False)
@@ -97,6 +98,12 @@ class GcodeViewer(Gtk.Box):
         Args:
             gcode: The G-code to display, as a single string.
         """
+        if gcode and gcode == self._shown_gcode:
+            # The same job again (a refresh after a recompute that
+            # changed nothing): the buffer, its tags and the status bar
+            # already show it.
+            return
+        self._shown_gcode = gcode
         if gcode:
             self._line_count = gcode.count("\n") + 1
             self._size_bytes = len(gcode.encode("utf-8"))
@@ -119,6 +126,7 @@ class GcodeViewer(Gtk.Box):
         """Clears the content of the previewer."""
         self._line_count = 0
         self._size_bytes = 0
+        self._shown_gcode = None
         self.editor.set_text("")
         self.op_map = None
         self.clear_highlight()

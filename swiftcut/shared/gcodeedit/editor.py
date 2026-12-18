@@ -156,7 +156,15 @@ class GcodeEditor(Gtk.Box):
         Sets the text content of the editor and triggers a full highlight.
         """
         buffer = self.text_view.get_buffer()
+        # Gtk's set_text emits "changed" for the delete and for the
+        # insert, and each one re-highlights the whole buffer: block the
+        # live handler and highlight once.
+        was_live = self.highlighter.is_live
+        if was_live:
+            self.highlighter.stop()
         buffer.set_text(text, -1)
+        if was_live:
+            self.highlighter.start()
         self.highlighter.highlight(
             buffer.get_start_iter(), buffer.get_end_iter()
         )

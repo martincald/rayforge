@@ -48,6 +48,7 @@ import mimetypes
 import os
 import signal
 import statistics
+import sys
 import tempfile
 import threading
 import time
@@ -120,6 +121,28 @@ def _install_counters():
         ViewManager, "_request_view_render_internal", "view_render_run"
     )
     _count_calls(TaskManager, "schedule_on_main_thread", "main_cb")
+    _count_main_cb_sources(TaskManager)
+    from swiftcut.shared.gcodeedit.editor import GcodeEditor
+    from swiftcut.shared.gcodeedit.highlighter import GcodeHighlighter
+    from swiftcut.shared.gcodeedit.viewer import GcodeViewer
+
+    _count_calls(GcodeHighlighter, "highlight", "gcode_highlight")
+    _count_calls(GcodeEditor, "set_text", "gcode_set_text")
+    _count_calls(GcodeViewer, "set_gcode", "gcode_set_gcode")
+
+
+def _count_main_cb_sources(owner):
+    """main_cb:<callback qualname> counters (which callbacks are posted)."""
+    orig = owner.schedule_on_main_thread
+
+    def wrapper(self, callback, *args, **kwargs):
+        name = getattr(callback, "__qualname__", None) or repr(callback)[:40]
+        with _counts_lock:
+            key = f"mcb:{name}"
+            _counts[key] = _counts.get(key, 0) + 1
+        return orig(self, callback, *args, **kwargs)
+
+    owner.schedule_on_main_thread = wrapper
 
 
 _install_counters()
@@ -157,6 +180,49 @@ class Watchdog:
         if len(inside) < 2:
             return 0.0
         return max(b - a for a, b in itertools.pairwise(inside)) * 1000
+
+
+class Sampler:
+    """
+    $PERF_SAMPLER=<file>: a thread samples the main thread's Python stack
+    every 10 ms (sys._current_frames) and appends JSON lines
+    {t, action, stack: [outermost ... innermost "file:line func"]} to the
+    file. The outermost frames are the GLib callback that was running.
+    """
+
+    def __init__(self, path):
+        self.f = open(path, "a", encoding="utf-8")  # noqa: SIM115
+        self.current = None
+        self.main_id = threading.main_thread().ident
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        while True:
+            time.sleep(0.01)
+            fr = sys._current_frames().get(self.main_id)
+            stack = []
+            while fr is not None:
+                co = fr.f_code
+                stack.append(
+                    f"{Path(co.co_filename).name}:{fr.f_lineno} {co.co_name}"
+                )
+                fr = fr.f_back
+            stack.reverse()
+            self.f.write(
+                json.dumps(
+                    {
+                        "t": time.perf_counter(),
+                        "n": N,
+                        "action": self.current,
+                        "stack": stack[-14:],
+                    }
+                )
+                + "\n"
+            )
+            self.f.flush()
+
+
+sampler = None
 
 
 class PaintMeter:
@@ -402,6 +468,8 @@ def action(name, fn, always=False):
     if ONLY and name not in ONLY and not always:
         return
     reset_peak()
+    if sampler:
+        sampler.current = name
     # What a killed launch was doing (scaling.py reads it).
     results["in_progress"] = {"action": name, "since": time.time()}
     flush()
@@ -1062,7 +1130,9 @@ def auto_layout():
 
 
 def main():
-    global watchdog, paint
+    global watchdog, paint, sampler
+    if os.environ.get("PERF_SAMPLER"):
+        sampler = Sampler(os.environ["PERF_SAMPLER"])
     stacks = os.environ.get("PERF_STACKS")
     if stacks:
         # kill -USR1 <pid>: every thread's stack, to that file, for a
