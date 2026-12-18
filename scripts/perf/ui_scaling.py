@@ -151,6 +151,71 @@ class PaintMeter:
         return len(inside), sum(inside)
 
 
+def count_draw_callers():
+    """
+    $PERF_DRAW_CALLERS=<file>: how often each place asked the canvas for
+    a redraw (queue_draw, queue_view_draw), per action, written as JSON
+    at the end of the launch. A diagnosis aid.
+    """
+    path = os.environ.get("PERF_DRAW_CALLERS")
+    if not path:
+        return
+    import atexit
+    import collections
+    import traceback
+
+    counts = collections.defaultdict(collections.Counter)
+
+    def wrap(name):
+        original = getattr(surface, name)
+
+        def counted(*args, **kwargs):
+            frame = traceback.extract_stack(limit=3)[0]
+            current = (results.get("in_progress") or {}).get("action", "-")
+            where = f"{Path(frame.filename).name}:{frame.lineno} {frame.name}"
+            counts[current][f"{name} {where}"] += 1
+            return original(*args, **kwargs)
+
+        setattr(surface, name, counted)
+
+    wrap("queue_draw")
+    wrap("queue_view_draw")
+    atexit.register(
+        lambda: Path(path).write_text(
+            json.dumps(
+                {a: dict(c.most_common(12)) for a, c in counts.items()},
+                indent=1,
+            )
+        )
+    )
+
+
+def profile_draws():
+    """
+    $PERF_PROFILE_DRAW=<file>: cProfile of the canvas's draw_frame over
+    the whole run, stats dumped to that file (pstats) when the
+    launch ends. A diagnosis aid; it slows the frames it measures.
+    """
+    path = os.environ.get("PERF_PROFILE_DRAW")
+    if not path:
+        return
+    import atexit
+    import cProfile
+
+    profiler = cProfile.Profile()
+    original = surface.draw_frame
+
+    def timed(ctx, width, height):
+        profiler.enable()
+        try:
+            return original(ctx, width, height)
+        finally:
+            profiler.disable()
+
+    surface.draw_frame = timed
+    atexit.register(lambda: profiler.dump_stats(path))
+
+
 watchdog = None
 paint = None
 
@@ -924,6 +989,8 @@ def main():
     uiperf.settle(extra_s=1.0)
     watchdog = Watchdog()
     paint = PaintMeter()
+    profile_draws()
+    count_draw_callers()
     setup_machine()
     uiperf.settle(extra_s=0.5)
     results["renderer"] = uiperf.renderer_name()
