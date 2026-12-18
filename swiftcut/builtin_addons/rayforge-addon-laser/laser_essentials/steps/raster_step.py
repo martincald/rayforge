@@ -138,7 +138,7 @@ class EngraveStep(LaserStep):
         self.auto_levels = True
         self.black_point = 0
         self.white_point = 255
-        self.threshold = 128
+        self.threshold = 254
         self.line_interval_mm = None
         self.sample_interval_mm = None
         self.dot_width_correction_mm = None

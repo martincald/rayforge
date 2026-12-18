@@ -9,3 +9,4 @@ Ported from upstream Rayforge (MIT, https://github.com/barebaric/rayforge):
 - Material test: treat Line Interval 0 as the laser spot size (Rayforge 1.14.0, commit e3bad75d8)
 - Recent-files menu labels shown literally, underscores and ampersands (Rayforge 1.13.0, commit ef7f7979f)
 - Flat (zero-height or zero-width) canvas elements stay selectable (Rayforge 1.13.0-beta5, commit d539cb727)
+- Raster default threshold 254 for new steps (Rayforge 1.12.0-beta1, commit 87b0a6def)

@@ -235,6 +235,25 @@ class TestEngraveStep:
         assert restored.line_interval_mm == 0.4
         assert restored.max_power == 1000
 
+    def test_new_step_threshold_defaults_to_254(self):
+        """Only pure white stays unengraved on a new raster step."""
+        assert EngraveStep(name="Test").threshold == 254
+
+    def test_from_dict_without_threshold_keeps_old_fallback(self):
+        """Old projects without the key must load as before (128)."""
+        data = EngraveStep(name="Test").to_dict()
+        data.pop("threshold", None)
+
+        assert EngraveStep.from_dict(data).threshold == 128
+
+    def test_explicit_threshold_round_trips(self):
+        step = EngraveStep(name="Test")
+        step.threshold = 77
+
+        restored = EngraveStep.from_dict(step.to_dict())
+
+        assert restored.threshold == 77
+
     def test_from_dict_dither_rasterizer_uses_dither_mode(self):
         """The legacy ``DitherRasterizer`` type implies DITHER mode."""
         step = EngraveStep(name="Test")
