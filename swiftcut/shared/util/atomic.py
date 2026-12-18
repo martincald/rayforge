@@ -9,8 +9,8 @@ full) can still be recovered.
 import logging
 import os
 import shutil
-import tempfile
 import threading
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -25,12 +25,16 @@ _write_lock = threading.RLock()
 
 
 def _temp_path(path: Path) -> Path:
-    """A temp file name of its own, in the same directory as ``path``."""
-    fd, name = tempfile.mkstemp(
-        dir=path.parent, prefix=path.name + ".", suffix=".tmp"
-    )
+    """
+    A new empty temp file of its own, in the same directory as ``path``.
+
+    Created with the umask's default permissions (``mkstemp`` would make
+    it private to the owner, and the saved file would inherit that).
+    """
+    tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex[:8]}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
     os.close(fd)
-    return Path(name)
+    return tmp
 
 
 def atomic_write_yaml(
@@ -61,6 +65,11 @@ def atomic_write_yaml(
                 f.write(content)
                 f.flush()
                 os.fsync(f.fileno())
+            if path.exists():
+                try:  # an existing file keeps its permissions
+                    shutil.copymode(path, tmp_path)
+                except OSError:
+                    pass
             if keep_backup and path.exists():
                 try:
                     shutil.copyfile(path, backup_path)
