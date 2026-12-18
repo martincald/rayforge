@@ -25,7 +25,7 @@ from ..structures import (
 from .svg_trace import SvgTraceImporter
 from .svg_tree import build_svg_tree
 from .svg_vector import SvgVectorImporter
-from .svgutil import strip_doctype
+from .svgutil import SvgzError, strip_doctype, unpack_svgz
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +41,7 @@ class SvgImporter(Importer):
 
     label = "SVG files"
     mime_types = ("image/svg+xml",)
-    extensions = (".svg",)
+    extensions = (".svg", ".svgz")
     features: ClassVar[set[ImporterFeature]] = {
         ImporterFeature.DIRECT_VECTOR,
         ImporterFeature.BITMAP_TRACING,
@@ -50,14 +50,35 @@ class SvgImporter(Importer):
     }
 
     def __init__(self, data: bytes, source_file: Path | None = None):
+        # A .svgz is unpacked here, so every phase and both delegates
+        # see plain SVG. Its DOCTYPE is stripped after unpacking.
+        error = None
+        try:
+            data = unpack_svgz(data)
+        except SvgzError as e:
+            error = str(e)
+            data = b""
         super().__init__(strip_doctype(data), source_file)
+        if error:
+            self.add_error(error)
 
     def build_tree(self, ppi: float | None = None) -> ImportTree | None:
         return build_svg_tree(self.raw_data, self.source_file, ppi)
 
     def scan(self) -> ImportManifest:
+        if self._errors:
+            # Nothing to scan: report only why the file was not unpacked.
+            return ImportManifest(
+                layers=[],
+                natural_size_mm=None,
+                warnings=list(self._warnings),
+                errors=list(self._errors),
+            )
         # Use Vector importer for scanning as it's lightweight/standard
-        return SvgVectorImporter(self.raw_data, self.source_file).scan()
+        manifest = SvgVectorImporter(self.raw_data, self.source_file).scan()
+        manifest.warnings.extend(self._warnings)
+        manifest.errors.extend(self._errors)
+        return manifest
 
     def get_doc_items(
         self, vectorization_spec: VectorizationSpec | None = None
@@ -65,6 +86,13 @@ class SvgImporter(Importer):
         """
         Delegates the full import process to the appropriate strategy.
         """
+        if self._errors:
+            return ImportResult(
+                payload=None,
+                parse_result=None,
+                warnings=list(self._warnings),
+                errors=list(self._errors),
+            )
         spec_to_use = vectorization_spec
         # If no spec is provided, default to the vector strategy.
         if spec_to_use is None:

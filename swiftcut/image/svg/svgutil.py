@@ -1,6 +1,8 @@
 import logging
 import re
 import warnings
+import zlib
+from gettext import gettext as _
 from typing import Any
 from xml.etree import ElementTree as ET
 
@@ -38,6 +40,52 @@ def strip_doctype(data: bytes) -> bytes:
     subset is left alone: no entities are expanded.
     """
     return _DOCTYPE_RE.sub(rb"\1", data, count=1)
+
+
+MAX_SVGZ_BYTES: int = 200 * 1024 * 1024
+"""Largest decompressed size accepted for an SVGZ file (200 MB)."""
+
+
+class SvgzError(ValueError):
+    """An SVGZ file that cannot be unpacked. The message is for the user."""
+
+
+def unpack_svgz(data: bytes, limit: int | None = None) -> bytes:
+    """
+    Returns the plain SVG inside gzip data (Inkscape's .svgz). Data
+    that does not start with the gzip signature is returned as is.
+    The unpacking stops at limit bytes, so a small file that expands
+    without bound (a zip bomb) is refused, not loaded into memory.
+    Raises SvgzError for corrupt or oversized data.
+    """
+    if data[:2] != b"\x1f\x8b":
+        return data
+    limit = MAX_SVGZ_BYTES if limit is None else limit
+    out = bytearray()
+    rest = data
+    try:
+        while rest:
+            d = zlib.decompressobj(wbits=31)
+            while rest and not d.eof:
+                out += d.decompress(rest, limit + 1 - len(out))
+                if len(out) > limit:
+                    raise SvgzError(
+                        _(
+                            "This SVGZ file is too large when unpacked "
+                            "(more than {mb} MB)."
+                        ).format(mb=limit // (1024 * 1024))
+                    )
+                rest = d.unconsumed_tail
+                if not rest:
+                    break
+            if not d.eof:
+                raise zlib.error("truncated")
+            rest = d.unused_data
+    except zlib.error:
+        raise SvgzError(
+            _("This SVGZ file is damaged and could not be unpacked.")
+        ) from None
+    return bytes(out)
 
 
 # A standard fallback conversion factor for pixel units. Corresponds to 96 DPI.
