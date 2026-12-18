@@ -14,6 +14,20 @@ passed, 3 skipped, 3 xfailed, 0 failed (74 s). An earlier run had one
 failure, a real race in the atomic save port (see Package C, atomic
 saves), fixed in `a18831263`.
 
+**UI tests (not part of `pixi run test`):** run with the session bus off
+under Xvfb on this branch and on a clean `server/linux-setup` checkout,
+the same files on both. `tests/ui_gtk` doceditor, canvas, canvas2d,
+getting started, project import, main window, select menu (up to the
+hang below), the tour and the post and laser addon UI tests: the same
+failures on both sides (`test_worldsurface_pan_zoom...
+test_identity_zoom_no_pan_matches_documented_composition` and
+`test_tour.py::test_the_bubble_keeps_off_stop_and_pause`), and 4 + 3 more
+passing tests on the branch (the new ones). Not covered: a hang in
+`tests/ui_gtk/test_select_menu.py::TestSelectInside::
+test_is_disabled_for_open_lines` stops any full UI run on both sides, so
+the rest of `tests/ui_gtk` after it (apart from the tour) and the
+non-`ui`-marked tests were not run as UI tests.
+
 ## Package A: assessment
 
 APPROVED. `09acf68f7` `docs/upstream-port-assessment.md`: 49 rows, 14
