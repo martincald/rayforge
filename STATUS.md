@@ -7,4 +7,9 @@ and faster bench (1824 s to 827 s; open points in the report).
 
 **Blocked:** nothing.
 
-**Next:** the upstream ports on `feat/upstream-ports`.
+**Upstream ports (branch `feat/upstream-ports`): done**, see
+`UPSTREAM_PORT_REPORT.md`: Illustrator `.ai` import and 11 ports
+committed, ruida-pa decode tests, 1 s USB reconnect; path clean-up
+deferred. Waiting on the owner: approve the two protected-path fixes
+(dead Tab Power / Bidirectional Scan Offset controls; hidden layers
+still cut), and a real `.ai` file test on a lab Mac.

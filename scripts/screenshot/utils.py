@@ -24,7 +24,7 @@ import numpy as np
 from gi.repository import Adw, GLib
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
-from swiftcut.ui_gtk.doceditor.edit_recipe_dialog import (
+from swiftcut.ui_gtk.doceditor.recipes.edit_recipe_dialog import (
     AddEditRecipeDialog,
 )
 
@@ -44,7 +44,12 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).parent.parent.parent
-OUTPUT_DIR = PROJECT_ROOT / "website" / "static" / "screenshots"
+OUTPUT_DIR = Path(
+    os.environ.get(
+        "SCREENSHOT_OUT",
+        PROJECT_ROOT / "website" / "static" / "screenshots",
+    )
+)
 TESTS_DIR = PROJECT_ROOT / "tests"
 
 SCREENSHOT_TOOLS = [

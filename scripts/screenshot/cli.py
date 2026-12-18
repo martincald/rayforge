@@ -87,12 +87,12 @@ def get_matching_targets(target: str) -> list[str]:
 
 
 def run_script(script_name: str, target: str) -> int:
-    with tempfile.TemporaryDirectory(prefix="rayforge-screenshot-") as tmpdir:
+    with tempfile.TemporaryDirectory(prefix="swiftcut-screenshot-") as tmpdir:
         shutil.copytree(TEST_CONFIG_DIR, tmpdir, dirs_exist_ok=True)
         cmd = [
             "pixi",
             "run",
-            "rayforge",
+            "swiftcut",
             "--config",
             tmpdir,
             "--uiscript",
