@@ -1,13 +1,15 @@
 """Isolated slots for running bench measurements side by side (Linux).
 
 A slot is a set of pinned CPU cores with its own headless display,
-D-Bus session, temp and log directories and network ports, so two
-measured apps share nothing. A measurement leases one slot; the thread
-that leases it pins itself, and every process it starts inherits that.
+D-Bus session, temp and log directories and network ports. A
+measurement leases one; the thread that leases it pins itself, and
+every process it starts inherits that.
 
-"work" slots are two physical cores each, "light" slots (the idle and
-soak windows) one. SMT siblings stay together, a slot never spans two
-L3 caches, and the first core of each L3 is left to the system.
+There is one "timed" slot, so timed measurements never run side by side
+(tried: it moved them by 20-80 %, see SERVER_SETUP_REPORT.md), and one
+"light" slot of one core per L3 cache for the long idle and soak
+windows, which run alongside it. The first core of each L3 is left to
+the system. SMT siblings stay together.
 """
 
 import contextlib
@@ -83,15 +85,14 @@ def _cores_by_l3():
 
 
 def layout():
-    """(work, light): lists of CPU lists."""
-    work, light = [], []
+    """(timed, light): the timed slot's CPUs, a CPU list per light one."""
+    timed, light = [], []
     for cores in _cores_by_l3():
-        free = cores[1:]
-        while len(free) >= 2:
-            pair, free = free[:2], free[2:]
-            work.append([c for core in pair for c in core])
-        light.extend(list(core) for core in free)
-    return work, light or work[-1:]
+        if len(cores) < 3:
+            continue
+        light.append(list(cores[-1]))
+        timed.extend(cpu for core in cores[1:-1] for cpu in core)
+    return sorted(timed), light
 
 
 class Pool:
@@ -99,26 +100,18 @@ class Pool:
 
     def __init__(self, scratch):
         self.scratch = scratch
-        self.work_cpus, self.light_cpus = layout()
         self.records = []
         self._procs = []
-        self._queues = {"work": queue.Queue(), "light": queue.Queue()}
-        self._gate = threading.Condition()
-        self._leases = 0
-        self._exclusive = False
+        self._queues = {"timed": queue.Queue(), "light": queue.Queue()}
         self._lock = threading.Lock()
         self.slots = []
 
     def __enter__(self):
+        timed, light = layout()
         try:
-            for kind, groups in (
-                ("work", self.work_cpus),
-                ("light", self.light_cpus),
-            ):
-                for n, cpus in enumerate(groups):
-                    slot = self._start(f"{kind}{n}", cpus)
-                    self._queues[kind].put(slot)
-            self.whole = self._start("exclusive", sorted(self._all_cpus()))
+            self._queues["timed"].put(self._start("timed", timed))
+            for n, cpus in enumerate(light):
+                self._queues["light"].put(self._start(f"light{n}", cpus))
         except BaseException:
             self.__exit__()
             raise
@@ -133,15 +126,21 @@ class Pool:
             except subprocess.TimeoutExpired:
                 proc.kill()
 
-    def _all_cpus(self):
-        return os.sched_getaffinity(0)
-
     def _spawn(self, argv, **kwargs):
         proc = subprocess.Popen(argv, **kwargs)
         self._procs.append(proc)
         return proc
 
     def _start(self, name, cpus):
+        # The slot's display and bus inherit its cores.
+        before = os.sched_getaffinity(0)
+        os.sched_setaffinity(0, cpus)
+        try:
+            return self._start_pinned(name, cpus)
+        finally:
+            os.sched_setaffinity(0, before)
+
+    def _start_pinned(self, name, cpus):
         index = len(self.slots)
         home = self.scratch / "slots" / name
         shutil.rmtree(home, ignore_errors=True)
@@ -184,21 +183,9 @@ class Pool:
         return slot
 
     @contextlib.contextmanager
-    def lease(self, kind, step, exclusive=False):
-        """
-        Pins this thread to a slot of the kind for the block. An
-        exclusive lease waits for every other one to end and has the
-        whole machine, unpinned.
-        """
-        with self._gate:
-            if exclusive:
-                self._gate.wait_for(lambda: not self._exclusive)
-                self._exclusive = True
-                self._gate.wait_for(lambda: self._leases == 0)
-            else:
-                self._gate.wait_for(lambda: not self._exclusive)
-                self._leases += 1
-        slot = self.whole if exclusive else self._queues[kind].get()
+    def lease(self, kind, step):
+        """Pins this thread to a free slot of the kind for the block."""
+        slot = self._queues[kind].get()
         before = os.sched_getaffinity(0)
         os.sched_setaffinity(0, slot.cpus)
         _local.slot = slot
@@ -218,14 +205,7 @@ class Pool:
                         "end": time.time(),
                     }
                 )
-            if not exclusive:
-                self._queues[kind].put(slot)
-            with self._gate:
-                if exclusive:
-                    self._exclusive = False
-                else:
-                    self._leases -= 1
-                self._gate.notify_all()
+            self._queues[kind].put(slot)
 
     def describe(self):
         return [

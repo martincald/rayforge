@@ -10,9 +10,9 @@ the median; frame times are pooled over the runs and reported as p50
 and p95. Results merge into ``build/perf/results.json`` (re-running one
 step keeps the others' numbers) and ``report`` prints the table.
 
-On Linux the runs go side by side by default, each in its own slot
-(scripts/perf/slots.py): pinned cores, display, D-Bus, config and
-ports. The layout is recorded in results.json. Options:
+On Linux the idle and soak windows run alongside the timed steps by
+default, each in its own slot (scripts/perf/slots.py): pinned cores,
+display, D-Bus, config and ports. Timed runs stay one at a time. The layout is recorded in results.json. Options:
 
     --serial    one run at a time on the current display, unpinned
                 (the way to check a number that looks suspicious)
@@ -70,35 +70,41 @@ ACTIVE_MACHINE = "2f8f7281-9982-4473-a9b0-d72ff48630c2"
 BED_MM = (1400.0, 900.0)
 GUARD_PORT = 51987
 SIM_PORTS = (50200, 50207)
-# Steps whose numbers move when other runs share the machine (validated
-# against the serial reference): they run alone, unpinned.
-EXCLUSIVE: set[str] = set()
+# Mostly waiting: run next to the timed steps in a parallel run.
+ALONGSIDE = ("idle", "soak")
 # Set for a parallel run.
 _POOL: "slots.Pool | None" = None
 
 
-def _map(step, scratch, fn, count, kind="work"):
+def _map(step, scratch, fn, count):
     """
-    fn(scratch) `count` times, results in order: one after another in a
-    serial run, each in a slot of its own in a parallel one.
+    fn(scratch) `count` times, one after another. In a parallel run each
+    goes to the timed slot.
     """
     if _POOL is None:
         return [fn(scratch) for _ in range(count)]
 
-    def leased(_):
-        with _POOL.lease(kind, step, step in EXCLUSIVE) as slot:
+    def leased():
+        with _POOL.lease("timed", step) as slot:
             return fn(slot.scratch)
 
-    with ThreadPoolExecutor(max_workers=max(1, count)) as threads:
-        return list(threads.map(leased, range(count)))
+    return [leased() for _ in range(count)]
 
 
-def _each(fn, items):
-    """fn(item) for every item, side by side in a parallel run."""
+def _windows(step, scratch, fn, items):
+    """
+    fn(item, scratch) for the long, mostly idle windows: one after
+    another, or in a parallel run side by side in the light slots.
+    """
     if _POOL is None:
-        return [fn(item) for item in items]
+        return [fn(item, scratch) for item in items]
+
+    def leased(item):
+        with _POOL.lease("light", step) as slot:
+            return fn(item, slot.scratch)
+
     with ThreadPoolExecutor(max_workers=max(1, len(items))) as threads:
-        return list(threads.map(fn, items))
+        return list(threads.map(leased, items))
 
 
 def _sim_ports():
@@ -428,7 +434,7 @@ def asset_imports(scratch):
             "samples": times,
         }
 
-    return dict(_each(measure, ASSET_MODES))
+    return dict(measure(asset) for asset in ASSET_MODES)
 
 
 # -------------------------------------------------------------- encode
@@ -567,7 +573,7 @@ def canvas(scratch):
     Pan and zoom frame times, before-paint to after-paint on the
     window's frame clock, pooled over the runs (scripts/perf/ui_canvas).
     """
-    measured = _each(lambda c: _canvas_runs(scratch, *c), CANVAS_SCENES)
+    measured = [_canvas_runs(scratch, *c) for c in CANVAS_SCENES]
     return {
         f"{scene}{'+selected' if select else ''}": runs
         for (scene, select), runs in zip(CANVAS_SCENES, measured)
@@ -613,7 +619,7 @@ def shapes(scratch):
         )
 
     out = {}
-    for scene, runs in zip(SHAPES_SCENES, _each(runs_of, SHAPES_SCENES)):
+    for scene, runs in zip(SHAPES_SCENES, map(runs_of, SHAPES_SCENES)):
         stalls = [ms for r in runs for ms in r["import"]["interval_ms"]]
         first = runs[0]
         out[scene] = {
@@ -861,30 +867,31 @@ def idle(scratch):
     and top's POWER, which is Activity Monitor's Energy Impact.
     """
 
-    def measure(named):
-        name, variant = named
+    def run(named, scratch):
+        _, variant = named
+        if not _port_free(_sim_ports()[0]):
+            raise RuntimeError("the simulator's port is taken")
+        sim = _Simulator(scratch) if variant["simulator"] else None
+        app = _App(scratch, **variant)
+        try:
+            ready = app.wait_ready()
+            time.sleep(5.0)
+            return _window(app.proc.pid, IDLE_S) | ready
+        finally:
+            app.close()
+            if sim:
+                sim.close()
 
-        def run(scratch):
-            if not _port_free(_sim_ports()[0]):
-                raise RuntimeError("the simulator's port is taken")
-            sim = _Simulator(scratch) if variant["simulator"] else None
-            app = _App(scratch, **variant)
-            try:
-                ready = app.wait_ready()
-                time.sleep(5.0)
-                return _window(app.proc.pid, IDLE_S) | ready
-            finally:
-                app.close()
-                if sim:
-                    sim.close()
-
-        runs = _map("idle", scratch, run, RUNS, kind="light")
-        return name, {
+    items = [item for item in IDLE_VARIANTS.items() for _ in range(RUNS)]
+    results = _windows("idle", scratch, run, items)
+    out = {}
+    for name in IDLE_VARIANTS:
+        runs = [r for (n, _), r in zip(items, results) if n == name]
+        out[name] = {
             k: _median([r[k] for r in runs if r[k] is not None])
             for k in ("cpu_pct", "wakeups_per_s", "energy", "footprint_mb")
         } | {"connected": runs[0]["connected"], "runs": runs}
-
-    return dict(_each(measure, list(IDLE_VARIANTS.items())))
+    return out
 
 
 def soak(scratch):
@@ -893,7 +900,7 @@ def soak(scratch):
     large.dxf open: the footprint of the process tree every 30 s.
     """
 
-    def run(scratch):
+    def run(_, scratch):
         sim = _Simulator(scratch)
         app = _App(scratch, simulator=True, scene="large.dxf")
         try:
@@ -929,7 +936,7 @@ def soak(scratch):
         }
 
     count = int(os.environ.get("PERF_SOAK_RUNS", "1"))
-    runs = _map("soak", scratch, run, count, kind="light")
+    runs = _windows("soak", scratch, run, range(count))
     return {
         k: _median([r[k] for r in runs])
         for k in ("footprint_start_mb", "footprint_end_mb", "growth_mb")
@@ -1233,11 +1240,11 @@ DEFAULT = [s for s in STEPS if s != "renderers"]
 def _parallel_possible():
     if not sys.platform.startswith("linux") or slots.xvfb_path() is None:
         return False
-    return bool(shutil.which("dbus-daemon")) and len(slots.layout()[0]) >= 2
+    return bool(shutil.which("dbus-daemon")) and bool(slots.layout()[1])
 
 
 def _run_steps(wanted, scratch, merged, store):
-    """Every step but report, together in a parallel run."""
+    """Every step but report."""
     lock = threading.Lock()
     failed = []
 
@@ -1261,7 +1268,18 @@ def _run_steps(wanted, scratch, merged, store):
                 json.dumps(merged, indent=2, default=str), encoding="utf-8"
             )
 
-    _each(run, [k for k in wanted if k != "report"])
+    steps = [k for k in wanted if k != "report"]
+    alongside = [k for k in steps if k in ALONGSIDE] if _POOL else []
+    threads = [threading.Thread(target=run, args=(k,)) for k in alongside]
+    for thread in threads:
+        thread.start()
+    try:
+        for key in steps:
+            if key not in alongside:
+                run(key)
+    finally:
+        for thread in threads:
+            thread.join()
     return failed
 
 
@@ -1301,7 +1319,6 @@ def main(argv):
                     _POOL = None
                     schedule = {
                         "slots": pool.describe(),
-                        "exclusive_steps": sorted(EXCLUSIVE),
                         "runs": [
                             r
                             | {
