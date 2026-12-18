@@ -127,3 +127,28 @@ async def test_preview_has_the_tree_and_the_hidden_layer_line(
     assert result is not None and result.tree is not None
     assert [layer.name for layer in result.tree.layers()] == ["Shown"]
     assert "Hidden layers are not imported: Secret." in result.warnings
+
+
+@pytest.mark.asyncio
+async def test_preview_says_live_text_must_be_outlined(doc_editor, tmp_path):
+    path = fixtures.live_text(tmp_path / "text.ai")
+    result = await doc_editor.file.generate_preview(
+        path.read_bytes(),
+        str(path),
+        "application/illustrator",
+        PassthroughSpec(),
+        256,
+    )
+    assert result is not None
+    assert any("Create Outlines" in w for w in result.warnings)
+
+
+def test_dialog_scan_of_a_legacy_file_says_what_to_do(doc_editor, tmp_path):
+    """The import dialog shows the scan's errors in its error banner."""
+    path = fixtures.legacy_postscript(tmp_path / "old.ai")
+    manifest = doc_editor.file.scan_import_file(
+        path.read_bytes(), path, "application/illustrator"
+    )
+    text = "\n".join(manifest.errors)
+    assert "Create PDF Compatible File" in text
+    assert "SVG" in text
