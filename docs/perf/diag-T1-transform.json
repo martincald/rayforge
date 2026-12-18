@@ -1,0 +1,1962 @@
+{
+ "n1000_base_np2": {
+  "n": 1000,
+  "diag": [
+   {
+    "label": "nudge",
+    "wall_ms": 3018.8,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 23,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 1000,
+     "HistoryManager.add": 1000,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1001,
+     "DocItemPropertiesWidget._on_item_data_changed": 1000
+    }
+   },
+   {
+    "label": "undo_nudge",
+    "wall_ms": 2288.7,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1001,
+     "DocItemPropertiesWidget._on_item_data_changed": 1000,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_nudge",
+    "wall_ms": 2225.2,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1001,
+     "DocItemPropertiesWidget._on_item_data_changed": 1000,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "drag_press",
+    "wall_ms": 5.8,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 2,
+     "Canvas.queue_draw": 1
+    }
+   },
+   {
+    "label": "drag_10_steps",
+    "wall_ms": 90.6,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 1,
+     "CanvasElement.mark_dirty": 18000,
+     "Canvas.queue_draw": 6006,
+     "CanvasElement.find_by_data": 512498
+    }
+   },
+   {
+    "label": "drag_release",
+    "wall_ms": 2361.6,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1016,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 1000,
+     "HistoryManager.add": 1000,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1001,
+     "DocItemPropertiesWidget._on_item_data_changed": 1000
+    }
+   },
+   {
+    "label": "undo_drag",
+    "wall_ms": 2308.1,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1001,
+     "DocItemPropertiesWidget._on_item_data_changed": 1000,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_drag",
+    "wall_ms": 2312.9,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1001,
+     "DocItemPropertiesWidget._on_item_data_changed": 1000,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "select_all",
+    "wall_ms": 33.4,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 11,
+     "Canvas.queue_draw": 1,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1
+    }
+   }
+  ]
+ },
+ "n1000_coalesce": {
+  "n": 1000,
+  "diag": [
+   {
+    "label": "nudge",
+    "wall_ms": 282.9,
+    "profiled": true,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 23,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 1000,
+     "HistoryManager.add": 1000,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2
+    }
+   },
+   {
+    "label": "undo_nudge",
+    "wall_ms": 150.3,
+    "profiled": true,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_nudge",
+    "wall_ms": 148.3,
+    "profiled": true,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "drag_press",
+    "wall_ms": 35.7,
+    "profiled": true,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 2,
+     "Canvas.queue_draw": 1,
+     "DocItemPropertiesWidget._update_ui": 1
+    }
+   },
+   {
+    "label": "drag_10_steps",
+    "wall_ms": 240.8,
+    "profiled": true,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 1,
+     "CanvasElement.mark_dirty": 18000,
+     "Canvas.queue_draw": 6006,
+     "CanvasElement.find_by_data": 512498
+    }
+   },
+   {
+    "label": "drag_release",
+    "wall_ms": 181.9,
+    "profiled": true,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1016,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 1000,
+     "HistoryManager.add": 1000,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2
+    }
+   },
+   {
+    "label": "undo_drag",
+    "wall_ms": 166.7,
+    "profiled": true,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_drag",
+    "wall_ms": 151.9,
+    "profiled": true,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "select_all",
+    "wall_ms": 74.4,
+    "profiled": true,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 11,
+     "Canvas.queue_draw": 1,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2
+    }
+   }
+  ]
+ },
+ "n1000_coalesce_np": {
+  "n": 1000,
+  "diag": [
+   {
+    "label": "nudge",
+    "wall_ms": 62.2,
+    "profiled": false,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 23,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 1000,
+     "HistoryManager.add": 1000,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2
+    }
+   },
+   {
+    "label": "undo_nudge",
+    "wall_ms": 54.2,
+    "profiled": false,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_nudge",
+    "wall_ms": 154.9,
+    "profiled": false,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "drag_press",
+    "wall_ms": 8.5,
+    "profiled": false,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 2,
+     "Canvas.queue_draw": 1,
+     "DocItemPropertiesWidget._update_ui": 1
+    }
+   },
+   {
+    "label": "drag_10_steps",
+    "wall_ms": 91.6,
+    "profiled": false,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 1,
+     "CanvasElement.mark_dirty": 18000,
+     "Canvas.queue_draw": 6006,
+     "CanvasElement.find_by_data": 512498
+    }
+   },
+   {
+    "label": "drag_release",
+    "wall_ms": 62.8,
+    "profiled": false,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1016,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 1000,
+     "HistoryManager.add": 1000,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2
+    }
+   },
+   {
+    "label": "undo_drag",
+    "wall_ms": 158.1,
+    "profiled": false,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_drag",
+    "wall_ms": 53.6,
+    "profiled": false,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "select_all",
+    "wall_ms": 36.2,
+    "profiled": false,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 11,
+     "Canvas.queue_draw": 1,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2
+    }
+   }
+  ]
+ },
+ "n1000_nopanel": {
+  "n": 1000,
+  "diag": [
+   {
+    "label": "nudge",
+    "wall_ms": 153.8,
+    "profiled": true,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 23,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 1000,
+     "HistoryManager.add": 1000,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1
+    }
+   },
+   {
+    "label": "undo_nudge",
+    "wall_ms": 160.6,
+    "profiled": true,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_nudge",
+    "wall_ms": 268.7,
+    "profiled": true,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "drag_press",
+    "wall_ms": 13.4,
+    "profiled": true,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 2,
+     "Canvas.queue_draw": 1
+    }
+   },
+   {
+    "label": "drag_10_steps",
+    "wall_ms": 238.0,
+    "profiled": true,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 1,
+     "CanvasElement.mark_dirty": 18000,
+     "Canvas.queue_draw": 6006,
+     "CanvasElement.find_by_data": 512498
+    }
+   },
+   {
+    "label": "drag_release",
+    "wall_ms": 172.0,
+    "profiled": true,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1016,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 1000,
+     "HistoryManager.add": 1000,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1
+    }
+   },
+   {
+    "label": "undo_drag",
+    "wall_ms": 141.4,
+    "profiled": true,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_drag",
+    "wall_ms": 146.5,
+    "profiled": true,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "select_all",
+    "wall_ms": 175.1,
+    "profiled": true,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 11,
+     "Canvas.queue_draw": 1,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1
+    }
+   }
+  ]
+ },
+ "n1000_nopanel_np": {
+  "n": 1000,
+  "diag": [
+   {
+    "label": "nudge",
+    "wall_ms": 156.8,
+    "profiled": false,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 23,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 1000,
+     "HistoryManager.add": 1000,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1
+    }
+   },
+   {
+    "label": "undo_nudge",
+    "wall_ms": 49.4,
+    "profiled": false,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_nudge",
+    "wall_ms": 153.5,
+    "profiled": false,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "drag_press",
+    "wall_ms": 5.6,
+    "profiled": false,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 2,
+     "Canvas.queue_draw": 1
+    }
+   },
+   {
+    "label": "drag_10_steps",
+    "wall_ms": 84.8,
+    "profiled": false,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 1,
+     "CanvasElement.mark_dirty": 18000,
+     "Canvas.queue_draw": 6006,
+     "CanvasElement.find_by_data": 512498
+    }
+   },
+   {
+    "label": "drag_release",
+    "wall_ms": 55.5,
+    "profiled": false,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1016,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 1000,
+     "HistoryManager.add": 1000,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1
+    }
+   },
+   {
+    "label": "undo_drag",
+    "wall_ms": 49.3,
+    "profiled": false,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_drag",
+    "wall_ms": 49.1,
+    "profiled": false,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "select_all",
+    "wall_ms": 32.7,
+    "profiled": false,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 11,
+     "Canvas.queue_draw": 1,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1
+    }
+   }
+  ]
+ },
+ "n1000_noprof": {
+  "n": 1000,
+  "diag": [
+   {
+    "label": "nudge",
+    "wall_ms": 4481.8,
+    "profiled": false,
+    "counts": {
+     "Canvas.get_selected_elements": 23,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2001,
+     "Canvas.queue_draw": 1015,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 1000,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 4000,
+     "DocItemPropertiesWidget._on_item_data_changed": 1000,
+     "CanvasElement.mark_dirty": 3017,
+     "HistoryManager.add": 1000,
+     "IntentController._schedule_rebuild": 3
+    }
+   },
+   {
+    "label": "undo_nudge",
+    "wall_ms": 4466.5,
+    "profiled": false,
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2001,
+     "Canvas.queue_draw": 1015,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 4000,
+     "DocItemPropertiesWidget._on_item_data_changed": 1000,
+     "CanvasElement.mark_dirty": 3017,
+     "IntentController._schedule_rebuild": 3,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_nudge",
+    "wall_ms": 4520.9,
+    "profiled": false,
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2001,
+     "Canvas.queue_draw": 1015,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 4000,
+     "DocItemPropertiesWidget._on_item_data_changed": 1000,
+     "CanvasElement.mark_dirty": 3017,
+     "IntentController._schedule_rebuild": 3,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "drag_press",
+    "wall_ms": 5.7,
+    "profiled": false,
+    "counts": {
+     "Canvas.get_selected_elements": 2,
+     "Canvas.queue_draw": 1
+    }
+   },
+   {
+    "label": "drag_10_steps",
+    "wall_ms": 94.1,
+    "profiled": false,
+    "counts": {
+     "Canvas.get_selected_elements": 1,
+     "Canvas.queue_draw": 6006,
+     "CanvasElement.mark_dirty": 18000,
+     "CanvasElement.find_by_data": 512498
+    }
+   },
+   {
+    "label": "drag_release",
+    "wall_ms": 4468.0,
+    "profiled": false,
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2001,
+     "Canvas.queue_draw": 1016,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 1000,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 4000,
+     "DocItemPropertiesWidget._on_item_data_changed": 1000,
+     "CanvasElement.mark_dirty": 3017,
+     "HistoryManager.add": 1000,
+     "IntentController._schedule_rebuild": 3
+    }
+   },
+   {
+    "label": "undo_drag",
+    "wall_ms": 4631.4,
+    "profiled": false,
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2001,
+     "Canvas.queue_draw": 1015,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 4000,
+     "DocItemPropertiesWidget._on_item_data_changed": 1000,
+     "CanvasElement.mark_dirty": 3017,
+     "IntentController._schedule_rebuild": 3,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_drag",
+    "wall_ms": 4511.5,
+    "profiled": false,
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2001,
+     "Canvas.queue_draw": 1015,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 4000,
+     "DocItemPropertiesWidget._on_item_data_changed": 1000,
+     "CanvasElement.mark_dirty": 3017,
+     "IntentController._schedule_rebuild": 3,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "select_all",
+    "wall_ms": 40.5,
+    "profiled": false,
+    "counts": {
+     "Canvas.get_selected_elements": 11,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1,
+     "Canvas.queue_draw": 1
+    }
+   }
+  ]
+ },
+ "n1000_prof": {
+  "n": 1000,
+  "diag": [
+   {
+    "label": "nudge",
+    "wall_ms": 10475.1,
+    "profiled": true,
+    "counts": {
+     "Canvas.get_selected_elements": 23,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 1000,
+     "HistoryManager.add": 1000,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1001,
+     "DocItemPropertiesWidget._on_item_data_changed": 1000
+    }
+   },
+   {
+    "label": "undo_nudge",
+    "wall_ms": 10357.8,
+    "profiled": true,
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1001,
+     "DocItemPropertiesWidget._on_item_data_changed": 1000,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_nudge",
+    "wall_ms": 10811.4,
+    "profiled": true,
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1001,
+     "DocItemPropertiesWidget._on_item_data_changed": 1000,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "drag_press",
+    "wall_ms": 19.7,
+    "profiled": true,
+    "counts": {
+     "Canvas.get_selected_elements": 2,
+     "Canvas.queue_draw": 1
+    }
+   },
+   {
+    "label": "drag_10_steps",
+    "wall_ms": 234.6,
+    "profiled": true,
+    "counts": {
+     "Canvas.get_selected_elements": 1,
+     "CanvasElement.mark_dirty": 18000,
+     "Canvas.queue_draw": 6006,
+     "CanvasElement.find_by_data": 512498
+    }
+   },
+   {
+    "label": "drag_release",
+    "wall_ms": 10476.9,
+    "profiled": true,
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1016,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 1000,
+     "HistoryManager.add": 1000,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1001,
+     "DocItemPropertiesWidget._on_item_data_changed": 1000
+    }
+   },
+   {
+    "label": "undo_drag",
+    "wall_ms": 10377.2,
+    "profiled": true,
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1001,
+     "DocItemPropertiesWidget._on_item_data_changed": 1000,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_drag",
+    "wall_ms": 10524.9,
+    "profiled": true,
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 1000,
+     "item.transform_changed.receivers": 3000,
+     "CanvasElement.mark_dirty": 3017,
+     "Canvas.queue_draw": 1015,
+     "WorkPieceElement._on_transform_changed": 1000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1001,
+     "DocItemPropertiesWidget._on_item_data_changed": 1000,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "select_all",
+    "wall_ms": 62.9,
+    "profiled": true,
+    "counts": {
+     "Canvas.get_selected_elements": 11,
+     "Canvas.queue_draw": 1,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1
+    }
+   }
+  ]
+ },
+ "n3000_base": {
+  "n": 3000,
+  "diag": [
+   {
+    "label": "nudge",
+    "wall_ms": 18938.0,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 23,
+     "item.transform_changed.send": 3000,
+     "item.transform_changed.receivers": 9000,
+     "CanvasElement.mark_dirty": 9014,
+     "Canvas.queue_draw": 3014,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 3000,
+     "HistoryManager.add": 3000,
+     "WorkPieceElement._on_transform_changed": 3000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 3001,
+     "DocItemPropertiesWidget._on_item_data_changed": 3000
+    }
+   },
+   {
+    "label": "undo_nudge",
+    "wall_ms": 19125.9,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 3000,
+     "item.transform_changed.receivers": 9000,
+     "CanvasElement.mark_dirty": 9014,
+     "Canvas.queue_draw": 3014,
+     "WorkPieceElement._on_transform_changed": 3000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 3001,
+     "DocItemPropertiesWidget._on_item_data_changed": 3000,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_nudge",
+    "wall_ms": 19071.6,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 3000,
+     "item.transform_changed.receivers": 9000,
+     "CanvasElement.mark_dirty": 9014,
+     "Canvas.queue_draw": 3014,
+     "WorkPieceElement._on_transform_changed": 3000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 3001,
+     "DocItemPropertiesWidget._on_item_data_changed": 3000,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "drag_press",
+    "wall_ms": 14.0,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 2,
+     "Canvas.queue_draw": 1
+    }
+   },
+   {
+    "label": "drag_10_steps",
+    "wall_ms": 803.7,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 1,
+     "CanvasElement.mark_dirty": 54000,
+     "Canvas.queue_draw": 18006,
+     "CanvasElement.find_by_data": 4537500
+    }
+   },
+   {
+    "label": "drag_release",
+    "wall_ms": 18781.7,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 3000,
+     "item.transform_changed.receivers": 9000,
+     "CanvasElement.mark_dirty": 9014,
+     "Canvas.queue_draw": 3015,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 3000,
+     "HistoryManager.add": 3000,
+     "WorkPieceElement._on_transform_changed": 3000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 3001,
+     "DocItemPropertiesWidget._on_item_data_changed": 3000
+    }
+   },
+   {
+    "label": "undo_drag",
+    "wall_ms": 19314.4,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 3000,
+     "item.transform_changed.receivers": 9000,
+     "CanvasElement.mark_dirty": 9014,
+     "Canvas.queue_draw": 3014,
+     "WorkPieceElement._on_transform_changed": 3000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 3001,
+     "DocItemPropertiesWidget._on_item_data_changed": 3000,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_drag",
+    "wall_ms": 18377.6,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 3000,
+     "item.transform_changed.receivers": 9000,
+     "CanvasElement.mark_dirty": 9014,
+     "Canvas.queue_draw": 3014,
+     "WorkPieceElement._on_transform_changed": 3000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 3001,
+     "DocItemPropertiesWidget._on_item_data_changed": 3000,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "select_all",
+    "wall_ms": 387.8,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 11,
+     "Canvas.queue_draw": 1,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1
+    }
+   }
+  ]
+ },
+ "n3000_coalesce": {
+  "n": 3000,
+  "diag": [
+   {
+    "label": "nudge",
+    "wall_ms": 500.3,
+    "profiled": false,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 23,
+     "item.transform_changed.send": 3000,
+     "item.transform_changed.receivers": 9000,
+     "CanvasElement.mark_dirty": 9014,
+     "Canvas.queue_draw": 3014,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 3000,
+     "HistoryManager.add": 3000,
+     "WorkPieceElement._on_transform_changed": 3000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2
+    }
+   },
+   {
+    "label": "undo_nudge",
+    "wall_ms": 236.6,
+    "profiled": false,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 3000,
+     "item.transform_changed.receivers": 9000,
+     "CanvasElement.mark_dirty": 9014,
+     "Canvas.queue_draw": 3014,
+     "WorkPieceElement._on_transform_changed": 3000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_nudge",
+    "wall_ms": 228.6,
+    "profiled": false,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 3000,
+     "item.transform_changed.receivers": 9000,
+     "CanvasElement.mark_dirty": 9014,
+     "Canvas.queue_draw": 3014,
+     "WorkPieceElement._on_transform_changed": 3000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "drag_press",
+    "wall_ms": 20.9,
+    "profiled": false,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 2,
+     "Canvas.queue_draw": 1,
+     "DocItemPropertiesWidget._update_ui": 1
+    }
+   },
+   {
+    "label": "drag_10_steps",
+    "wall_ms": 826.1,
+    "profiled": false,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 1,
+     "CanvasElement.mark_dirty": 54000,
+     "Canvas.queue_draw": 18006,
+     "CanvasElement.find_by_data": 4537500
+    }
+   },
+   {
+    "label": "drag_release",
+    "wall_ms": 282.2,
+    "profiled": false,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 3000,
+     "item.transform_changed.receivers": 9000,
+     "CanvasElement.mark_dirty": 9014,
+     "Canvas.queue_draw": 3015,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 3000,
+     "HistoryManager.add": 3000,
+     "WorkPieceElement._on_transform_changed": 3000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2
+    }
+   },
+   {
+    "label": "undo_drag",
+    "wall_ms": 235.2,
+    "profiled": false,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 3000,
+     "item.transform_changed.receivers": 9000,
+     "CanvasElement.mark_dirty": 9014,
+     "Canvas.queue_draw": 3014,
+     "WorkPieceElement._on_transform_changed": 3000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_drag",
+    "wall_ms": 264.0,
+    "profiled": false,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 3000,
+     "item.transform_changed.receivers": 9000,
+     "CanvasElement.mark_dirty": 9014,
+     "Canvas.queue_draw": 3014,
+     "WorkPieceElement._on_transform_changed": 3000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "select_all",
+    "wall_ms": 189.7,
+    "profiled": false,
+    "variant": "coalesce",
+    "counts": {
+     "Canvas.get_selected_elements": 11,
+     "Canvas.queue_draw": 1,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 2
+    }
+   }
+  ]
+ },
+ "n3000_nopanel": {
+  "n": 3000,
+  "diag": [
+   {
+    "label": "nudge",
+    "wall_ms": 576.1,
+    "profiled": true,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 23,
+     "item.transform_changed.send": 3000,
+     "item.transform_changed.receivers": 9000,
+     "CanvasElement.mark_dirty": 9014,
+     "Canvas.queue_draw": 3014,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 3000,
+     "HistoryManager.add": 3000,
+     "WorkPieceElement._on_transform_changed": 3000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1
+    }
+   },
+   {
+    "label": "undo_nudge",
+    "wall_ms": 495.8,
+    "profiled": true,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 3000,
+     "item.transform_changed.receivers": 9000,
+     "CanvasElement.mark_dirty": 9014,
+     "Canvas.queue_draw": 3014,
+     "WorkPieceElement._on_transform_changed": 3000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_nudge",
+    "wall_ms": 520.8,
+    "profiled": true,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 3000,
+     "item.transform_changed.receivers": 9000,
+     "CanvasElement.mark_dirty": 9014,
+     "Canvas.queue_draw": 3014,
+     "WorkPieceElement._on_transform_changed": 3000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "drag_press",
+    "wall_ms": 34.1,
+    "profiled": true,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 2,
+     "Canvas.queue_draw": 1
+    }
+   },
+   {
+    "label": "drag_10_steps",
+    "wall_ms": 1922.4,
+    "profiled": true,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 1,
+     "CanvasElement.mark_dirty": 54000,
+     "Canvas.queue_draw": 18006,
+     "CanvasElement.find_by_data": 4537500
+    }
+   },
+   {
+    "label": "drag_release",
+    "wall_ms": 910.9,
+    "profiled": true,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 3000,
+     "item.transform_changed.receivers": 9000,
+     "CanvasElement.mark_dirty": 9014,
+     "Canvas.queue_draw": 3015,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 3000,
+     "HistoryManager.add": 3000,
+     "WorkPieceElement._on_transform_changed": 3000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1
+    }
+   },
+   {
+    "label": "undo_drag",
+    "wall_ms": 532.7,
+    "profiled": true,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 3000,
+     "item.transform_changed.receivers": 9000,
+     "CanvasElement.mark_dirty": 9014,
+     "Canvas.queue_draw": 3014,
+     "WorkPieceElement._on_transform_changed": 3000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_drag",
+    "wall_ms": 506.7,
+    "profiled": true,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 3000,
+     "item.transform_changed.receivers": 9000,
+     "CanvasElement.mark_dirty": 9014,
+     "Canvas.queue_draw": 3014,
+     "WorkPieceElement._on_transform_changed": 3000,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "select_all",
+    "wall_ms": 501.8,
+    "profiled": true,
+    "variant": "nopanel",
+    "counts": {
+     "Canvas.get_selected_elements": 11,
+     "Canvas.queue_draw": 1,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1
+    }
+   }
+  ]
+ },
+ "n300_base_np2": {
+  "n": 300,
+  "diag": [
+   {
+    "label": "nudge",
+    "wall_ms": 271.8,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 23,
+     "item.transform_changed.send": 300,
+     "item.transform_changed.receivers": 900,
+     "CanvasElement.mark_dirty": 914,
+     "Canvas.queue_draw": 314,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 300,
+     "HistoryManager.add": 300,
+     "IntentController._schedule_rebuild": 3,
+     "WorkPieceElement._on_transform_changed": 300,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 301,
+     "DocItemPropertiesWidget._on_item_data_changed": 300
+    }
+   },
+   {
+    "label": "undo_nudge",
+    "wall_ms": 261.0,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 300,
+     "item.transform_changed.receivers": 900,
+     "CanvasElement.mark_dirty": 914,
+     "Canvas.queue_draw": 314,
+     "IntentController._schedule_rebuild": 3,
+     "WorkPieceElement._on_transform_changed": 300,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 301,
+     "DocItemPropertiesWidget._on_item_data_changed": 300,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_nudge",
+    "wall_ms": 273.6,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 300,
+     "item.transform_changed.receivers": 900,
+     "CanvasElement.mark_dirty": 914,
+     "Canvas.queue_draw": 314,
+     "IntentController._schedule_rebuild": 3,
+     "WorkPieceElement._on_transform_changed": 300,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 301,
+     "DocItemPropertiesWidget._on_item_data_changed": 300,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "drag_press",
+    "wall_ms": 2.5,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 2,
+     "Canvas.queue_draw": 1
+    }
+   },
+   {
+    "label": "drag_10_steps",
+    "wall_ms": 11.5,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 1,
+     "CanvasElement.mark_dirty": 5400,
+     "Canvas.queue_draw": 1806,
+     "CanvasElement.find_by_data": 48750
+    }
+   },
+   {
+    "label": "drag_release",
+    "wall_ms": 267.2,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 300,
+     "item.transform_changed.receivers": 900,
+     "CanvasElement.mark_dirty": 914,
+     "Canvas.queue_draw": 315,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 300,
+     "HistoryManager.add": 300,
+     "IntentController._schedule_rebuild": 3,
+     "WorkPieceElement._on_transform_changed": 300,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 301,
+     "DocItemPropertiesWidget._on_item_data_changed": 300
+    }
+   },
+   {
+    "label": "undo_drag",
+    "wall_ms": 261.0,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 300,
+     "item.transform_changed.receivers": 900,
+     "CanvasElement.mark_dirty": 914,
+     "Canvas.queue_draw": 314,
+     "IntentController._schedule_rebuild": 3,
+     "WorkPieceElement._on_transform_changed": 300,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 301,
+     "DocItemPropertiesWidget._on_item_data_changed": 300,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_drag",
+    "wall_ms": 276.7,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 300,
+     "item.transform_changed.receivers": 900,
+     "CanvasElement.mark_dirty": 914,
+     "Canvas.queue_draw": 314,
+     "IntentController._schedule_rebuild": 3,
+     "WorkPieceElement._on_transform_changed": 300,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 301,
+     "DocItemPropertiesWidget._on_item_data_changed": 300,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "select_all",
+    "wall_ms": 8.4,
+    "profiled": false,
+    "variant": "base",
+    "counts": {
+     "Canvas.get_selected_elements": 11,
+     "Canvas.queue_draw": 1,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1
+    }
+   }
+  ]
+ },
+ "n300_noprof": {
+  "n": 300,
+  "diag": [
+   {
+    "label": "nudge",
+    "wall_ms": 514.7,
+    "profiled": false,
+    "counts": {
+     "Canvas.get_selected_elements": 23,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 601,
+     "Canvas.queue_draw": 314,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 300,
+     "item.transform_changed.send": 300,
+     "item.transform_changed.receivers": 1200,
+     "CanvasElement.mark_dirty": 914,
+     "DocItemPropertiesWidget._on_item_data_changed": 300,
+     "HistoryManager.add": 300,
+     "IntentController._schedule_rebuild": 3
+    }
+   },
+   {
+    "label": "undo_nudge",
+    "wall_ms": 509.5,
+    "profiled": false,
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 601,
+     "Canvas.queue_draw": 314,
+     "item.transform_changed.send": 300,
+     "item.transform_changed.receivers": 1200,
+     "CanvasElement.mark_dirty": 914,
+     "DocItemPropertiesWidget._on_item_data_changed": 300,
+     "IntentController._schedule_rebuild": 3,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_nudge",
+    "wall_ms": 505.4,
+    "profiled": false,
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 601,
+     "Canvas.queue_draw": 314,
+     "item.transform_changed.send": 300,
+     "item.transform_changed.receivers": 1200,
+     "CanvasElement.mark_dirty": 914,
+     "DocItemPropertiesWidget._on_item_data_changed": 300,
+     "IntentController._schedule_rebuild": 3,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "drag_press",
+    "wall_ms": 2.4,
+    "profiled": false,
+    "counts": {
+     "Canvas.get_selected_elements": 2,
+     "Canvas.queue_draw": 1
+    }
+   },
+   {
+    "label": "drag_10_steps",
+    "wall_ms": 11.8,
+    "profiled": false,
+    "counts": {
+     "Canvas.get_selected_elements": 1,
+     "Canvas.queue_draw": 1806,
+     "CanvasElement.mark_dirty": 5400,
+     "CanvasElement.find_by_data": 48750
+    }
+   },
+   {
+    "label": "drag_release",
+    "wall_ms": 523.6,
+    "profiled": false,
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 601,
+     "Canvas.queue_draw": 315,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 300,
+     "item.transform_changed.send": 300,
+     "item.transform_changed.receivers": 1200,
+     "CanvasElement.mark_dirty": 914,
+     "DocItemPropertiesWidget._on_item_data_changed": 300,
+     "HistoryManager.add": 300,
+     "IntentController._schedule_rebuild": 3
+    }
+   },
+   {
+    "label": "undo_drag",
+    "wall_ms": 503.0,
+    "profiled": false,
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 601,
+     "Canvas.queue_draw": 314,
+     "item.transform_changed.send": 300,
+     "item.transform_changed.receivers": 1200,
+     "CanvasElement.mark_dirty": 914,
+     "DocItemPropertiesWidget._on_item_data_changed": 300,
+     "IntentController._schedule_rebuild": 3,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_drag",
+    "wall_ms": 504.8,
+    "profiled": false,
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 601,
+     "Canvas.queue_draw": 314,
+     "item.transform_changed.send": 300,
+     "item.transform_changed.receivers": 1200,
+     "CanvasElement.mark_dirty": 914,
+     "DocItemPropertiesWidget._on_item_data_changed": 300,
+     "IntentController._schedule_rebuild": 3,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "select_all",
+    "wall_ms": 8.5,
+    "profiled": false,
+    "counts": {
+     "Canvas.get_selected_elements": 11,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1,
+     "Canvas.queue_draw": 1
+    }
+   }
+  ]
+ },
+ "n300_prof": {
+  "n": 300,
+  "diag": [
+   {
+    "label": "nudge",
+    "wall_ms": 1072.1,
+    "profiled": true,
+    "counts": {
+     "Canvas.get_selected_elements": 23,
+     "item.transform_changed.send": 300,
+     "item.transform_changed.receivers": 900,
+     "CanvasElement.mark_dirty": 914,
+     "Canvas.queue_draw": 314,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 300,
+     "HistoryManager.add": 300,
+     "WorkPieceElement._on_transform_changed": 300,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 301,
+     "DocItemPropertiesWidget._on_item_data_changed": 300
+    }
+   },
+   {
+    "label": "undo_nudge",
+    "wall_ms": 1082.0,
+    "profiled": true,
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 300,
+     "item.transform_changed.receivers": 900,
+     "CanvasElement.mark_dirty": 914,
+     "Canvas.queue_draw": 314,
+     "WorkPieceElement._on_transform_changed": 300,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 301,
+     "DocItemPropertiesWidget._on_item_data_changed": 300,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_nudge",
+    "wall_ms": 1086.5,
+    "profiled": true,
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 300,
+     "item.transform_changed.receivers": 900,
+     "CanvasElement.mark_dirty": 914,
+     "Canvas.queue_draw": 314,
+     "WorkPieceElement._on_transform_changed": 300,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 301,
+     "DocItemPropertiesWidget._on_item_data_changed": 300,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "drag_press",
+    "wall_ms": 4.6,
+    "profiled": true,
+    "counts": {
+     "Canvas.get_selected_elements": 2,
+     "Canvas.queue_draw": 1
+    }
+   },
+   {
+    "label": "drag_10_steps",
+    "wall_ms": 28.1,
+    "profiled": true,
+    "counts": {
+     "Canvas.get_selected_elements": 1,
+     "CanvasElement.mark_dirty": 5400,
+     "Canvas.queue_draw": 1806,
+     "CanvasElement.find_by_data": 48750
+    }
+   },
+   {
+    "label": "drag_release",
+    "wall_ms": 1069.4,
+    "profiled": true,
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 300,
+     "item.transform_changed.receivers": 900,
+     "CanvasElement.mark_dirty": 914,
+     "Canvas.queue_draw": 315,
+     "HistoryManager.begin_transaction": 1,
+     "HistoryManager.execute": 300,
+     "HistoryManager.add": 300,
+     "WorkPieceElement._on_transform_changed": 300,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 301,
+     "DocItemPropertiesWidget._on_item_data_changed": 300
+    }
+   },
+   {
+    "label": "undo_drag",
+    "wall_ms": 1085.7,
+    "profiled": true,
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 300,
+     "item.transform_changed.receivers": 900,
+     "CanvasElement.mark_dirty": 914,
+     "Canvas.queue_draw": 314,
+     "WorkPieceElement._on_transform_changed": 300,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 301,
+     "DocItemPropertiesWidget._on_item_data_changed": 300,
+     "HistoryManager.undo": 1
+    }
+   },
+   {
+    "label": "redo_drag",
+    "wall_ms": 1047.4,
+    "profiled": true,
+    "counts": {
+     "Canvas.get_selected_elements": 21,
+     "item.transform_changed.send": 300,
+     "item.transform_changed.receivers": 900,
+     "CanvasElement.mark_dirty": 914,
+     "Canvas.queue_draw": 314,
+     "WorkPieceElement._on_transform_changed": 300,
+     "IntentController._schedule_rebuild": 3,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 301,
+     "DocItemPropertiesWidget._on_item_data_changed": 300,
+     "HistoryManager.redo": 1
+    }
+   },
+   {
+    "label": "select_all",
+    "wall_ms": 18.2,
+    "profiled": true,
+    "counts": {
+     "Canvas.get_selected_elements": 11,
+     "Canvas.queue_draw": 1,
+     "canvas.selection_changed.send": 1,
+     "DocItemPropertiesWidget._update_ui": 1
+    }
+   }
+  ]
+ }
+}
