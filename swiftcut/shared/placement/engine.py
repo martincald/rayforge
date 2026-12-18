@@ -64,6 +64,15 @@ _DIRECTIONS = [(math.cos(a), math.sin(a)) for a in np.arange(8) * math.pi / 4]
 # How many of the piece's vertices are tested for lying inside an
 # obstacle, which proves an overlap without the exact test.
 _SAMPLES = 8
+# find_position first classifies this many of the cells it would try
+# first, and this many times more each time none of them is free. With
+# fewer obstacles than _CULL_MIN, classify makes every cell of the
+# region exact at once; else it rechecks which obstacles can still
+# matter after _CULL_BATCH visits, then after twice as many.
+_REGION_CELLS = 64
+_REGION_GROWTH = 4
+_CULL_MIN = 16
+_CULL_BATCH = 16
 # Float slack in mm, so a piece scaled to the bed's size still fits.
 _EPSILON_MM = 1e-6
 # At most this many snap moves (see find_position) get an exact test
@@ -197,10 +206,6 @@ def find_position(
     off_y = _offsets(ty, lo_y, hi_y, step)
     xs, ys = tx + off_x, ty + off_y
     search = _Search(raw, (cx, cy), obstacles, clearance)
-    blocked, unknown = search.classify(xs, ys)
-
-    # Exact tests only for the undecided positions that come no later
-    # than the first one known to be free.
     dist = off_y[:, None] ** 2 + off_x[None, :] ** 2
     costs = []
     if cost is not None:
@@ -209,15 +214,48 @@ def find_position(
             for c in cost(xs[None, :], ys[:, None])
         ]
     first = costs[0] if costs else dist
-    clear = ~blocked & ~unknown
+
+    def order(rows: np.ndarray, cols: np.ndarray) -> tuple[np.ndarray, ...]:
+        """The sort keys of the cells (last first, as lexsort takes them)."""
+        keys = (off_x[cols], off_y[rows], dist[rows, cols])
+        return keys + tuple(c[rows, cols] for c in reversed(costs))
+
+    # The cells are tried in the order of their keys, and the first one
+    # known to be free ends the search, so only the cells up to it need
+    # exact classification: the first few, then four times as many
+    # while none of them is free.
+    region = None
+    k = _REGION_CELLS
+    blocked = np.zeros(first.shape, dtype=bool)
+    unknown = np.zeros_like(blocked)
+    while k < first.size:
+        # Cells are classified alone, so only the new ones are done.
+        cells = _first_cells(first, order, k)
+        new = cells if region is None else cells & ~region
+        region = cells
+        b, u = search.classify(xs, ys, new)
+        blocked |= b
+        unknown |= u
+        clear = ~blocked & ~unknown & region
+        if clear.any():
+            break
+        k *= _REGION_GROWTH
+    else:
+        region = None
+        blocked, unknown = search.classify(xs, ys)
+        clear = ~blocked & ~unknown
+
+    # Exact tests only for the undecided positions that come no later
+    # than the first one known to be free.
     todo = ~blocked
+    if region is not None:
+        todo &= region
     if clear.any():
         todo &= first <= first[clear].min()
     # Past max_tests, only the positions known to be free are left.
     rows, cols = np.nonzero(todo)
     tests = 0
-    keys = (off_x[cols], off_y[rows], dist[rows, cols])
-    keys += tuple(c[rows, cols] for c in reversed(costs))
+    keys = order(rows, cols)
     for k in np.lexsort(keys):
         row, col = rows[k], cols[k]
         if clear[row, col]:
@@ -426,18 +464,20 @@ class _Pairs:
 class Obstacles:
     """
     Outlines to keep clear of, prepared once: each one's float points,
-    bounding box, convex hull and convexity are computed on first use
-    and kept, so a caller that places many pieces one after another
-    and adds each to the same Obstacles (see layout.arrange) does not
-    redo them for every search. Outlines are only ever added.
+    bounding box, convex hull and convexity, and a rectangle inside
+    its hull. A caller that places many pieces one after another adds
+    each to the same Obstacles (see layout.arrange), so that nothing
+    is redone for every search. Outlines are only ever added.
     """
 
     def __init__(self, polygons: Sequence[Polygon] = ()):
         #: Each outline as the list of float tuples raygeo takes fastest.
         self.points: list[list[Point]] = []
         self._boxes = np.empty((16, 4))
-        self._hulls: list[np.ndarray | None] = []
-        self._convex: list[bool | None] = []
+        self._rects = np.empty((16, 4))
+        self._convex = np.empty(16, dtype=bool)
+        self._hulls: list[np.ndarray] = []
+        self._merge: list[tuple[np.ndarray, ...]] = []
         self._arrays: list[np.ndarray | None] = []
         self.extend(polygons)
 
@@ -449,16 +489,31 @@ class Obstacles:
         """Each outline's (x0, y0, x1, y1), as an (n, 4) array."""
         return self._boxes[: len(self.points)]
 
+    @property
+    def rects(self) -> np.ndarray:
+        """A rectangle (x0, y0, x1, y1) inside each outline's hull."""
+        return self._rects[: len(self.points)]
+
+    @property
+    def convex(self) -> np.ndarray:
+        """Whether each outline is convex."""
+        return self._convex[: len(self.points)]
+
     def add(self, polygon: Polygon) -> None:
         """Add one outline."""
         points = _points(polygon)
         n = len(self.points)
         if n == len(self._boxes):
-            self._boxes = np.concatenate((self._boxes, np.empty_like(self._boxes)))
+            self._boxes = np.concatenate((self._boxes, self._boxes))
+            self._rects = np.concatenate((self._rects, self._rects))
+            self._convex = np.concatenate((self._convex, self._convex))
         self._boxes[n] = (*np.min(points, axis=0), *np.max(points, axis=0))
+        hull = _hull(points)
+        self._rects[n] = _inner_rect(hull)
+        self._convex[n] = is_polygon_convex(points)
         self.points.append(points)
-        self._hulls.append(None)
-        self._convex.append(None)
+        self._hulls.append(hull)
+        self._merge.append(_edges_by_angle(hull))
         self._arrays.append(None)
 
     def extend(self, polygons: Sequence[Polygon]) -> None:
@@ -468,17 +523,11 @@ class Obstacles:
 
     def hull(self, i: int) -> np.ndarray:
         """The convex hull of outline i, counter-clockwise."""
-        hull = self._hulls[i]
-        if hull is None:
-            hull = self._hulls[i] = _hull(self.points[i])
-        return hull
+        return self._hulls[i]
 
-    def convex(self, i: int) -> bool:
-        """Whether outline i is convex."""
-        convex = self._convex[i]
-        if convex is None:
-            convex = self._convex[i] = is_polygon_convex(self.points[i])
-        return convex
+    def merge(self, i: int) -> tuple[np.ndarray, ...]:
+        """Outline i's hull for _minkowski."""
+        return self._merge[i]
 
     def array(self, i: int) -> np.ndarray:
         """Outline i as an (n, 2) array."""
@@ -518,7 +567,10 @@ class _Search:
         self.boxes = obstacles.boxes
 
     def classify(
-        self, xs: np.ndarray, ys: np.ndarray
+        self,
+        xs: np.ndarray,
+        ys: np.ndarray,
+        region: np.ndarray | None = None,
     ) -> tuple[np.ndarray, np.ndarray]:
         """
         Sort the grid of piece centres (xs, ys) into blocked and
@@ -528,32 +580,82 @@ class _Search:
         piece's hull, the two cannot meet. Inside it they surely do
         when both are convex, or when a piece vertex lies inside the
         obstacle.
+
+        With a region (a mask of the grid), only its cells are exact:
+        an obstacle is skipped while every cell it can touch in the
+        region is blocked already.
         """
         blocked = np.zeros((len(ys), len(xs)), dtype=bool)
         unknown = np.zeros_like(blocked)
         centre = np.array(self.centre)
         reach = centre - _hull([v for g in self.grown for v in g])
+        reach_edges = _edges_by_angle(reach)
         hull = _hull([v for p in self.piece for v in p]) - centre
         pick = np.linspace(0, len(hull), _SAMPLES, endpoint=False)
         samples = hull[np.unique(pick.astype(int))]
         convex = len(self.piece) == 1 and is_polygon_convex(self.piece[0])
         prepared = self.prepared
-        for i in range(len(prepared)):
-            nfp = _minkowski(prepared.hull(i), reach)
+
+        def visit(i: int) -> None:
+            nfp = _minkowski(prepared.merge(i), reach_edges)
             rows = _span(ys, nfp[:, 1])
             cols = _span(xs, nfp[:, 0])
             if rows.start == rows.stop or cols.start == cols.stop:
-                continue
+                return
             hit = _inside(nfp, xs[cols], ys[rows])
-            if convex and prepared.convex(i):
+            if convex and prepared.convex[i]:
                 blocked[rows, cols] |= hit
-                continue
+                return
             outline = prepared.array(i)
             sure = np.zeros_like(hit)
             for vertex in samples:
                 sure |= _inside(outline - vertex, xs[cols], ys[rows])
             blocked[rows, cols] |= sure
             unknown[rows, cols] |= hit & ~sure
+
+        if region is None or len(prepared) < _CULL_MIN:
+            for i in range(len(prepared)):
+                visit(i)
+            return blocked, unknown & ~blocked
+        # Only the part of the grid around the region counts.
+        rows_in = np.flatnonzero(region.any(axis=1))
+        cols_in = np.flatnonzero(region.any(axis=0))
+        if not rows_in.size:
+            return blocked, unknown
+        ra, rb = rows_in[0], rows_in[-1] + 1
+        ca, cb = cols_in[0], cols_in[-1] + 1
+        live = region[ra:rb, ca:cb].copy()
+        if convex:
+            # Where a rectangle in an obstacle's hull plus one in the
+            # reach lies in the Minkowski sum, the cells are blocked.
+            inner = prepared.rects[prepared.convex] + _inner_rect(reach)
+            inner[:, :2] += _EPSILON_MM
+            inner[:, 2:] -= _EPSILON_MM
+            blocked[ra:rb, ca:cb] |= _covered(inner, xs[ca:cb], ys[ra:rb])
+            live &= ~blocked[ra:rb, ca:cb]
+        # Each obstacle's cells, as a superset of the slices visit takes
+        # (the box of the Minkowski sum is the sum of the boxes).
+        lo = prepared.boxes[:, :2] + reach.min(axis=0) - _EPSILON_MM
+        hi = prepared.boxes[:, 2:] + reach.max(axis=0) + _EPSILON_MM
+        r0 = np.clip(np.searchsorted(ys, lo[:, 1]), ra, rb) - ra
+        r1 = np.clip(np.searchsorted(ys, hi[:, 1], side="right"), ra, rb) - ra
+        c0 = np.clip(np.searchsorted(xs, lo[:, 0]), ca, cb) - ca
+        c1 = np.clip(np.searchsorted(xs, hi[:, 0], side="right"), ca, cb) - ca
+        big = np.flatnonzero((r0 < r1) & (c0 < c1))
+        # The biggest first: they block the most.
+        pending = big[np.argsort(-((r1 - r0) * (c1 - c0))[big], kind="stable")]
+        count = _CULL_BATCH
+        while pending.size:
+            total = np.zeros((rb - ra + 1, cb - ca + 1), dtype=np.int32)
+            np.cumsum(np.cumsum(live, axis=0), axis=1, out=total[1:, 1:])
+            a, b, c, d = r0[pending], r1[pending], c0[pending], c1[pending]
+            seen = total[b, d] - total[a, d] - total[b, c] + total[a, c]
+            pending = pending[seen > 0]
+            for i in pending[:count]:
+                visit(i)
+            pending = pending[count:]
+            live &= ~blocked[ra:rb, ca:cb]
+            count *= 2
         return blocked, unknown & ~blocked
 
     def is_free(self, x: float, y: float) -> bool:
@@ -681,6 +783,77 @@ def _offsets(target: float, lo: float, hi: float, step: float) -> np.ndarray:
     return np.unique(np.concatenate((offsets, (lo - target, hi - target))))
 
 
+def _first_cells(
+    first: np.ndarray,
+    order: Callable[[np.ndarray, np.ndarray], tuple[np.ndarray, ...]],
+    count: int,
+) -> np.ndarray:
+    """
+    A mask of the count cells that come first in the order of the keys
+    (see lexsort), the primary one being `first`.
+    """
+    limit = np.partition(first.ravel(), count - 1)[count - 1]
+    rows, cols = np.nonzero(first <= limit)
+    keep = np.lexsort(order(rows, cols))[:count]
+    region = np.zeros(first.shape, dtype=bool)
+    region[rows[keep], cols[keep]] = True
+    return region
+
+
+def _inner_rect(hull: np.ndarray) -> np.ndarray:
+    """
+    A large rectangle (x0, y0, x1, y1) inside a convex polygon: the
+    best, by area, of a few bands about its middle's height, each as
+    wide as the polygon is at both of its edges.
+    """
+    a, b = hull, np.roll(hull, -1, axis=0)
+    slanted = a[:, 1] != b[:, 1]
+    a, b = a[slanted], b[slanted]
+    low, high = hull[:, 1].min(), hull[:, 1].max()
+    middle = hull[:, 1].mean()
+    reach = min(middle - low, high - middle)
+
+    def width(y: float) -> tuple[float, float]:
+        crossing = (np.minimum(a[:, 1], b[:, 1]) <= y) & (
+            y <= np.maximum(a[:, 1], b[:, 1])
+        )
+        t = (y - a[crossing, 1]) / (b[crossing, 1] - a[crossing, 1])
+        x = a[crossing, 0] + t * (b[crossing, 0] - a[crossing, 0])
+        return (x.min(), x.max()) if x.size else (0.0, -1.0)
+
+    best, area = np.zeros(4), 0.0
+    for part in (0.25, 0.5, 0.75, 0.95):
+        y0, y1 = middle - part * reach, middle + part * reach
+        (l0, r0), (l1, r1) = width(y0), width(y1)
+        x0, x1 = max(l0, l1), min(r0, r1)
+        if x0 < x1 and (x1 - x0) * (y1 - y0) > area:
+            best, area = np.array((x0, y0, x1, y1)), (x1 - x0) * (y1 - y0)
+    if area == 0.0:
+        # Nothing: an empty rectangle that covers no cell.
+        return np.array((0.0, 0.0, -1.0, -1.0))
+    return best
+
+
+def _covered(rects: np.ndarray, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
+    """Which cells of the grid xs by ys lie in one of the rectangles."""
+    c0 = np.searchsorted(xs, rects[:, 0])
+    c1 = np.searchsorted(xs, rects[:, 2], side="right")
+    r0 = np.searchsorted(ys, rects[:, 1])
+    r1 = np.searchsorted(ys, rects[:, 3], side="right")
+    some = (c0 < c1) & (r0 < r1)
+    width = len(xs) + 1
+    size = (len(ys) + 1) * width
+    # Each rectangle's corners in a difference array, summed over rows
+    # and columns.
+    count = np.zeros(size, dtype=np.int32)
+    for rows, cols, sign in ((r0, c0, 1), (r0, c1, -1), (r1, c0, -1), (r1, c1, 1)):
+        count += sign * np.bincount(
+            (rows * width + cols)[some], minlength=size
+        ).astype(np.int32)
+    count = count.reshape(len(ys) + 1, width)
+    return (np.cumsum(np.cumsum(count, axis=0), axis=1) > 0)[:-1, :-1]
+
+
 def _span(axis: np.ndarray, values: np.ndarray) -> slice:
     """The slice of a sorted axis that lies within the values' range."""
     return slice(
@@ -697,22 +870,28 @@ def _hull(points: list[Point]) -> np.ndarray:
     return np.array(hull)
 
 
-def _minkowski(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+def _edges_by_angle(polygon: np.ndarray) -> tuple[np.ndarray, ...]:
     """
-    The Minkowski sum of two counter-clockwise convex polygons: their
-    edges merged by angle, from the sum of their lowest vertices.
+    What _minkowski takes from a counter-clockwise convex polygon: its
+    lowest vertex, its edges from there on, and their angles.
     """
-    starts, edges = [], []
-    for polygon in (a, b):
-        lowest = np.lexsort((polygon[:, 0], polygon[:, 1]))[0]
-        polygon = np.roll(polygon, -lowest, axis=0)
-        starts.append(polygon[0])
-        edges.append(np.roll(polygon, -1, axis=0) - polygon)
-    edge = np.concatenate(edges)
-    angle = np.arctan2(edge[:, 1], edge[:, 0]) % (2 * np.pi)
+    lowest = np.lexsort((polygon[:, 0], polygon[:, 1]))[0]
+    polygon = np.concatenate((polygon[lowest:], polygon[:lowest]))
+    edge = np.concatenate((polygon[1:], polygon[:1])) - polygon
+    return polygon[0], edge, np.arctan2(edge[:, 1], edge[:, 0]) % (2 * np.pi)
+
+
+def _minkowski(a: tuple[np.ndarray, ...], b: tuple[np.ndarray, ...]) -> np.ndarray:
+    """
+    The Minkowski sum of two counter-clockwise convex polygons, each as
+    from _edges_by_angle: their edges merged by angle, from the sum of
+    their lowest vertices.
+    """
+    edge = np.concatenate((a[1], b[1]))
+    angle = np.concatenate((a[2], b[2]))
     edge = edge[np.argsort(angle, kind="stable")]
     walk = np.cumsum(edge[:-1], axis=0)
-    return starts[0] + starts[1] + np.vstack(((0.0, 0.0), walk))
+    return a[0] + b[0] + np.vstack(((0.0, 0.0), walk))
 
 
 def _inside(polygon: np.ndarray, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
@@ -721,7 +900,7 @@ def _inside(polygon: np.ndarray, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
     rule), as a (len(ys), len(xs)) mask: one scanline per grid row.
     """
     a = polygon
-    b = np.roll(polygon, -1, axis=0)
+    b = np.concatenate((polygon[1:], polygon[:1]))
     rows, edges = np.nonzero(
         (a[:, 1] <= ys[:, None]) != (b[:, 1] <= ys[:, None])
     )
