@@ -282,9 +282,10 @@ distributed outside the school. I changed nothing.
    fix was used instead; raygeo stays at 1.38.3.
 7. Atomic saves keep a `.bak` copy (copy, not rename) and restore from it
    when the main file is corrupt, moving the bad file to `.corrupt`.
-8. A Codex review was not possible (usage limit until 23:20); a fresh
-   Claude agent reviewed the bench scheduler instead (see
-   `SERVER_SETUP_REPORT.md`). The ports were each built by a fresh
+8. Codex's adversarial review ran after 23:20 on the atomic saves, the
+   Ruida retry loop and the bench scheduler (static reading only; no
+   scenario was reproduced by Codex). See "Codex review" below. The
+   ports were each built by a fresh
    subagent. For every one I re-ran its tests and read the subagent's
    report; I read the full diff of the Ruida retry loop, the material
    test, the recent-files fix, the raster threshold, and Package B's
@@ -297,6 +298,44 @@ distributed outside the school. I changed nothing.
    `server/linux-setup..HEAD` when it is available again, especially the
    atomic saves (`swiftcut/shared/util/atomic.py`) and the Ruida retry
    loop.
+
+## Codex review (atomic saves, USB retry, bench scheduler)
+
+Fixed (commit `87f710a82` for saves, the `fix(perf)` commit after it for
+the bench), each in code that has tests or a smoke run:
+- Recovery could race a save and restore a stale backup: recovery now
+  runs under the write lock and re-reads first.
+- A temp file or backup was briefly more open than the file, and a failed
+  restore could leave no main file: temp files start private, get the
+  file's mode before the replace, the backup is written through a temp
+  file, and the restore copies first and puts the old file back if the
+  replace fails.
+- Empty and non-UTF-8 main files skipped recovery: they now recover
+  (an empty file with no backup still loads as empty, as before).
+- The write lock now also covers serialising, so the last save to run
+  writes the newest state.
+- Bench: a slot lost when pinning fails, a simulator left running when
+  the app failed to start, a half-written `results.json` after a kill,
+  stale numbers left on disk when a run is killed during its first step,
+  an empty D-Bus address accepted, an `IndexError` on an odd core layout,
+  and two bench runs at once (the second now stops with a message).
+
+Not fixed, listed so they are not forgotten:
+- Two processes saving the same file are not coordinated (the app is one
+  process). A backup copy by one can be taken from the other's version.
+- Windows: a read-only target file or an open file can make
+  `os.replace` fail; there is no retry. Not checked on Windows.
+- Ruida USB (`ruida_usb_transport.py`, protected): a D2XX handle can leak
+  when `reset_device()` fails after `open()` (older than the retry
+  change, but the 1 s retry meets it more often); a busy or
+  permission-denied port gets the 1 s retry and the once-a-minute log
+  like an absent one; on Windows with no device and no pinned port the
+  failure is a `RuntimeError` that keeps the 5 s retry and logs every
+  time; with a pinned device absent and another D2XX device present the
+  enumeration logs at INFO each second.
+- Bench: interrupting a run still waits for the soak thread before the
+  process exits, and the main thread can tear down displays and buses
+  under a worker that is still running.
 
 ## Open problems
 

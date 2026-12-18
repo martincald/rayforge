@@ -362,11 +362,12 @@ run first with nothing alongside.
   `rpm -qa --last` shows a large package install), not the scheduler.
   `docs/PERF_AUDIT_SERVER.md` keeps the first values; compare against
   `docs/perf/server-serial-control.json` for anything measured later.
-- The Codex review of the scheduler did not run (usage limit until
-  23:20). A fresh Claude subagent reviewed it instead; its findings
-  were fixed (failed steps no longer leave old numbers, dead apps are an
-  error, cold start times the config copy again, SIGTERM closes the
-  slots' processes). Run `/codex:adversarial-review` on commits
-  `aba545a7a..HEAD` when it is back.
+- A fresh Claude subagent reviewed the scheduler first (failed steps no
+  longer leave old numbers, dead apps are an error, cold start times the
+  config copy again, SIGTERM closes the slots' processes). Codex's
+  adversarial review ran later; its scheduler findings are fixed or listed
+  under "Codex review" in `UPSTREAM_PORT_REPORT.md` (slot lost on a
+  pinning error, simulator leak, torn `results.json`, double runs fixed;
+  interrupt still waits for the soak thread).
 - All slot apps still share the response port 40200 (SO_REUSEPORT on
   connected sockets): both connected idle variants connected and ran.
