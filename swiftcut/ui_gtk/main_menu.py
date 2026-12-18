@@ -11,6 +11,16 @@ if TYPE_CHECKING:
     from ..machine.models.machine import Machine
 
 
+def _escape_menu_label(text: str) -> str:
+    """Make text that GtkModelButton renders literally.
+
+    GtkModelButton always treats underscores as mnemonics and GMenu
+    offers no way to turn that off, so every underscore is doubled.
+    Labels are plain text, not Pango markup, so ``&`` needs no escaping.
+    """
+    return text.replace("_", "__")
+
+
 class MainMenu(Gio.Menu):
     """
     The main application menu model, inheriting from Gio.Menu.
@@ -288,9 +298,7 @@ class MainMenu(Gio.Menu):
             return
 
         for info in recent_infos:
-            # Use Glib.markup_escape to prevent issues with special chars
-            # in filenames.
-            display_name = GLib.markup_escape_text(info.get_display_name())
+            display_name = _escape_menu_label(info.get_display_name())
             uri = info.get_uri()
             action_name = f"win.open-recent('{uri}')"
             self.dynamic_recent_files_section.append(display_name, action_name)

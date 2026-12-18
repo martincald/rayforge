@@ -7,3 +7,4 @@ SwiftCut is based on Rayforge and distributed under the MIT License; see LICENSE
 
 Ported from upstream Rayforge (MIT, https://github.com/barebaric/rayforge):
 - Material test: treat Line Interval 0 as the laser spot size (Rayforge 1.14.0, commit e3bad75d8)
+- Recent-files menu labels shown literally, underscores and ampersands (Rayforge 1.13.0, commit ef7f7979f)
