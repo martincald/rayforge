@@ -1539,6 +1539,11 @@ def main():
         sys.setswitchinterval(float(os.environ["PERF_SWITCH_INTERVAL"]))
     if os.environ.get("PERF_SAMPLER"):
         sampler = Sampler(os.environ["PERF_SAMPLER"])
+    if os.environ.get("PERF_GC_DEFAULT"):
+        # A "before" run of the gc tuning (swiftcut/shared/util/gc_tuning.py).
+        import gc
+
+        gc.set_threshold(2000, 10, 10)
     stacks = os.environ.get("PERF_STACKS")
     if stacks:
         # kill -USR1 <pid>: every thread's stack, to that file, for a

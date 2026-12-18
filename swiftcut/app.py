@@ -245,6 +245,12 @@ def main():
     # Set the global exception handler.
     sys.excepthook = handle_exception
 
+    # A document with thousands of shapes is hundreds of thousands of
+    # live objects; the default thresholds collect them over and over.
+    from swiftcut.shared.util.gc_tuning import tune_gc
+
+    tune_gc()
+
     # The macOS splash goes up before the heavy imports below; the main
     # window's map handler takes it down again. In the bundle the first
     # runtime hook has already spawned it, and this spawns nothing.

@@ -117,3 +117,22 @@ Designs for it, none kept:
 Pixel check, N=300, canvas PNGs before/after (fit, 40 selected, selected+panned+zoomed 2x, mid-drag): 0 differing pixels in all four.
 Residue: `set_items` still connects every selected item on a first selection (select_all at 3000: ~60-320 ms call, noisy); a release moves N items in
 one command (126-156 ms at 3000).
+## R2: import at 3000 / 10000 shapes (docs/perf/diag-R2-import.md)
+Finding: the 10000 import is not stuck, it is quadratic in its last phase (the main thread spends 80 to 90 % of phase C in
+frames that cost O(N) each, so the callbacks that accept the N view results get 10 to 20 %). 10000 settles in 104 s (quiet) to
+175 s (loaded); 3000 in 14 to 16 s.
+Done: gc thresholds (young 2000 -> 100000), `swiftcut/shared/util/gc_tuning.py`, called from `app.main()`.
+Candidates measured at N=3000, gc seconds (3 runs of the default, 2 of each other): default 1.75 to 1.85; (20000,10,10) 0.68 to 0.78;
+(100000,20,20) 0.33 to 0.46; (200000,50,100) 0.23 to 0.42; disabled 0.05. Chosen 100000: 8 to 9 % of the settle time back, the
+rest of the gain (0.1 s) is not worth a longer wait between young collections (garbage cycles live longer); disabling is out.
+Losers, measured and not done:
+* Logging (23 DEBUG records per shape): all debug off -0.7 s of 16 s (4 %); no flush per record within noise (3 runs each).
+  Not worth removing the session log's detail.
+* Larger coalesce window for background redraws (`COALESCE_MS` 200 -> 1000, diagnosis only): 10000 main CPU 130..140 s -> 67 s.
+  The right form is a window of `max(200 ms, 4 x last draw time)`; it needs `canvas.py` (R1's area): handed over, not edited.
+* Hiding the layers panel (10000 rows of `Gtk.ListBox`): main CPU 130..140 s -> 56 s: the panel's row widgets are the biggest single
+  contributor to the native frame cost, but not through a plain relayout (a panel relayout probe costs 0.4 to 0.6 ms at 3000). Not
+  changed: the card is expanded by default and shows every row (see F5).
+* Chunking the import commit (element creation, layers tab, rows in idle slices): not done. An element that is created later misses
+  the artifact and view signals the pipeline sends meanwhile (the F3 note: artifacts arriving before a consumer exists never got views),
+  so it needs a pull-on-create path in `WorkPieceElement`; the stall is 1.3 s at 3000 / 5.0 s at 10000, linear.

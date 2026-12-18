@@ -1,0 +1,4 @@
+base10k 1 wall 175.2 cpu 199.5 maincpu 140.3 gc 7.95 rss 2177
+coal1000 1 wall 101.4 cpu 123.5 maincpu 66.8 gc 7.85 rss 2241
+probe10k 1 wall 164.4 cpu 190.1 maincpu 129.0 gc 8.62 rss 2189
+hide10k 1 wall 92.7 cpu 111.9 maincpu 56.2 gc 8.04 rss 2186
