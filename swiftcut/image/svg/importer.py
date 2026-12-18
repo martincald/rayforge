@@ -1,5 +1,6 @@
 import logging
 from dataclasses import replace
+from pathlib import Path
 from typing import ClassVar
 
 from ...core.source_asset import SourceAsset
@@ -24,6 +25,7 @@ from ..structures import (
 from .svg_trace import SvgTraceImporter
 from .svg_tree import build_svg_tree
 from .svg_vector import SvgVectorImporter
+from .svgutil import strip_doctype
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +48,9 @@ class SvgImporter(Importer):
         ImporterFeature.LAYER_SELECTION,
         ImporterFeature.COLOR_LAYERS,
     }
+
+    def __init__(self, data: bytes, source_file: Path | None = None):
+        super().__init__(strip_doctype(data), source_file)
 
     def build_tree(self, ppi: float | None = None) -> ImportTree | None:
         return build_svg_tree(self.raw_data, self.source_file, ppi)

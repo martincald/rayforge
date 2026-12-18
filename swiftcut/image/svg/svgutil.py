@@ -22,6 +22,24 @@ from .svg_fallback import (
 
 logger = logging.getLogger(__name__)
 
+# A DOCTYPE without an internal subset ("[ ... ]"), after the optional
+# BOM, XML declaration and comments. Quoted ids may contain > or [.
+_DOCTYPE_RE = re.compile(
+    rb"\A((?:\xef\xbb\xbf)?\s*(?:<\?xml.*?\?>\s*)?(?:<!--.*?-->\s*)*)"
+    rb"<!DOCTYPE(?:[^>\[\"']|\"[^\"]*\"|'[^']*')*>",
+    re.DOTALL | re.IGNORECASE,
+)
+
+
+def strip_doctype(data: bytes) -> bytes:
+    """
+    Removes a plain <!DOCTYPE ...> (Illustrator, Affinity style), which
+    the SVG parser of raygeo 1.38 rejects. A DOCTYPE with an internal
+    subset is left alone: no entities are expanded.
+    """
+    return _DOCTYPE_RE.sub(rb"\1", data, count=1)
+
+
 # A standard fallback conversion factor for pixel units. Corresponds to 96 DPI.
 PPI: float = 96.0
 """Standard Pixels Per Inch, used for fallback conversions."""

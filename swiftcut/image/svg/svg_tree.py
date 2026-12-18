@@ -42,7 +42,13 @@ from ..import_tree import (
     LayerNode,
     PathNode,
 )
-from .svgutil import SVG_NS, get_natural_size, layer_groups, units_per_inch
+from .svgutil import (
+    SVG_NS,
+    get_natural_size,
+    layer_groups,
+    strip_doctype,
+    units_per_inch,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -99,6 +105,7 @@ def build_svg_tree(
     left out; what cannot be imported (text not outlined, missing or
     unknown images) is skipped with a warning in the tree's warnings.
     """
+    data = strip_doctype(data)
     ppi = units_per_inch(data, ppi)
     data = visible_svg(data)
     root = ET.fromstring(data)

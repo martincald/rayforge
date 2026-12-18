@@ -10,3 +10,4 @@ Ported from upstream Rayforge (MIT, https://github.com/barebaric/rayforge):
 - Recent-files menu labels shown literally, underscores and ampersands (Rayforge 1.13.0, commit ef7f7979f)
 - Flat (zero-height or zero-width) canvas elements stay selectable (Rayforge 1.13.0-beta5, commit d539cb727)
 - Raster default threshold 254 for new steps (Rayforge 1.12.0-beta1, commit 87b0a6def)
+- SVG files with a DOCTYPE import (Rayforge 1.12.0, commit de038c17c; the upstream fix was a raygeo bump, ours strips the DOCTYPE in Python)

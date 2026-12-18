@@ -29,6 +29,7 @@ from .svgutil import (
     get_natural_size,
     hex_color_to_rgb,
     is_unitless_svg,
+    strip_doctype,
     units_per_inch,
 )
 
@@ -45,7 +46,7 @@ class SvgImporterBase(Importer):
     """
 
     def __init__(self, data: bytes, source_file: Path | None = None):
-        super().__init__(data, source_file)
+        super().__init__(strip_doctype(data), source_file)
         self.trimmed_data: bytes | None = None
         self._ppi_cache: dict[float | None, float] = {}
 
