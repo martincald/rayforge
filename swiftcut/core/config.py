@@ -10,6 +10,7 @@ from blinker import Signal
 from ..machine.models.machine import Machine
 from ..shared.units.definitions import get_unit
 from ..shared.util.atomic import atomic_write_yaml, load_yaml_with_backup
+from .vectorization_spec import LayerSource
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +103,9 @@ class Config:
         self.layout_gap_mm: float = 0.0
         # The gap kept around an imported piece, in mm.
         self.import_gap_mm: float = 1.0
+        # The Layer Source last picked in the import dialog; None until
+        # one is picked.
+        self.import_layer_source: LayerSource | None = None
         # Cache budget for the raygeo pipeline (default 2 GiB)
         self.cache_budget_bytes: int = 2 * 1024 * 1024 * 1024
         # Language preference: None = system default, or a code like "de"
@@ -191,6 +195,13 @@ class Config:
         self.import_gap_mm = gap
         self.changed.send(self)
 
+    def set_import_layer_source(self, source: LayerSource):
+        """Remembers the Layer Source picked in the import dialog."""
+        if self.import_layer_source == source:
+            return
+        self.import_layer_source = source
+        self.changed.send(self)
+
     def set_cache_budget_bytes(self, budget: int):
         """Sets the pipeline cache budget in bytes."""
         if self.cache_budget_bytes == budget:
@@ -276,6 +287,11 @@ class Config:
             "ops_color_mode": self.ops_color_mode.value,
             "layout_gap_mm": self.layout_gap_mm,
             "import_gap_mm": self.import_gap_mm,
+            "import_layer_source": (
+                self.import_layer_source.value
+                if self.import_layer_source
+                else None
+            ),
             "cache_budget_bytes": self.cache_budget_bytes,
             "language": self.language,
         }
@@ -360,6 +376,12 @@ class Config:
 
         config.layout_gap_mm = data.get("layout_gap_mm", 0.0)
         config.import_gap_mm = data.get("import_gap_mm", 1.0)
+        try:
+            config.import_layer_source = LayerSource(
+                data.get("import_layer_source")
+            )
+        except ValueError:
+            config.import_layer_source = None
 
         # Load cache budget
         config.cache_budget_bytes = data.get(

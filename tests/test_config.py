@@ -281,6 +281,27 @@ def test_layout_and_import_gaps_default_clamp_and_survive_the_file():
     assert (config.layout_gap_mm, config.import_gap_mm) == (0.0, 20.0)
 
 
+def test_the_import_layer_source_is_kept_in_the_file():
+    from swiftcut.core.vectorization_spec import LayerSource
+
+    config = Config()
+    assert config.import_layer_source is None
+    sent = []
+    config.changed.connect(lambda sender: sent.append(sender), weak=False)
+    config.set_import_layer_source(LayerSource.COLORS)
+    config.set_import_layer_source(LayerSource.COLORS)
+    assert len(sent) == 1
+
+    data = config.to_dict()
+    assert data["import_layer_source"] == "colors"
+    restored = Config.from_dict(data, lambda _id: None)
+    assert restored.import_layer_source is LayerSource.COLORS
+    blank = Config.from_dict({}, lambda _id: None)
+    assert blank.import_layer_source is None
+    bad = Config.from_dict({"import_layer_source": "x"}, lambda _id: None)
+    assert bad.import_layer_source is None
+
+
 def test_a_config_from_before_source_units_still_loads():
     """
     The import dialog's source units start on Auto every time: no

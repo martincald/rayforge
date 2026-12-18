@@ -120,6 +120,7 @@ class ImportDialog(PatchedDialogWindow):
             "notify::selected", self._update_operation_rows
         )
 
+        remembered = get_context().config.import_layer_source
         self._layer_source_model = Gtk.StringList.new(
             [
                 _("SVG Layers"),
@@ -130,7 +131,7 @@ class ImportDialog(PatchedDialogWindow):
             title=_("Layer Source"),
             subtitle=_("Group imported geometry by SVG layer or by color"),
             model=self._layer_source_model,
-            selected=0,
+            selected=1 if remembered == LayerSource.COLORS else 0,
         )
         self.layer_source_row.connect(
             "notify::selected", self._on_layer_source_changed
@@ -616,10 +617,12 @@ class ImportDialog(PatchedDialogWindow):
             # but no useful layer structure (no layers, or a single generic
             # layer wrapping everything). Also default to it when the user
             # has defined color rules, since those only take effect with a
-            # color source.
+            # color source. Only until a source has been picked by hand:
+            # a remembered choice always wins.
             if (
                 self._manifest
                 and self._manifest.color_layers
+                and get_context().config.import_layer_source is None
                 and self.layer_source_row.get_selected() == 0
                 and (
                     len(self._manifest.layers) <= 1
@@ -645,6 +648,10 @@ class ImportDialog(PatchedDialogWindow):
     def _on_layer_source_changed(self, combo, *args):
         self._populate_layers_ui()
         self._schedule_preview_update()
+        if not self._in_update:
+            get_context().config.set_import_layer_source(
+                self._get_layer_source()
+            )
 
     @staticmethod
     def _color_rules_exist() -> bool:

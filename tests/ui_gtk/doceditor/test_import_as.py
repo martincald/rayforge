@@ -39,6 +39,7 @@ from swiftcut.core.recipe_manager import RecipeManager
 from swiftcut.core.source_asset import SourceAsset
 from swiftcut.core.vectorization_spec import (
     LayerImportMode,
+    LayerSource,
     PassthroughSpec,
     TraceSpec,
 )
@@ -1125,3 +1126,70 @@ class TestThePreviewReadsTheDialogOnTheMainThread:
 
         assert read_on
         assert all(t is threading.main_thread() for t in read_on)
+
+
+class TestTheLayerSourceIsRemembered:
+    """The Layer Source starts from the last one picked by hand."""
+
+    def test_a_first_import_goes_by_the_file(
+        self, open_dialog, ui_context_initializer, tmp_path
+    ):
+        """Nothing picked yet: one layer, two colors starts on Colors."""
+        ctx = ui_context_initializer
+        assert ctx.config.import_layer_source is None
+        dialog, _ = open_dialog(
+            _layer_svg(tmp_path / "one.svg", 1), SvgImporter
+        )
+
+        _choose(dialog, "Pieces")
+
+        assert dialog.layer_source_row.get_selected() == 1  # Colors
+        assert ctx.config.import_layer_source is None  # not a pick
+
+    def test_the_next_import_starts_from_the_pick(
+        self, open_dialog, ui_context_initializer, tmp_path
+    ):
+        ctx = ui_context_initializer
+        first, _ = open_dialog(
+            _layer_svg(tmp_path / "two.svg", 2), SvgImporter
+        )
+        _choose(first, "Pieces")
+        first.layer_source_row.set_selected(1)  # picked by hand
+        _iterate_until_idle()
+        assert ctx.config.import_layer_source is LayerSource.COLORS
+
+        second, _ = open_dialog(
+            _layer_svg(tmp_path / "again.svg", 2), SvgImporter
+        )
+        _choose(second, "Pieces")
+
+        assert second.layer_source_row.get_selected() == 1  # Colors
+
+    def test_a_remembered_choice_wins_over_the_color_default(
+        self, open_dialog, ui_context_initializer, tmp_path
+    ):
+        """One layer, two colors would start on Colors: not now."""
+        ctx = ui_context_initializer
+        ctx.config.set_import_layer_source(LayerSource.SVG_LAYERS)
+        dialog, _ = open_dialog(
+            _layer_svg(tmp_path / "one.svg", 1), SvgImporter
+        )
+
+        _choose(dialog, "Pieces")
+
+        assert dialog.layer_source_row.get_selected() == 0  # SVG Layers
+
+    def test_the_pick_is_the_one_the_file_is_read_by(
+        self, open_dialog, ui_context_initializer, tmp_path
+    ):
+        ctx = ui_context_initializer
+        ctx.config.set_import_layer_source(LayerSource.COLORS)
+        dialog, _ = open_dialog(
+            _layer_svg(tmp_path / "two.svg", 2), SvgImporter
+        )
+        _choose(dialog, "Pieces")
+
+        spec = dialog._get_current_spec()
+
+        assert spec.layer_source is LayerSource.COLORS
+        assert _listed_layers(dialog) == ["#0000ff", "#ff0000"]
