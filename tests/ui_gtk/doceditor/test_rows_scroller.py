@@ -37,7 +37,7 @@ def test_a_short_list_grows_with_its_rows():
 
 def test_a_long_list_asks_for_a_fixed_tall_height():
     count = _RowsScroller.FILL_PX // ROW_MIN_HEIGHT_COMPACT + 1
-    scroller, box = _scroller(count)
+    scroller, _box = _scroller(count)
     scroller.fit_rows(count)
     assert not scroller.get_propagate_natural_height()
     assert _natural(scroller) >= _RowsScroller.FILL_PX
