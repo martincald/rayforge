@@ -214,3 +214,41 @@ def test_update_members_undoes_to_the_old_members(doc):
     cmd.undo()
     assert group.member_uids == [outline.uid]
     assert doc.item_groups.parent_of(artwork.uid) is None
+
+
+def test_members_and_items_of_take_a_prebuilt_content_map(doc):
+    outline, artwork = pieces(doc)
+    inner = ItemGroup([outline.uid], name="inner")
+    outer = ItemGroup([inner.uid, artwork.uid], name="outer")
+    doc.item_groups.add(inner)
+    doc.item_groups.add(outer)
+    groups = doc.item_groups
+
+    content = groups.content()
+    assert content == {outline.uid: outline, artwork.uid: artwork}
+    assert groups.members(outer, content) == groups.members(outer)
+    assert groups.items_of(outer, content) == groups.items_of(outer)
+    assert groups.items_of(outer, content) == [outline, artwork]
+
+
+def test_the_content_map_is_built_once_by_a_caller_that_passes_it(
+    doc, monkeypatch
+):
+    groups = doc.item_groups
+    for n in range(5):
+        piece = WorkPiece(name=f"p{n}")
+        doc.layers[2].add_workpiece(piece)
+        groups.add(ItemGroup([piece.uid], name=str(n)))
+    calls = []
+    original = type(groups)._content
+
+    def counting(self):
+        calls.append(1)
+        return original(self)
+
+    monkeypatch.setattr(type(groups), "_content", counting)
+    content = groups.content()
+    for group in groups:
+        groups.members(group, content)
+        groups.items_of(group, content)
+    assert len(calls) == 1

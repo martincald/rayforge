@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 # For generic type hinting in add_child, etc.
+_Extent = tuple[float, float, float, float]
 T = TypeVar("T", bound="DocItem")
 # For generic type hinting in get_descendants
 T_Desc = TypeVar("T_Desc", bound="DocItem")
@@ -106,6 +107,15 @@ class DocItem(ABC):
         self.descendant_transform_changed = Signal()
 
         self._natural_size: tuple[float, float] = (0.0, 0.0)
+        # Cache behind the natural size snapshot: the bounds extent of
+        # every child as of the last refresh (None: no valid bbox), their
+        # aggregate, a "stale" flag set by anything that can change a
+        # child's bbox, and a "pending" flag for a removal whose
+        # aggregate is recomputed lazily from the per-child extents.
+        self._ns_extents: dict[DocItem, _Extent | None] = {}
+        self._ns_bounds: _Extent | None = None
+        self._ns_stale: bool = False
+        self._ns_pending: bool = False
 
     # -- Revision counters ------------------------------------------------
 
@@ -381,6 +391,8 @@ class DocItem(ABC):
         If an item has no children and provides no intrinsic size (like
         WorkPiece or StockItem do), this returns None.
         """
+        if self._ns_pending:
+            self._flush_natural_size()
         return self._natural_size
 
     def get_local_bbox(self) -> Rect | None:
@@ -395,47 +407,130 @@ class DocItem(ABC):
             return (0.0, 0.0, self.natural_size[0], self.natural_size[1])
         return None
 
+    @staticmethod
+    def _child_extent(child: DocItem) -> _Extent | None:
+        """
+        The child's local bbox, transformed into this item's space, as
+        (min_x, min_y, max_x, max_y); None if the child has no bbox.
+        """
+        child_bbox = child.get_local_bbox()
+        if child_bbox is None:
+            return None
+        bx, by, bw, bh = child_bbox
+        transform = child.matrix.transform_point
+        min_x = min_y = float("inf")
+        max_x = max_y = float("-inf")
+        for c in (
+            (bx, by),
+            (bx + bw, by),
+            (bx + bw, by + bh),
+            (bx, by + bh),
+        ):
+            x, y = transform(c)
+            min_x = min(min_x, x)
+            max_x = max(max_x, x)
+            min_y = min(min_y, y)
+            max_y = max(max_y, y)
+        return (min_x, min_y, max_x, max_y)
+
+    def _notify_parent_natural_changed(self):
+        # Our bbox (as seen by the parent) may have changed. Direct call,
+        # not a signal: bubbled signals are held while a Doc batches.
+        parent = self._parent
+        if parent is not None:
+            parent._ns_child_changed()
+
+    def _set_natural_from_bounds(self):
+        b = self._ns_bounds
+        if b is None:
+            self._natural_size = (0.0, 0.0)
+        else:
+            self._natural_size = (b[2] - b[0], b[3] - b[1])
+
+    @staticmethod
+    def _union_extent(a: _Extent | None, b: _Extent | None):
+        if a is None:
+            return b
+        if b is None:
+            return a
+        return (
+            min(a[0], b[0]),
+            min(a[1], b[1]),
+            max(a[2], b[2]),
+            max(a[3], b[3]),
+        )
+
+    def _flush_natural_size(self):
+        """
+        Applies a deferred removal: the aggregate is rebuilt from the
+        per-child extents, which are still those of the moment of the
+        removal (anything that could change a child flushes first).
+        """
+        self._ns_pending = False
+        bounds = None
+        for ext in self._ns_extents.values():
+            bounds = self._union_extent(bounds, ext)
+        self._ns_bounds = bounds
+        self._set_natural_from_bounds()  # parent notified at the removal
+
     def _recalculate_natural_size(self):
         """
         Recalculates the natural size based on the current children.
         """
-        if not self.children:
-            self._natural_size = (0.0, 0.0)
+        extents = {c: self._child_extent(c) for c in self.children}
+        self._ns_extents = extents
+        self._ns_stale = False
+        self._ns_pending = False
+        bounds = None
+        for ext in extents.values():
+            bounds = self._union_extent(bounds, ext)
+        self._ns_bounds = bounds
+        self._set_natural_from_bounds()
+        self._notify_parent_natural_changed()
+
+    def _ns_cache_usable(self, expected_children: int) -> bool:
+        return (
+            not self._ns_stale and len(self._ns_extents) == expected_children
+        )
+
+    def _natural_size_child_added(self, child: DocItem):
+        """Same result as a full recalculation, without the O(N) pass."""
+        if not self._ns_cache_usable(len(self.children) - 1):
+            self._recalculate_natural_size()
             return
+        if self._ns_pending:
+            self._flush_natural_size()
+        ext = self._child_extent(child)
+        self._ns_extents[child] = ext
+        self._ns_bounds = self._union_extent(self._ns_bounds, ext)
+        self._set_natural_from_bounds()
+        self._notify_parent_natural_changed()
 
-        min_x, min_y = float("inf"), float("inf")
-        max_x, max_y = float("-inf"), float("-inf")
-        has_valid_children = False
+    def _natural_size_child_removed(self, child: DocItem):
+        """Same result as a full recalculation, without the O(N) pass."""
+        if (
+            not self._ns_cache_usable(len(self.children) + 1)
+            or child not in self._ns_extents
+        ):
+            self._recalculate_natural_size()
+            return
+        ext = self._ns_extents.pop(child)
+        if ext is None:
+            return
+        b = self._ns_bounds
+        if b is not None and (
+            ext[0] > b[0] and ext[1] > b[1] and ext[2] < b[2] and ext[3] < b[3]
+        ):
+            return  # strictly inside: the bounds cannot change
+        # May shrink the bounds: rebuilt lazily, once, on the next read.
+        self._ns_pending = True
+        self._notify_parent_natural_changed()
 
-        for child in self.children:
-            child_bbox = child.get_local_bbox()
-            if child_bbox is None:
-                continue
-
-            bx, by, bw, bh = child_bbox
-            # The child's local bounds.
-            # We transform these corners to the parent's (self) local space.
-            corners = [
-                (bx, by),
-                (bx + bw, by),
-                (bx + bw, by + bh),
-                (bx, by + bh),
-            ]
-            transformed_corners = [
-                child.matrix.transform_point(c) for c in corners
-            ]
-
-            has_valid_children = True
-            for x, y in transformed_corners:
-                min_x = min(min_x, x)
-                max_x = max(max_x, x)
-                min_y = min(min_y, y)
-                max_y = max(max_y, y)
-
-        if has_valid_children:
-            self._natural_size = (max_x - min_x, max_y - min_y)
-        else:
-            self._natural_size = (0.0, 0.0)
+    def _ns_child_changed(self):
+        """A child may now have another bbox: the cache is stale."""
+        if self._ns_pending:
+            self._flush_natural_size()
+        self._ns_stale = True
 
     def get_current_aspect_ratio(self) -> float | None:
         w, h = self.size
@@ -570,7 +665,9 @@ class DocItem(ABC):
         self.matrix = final_local_matrix
 
     def add_child(self, child: T, index: int | None = None) -> T:
-        if child in self.children:
+        # A child is in this list exactly when its parent is this item:
+        # the pointer is the O(1) test; the list scan only confirms it.
+        if child.parent is self and child in self.children:
             return child
 
         if child.parent:
@@ -583,23 +680,27 @@ class DocItem(ABC):
 
         child.parent = self
         self._connect_child_signals(child)
-        self._recalculate_natural_size()
+        self._natural_size_child_added(child)
         self._send_bubbled(
             self.descendant_added, origin=child, parent_of_origin=self
         )
         return child
 
     def remove_child(self, child: DocItem):
-        if child not in self.children:
-            return
-
-        self.children.remove(child)
+        children = self.children
+        if children and children[-1] is child:
+            children.pop()  # undoing an add removes newest first
+        else:
+            try:
+                children.remove(child)
+            except ValueError:
+                return
         child.parent = None
         self._send_bubbled(
             self.descendant_removed, origin=child, parent_of_origin=self
         )
         self._disconnect_child_signals(child)
-        self._recalculate_natural_size()
+        self._natural_size_child_removed(child)
 
     def add_children(
         self, children_to_add: Iterable[DocItem], index: int | None = None
@@ -625,7 +726,7 @@ class DocItem(ABC):
                     # Manually remove from old parent's list without signals
                     child.parent.children.remove(child)
                     child.parent._disconnect_child_signals(child)
-                    child.parent._recalculate_natural_size()
+                    child.parent._natural_size_child_removed(child)
                 except (ValueError, AttributeError):
                     pass  # Failsafe if tree is in an inconsistent state
             child.parent = None
@@ -817,6 +918,7 @@ class DocItem(ABC):
         )
 
     def _on_child_updated(self, sender: DocItem):
+        self._ns_child_changed()
         self.descendant_updated.send(
             self, origin=sender, parent_of_origin=self
         )
@@ -824,6 +926,7 @@ class DocItem(ABC):
     def _on_child_transform_changed(
         self, sender: DocItem, *, old_matrix: Matrix | None = None
     ):
+        self._ns_child_changed()
         self._send_bubbled(
             self.descendant_transform_changed,
             origin=sender,
@@ -834,19 +937,23 @@ class DocItem(ABC):
     # The bubbling of a batch's signals carries its `origins` along.
 
     def _on_descendant_added(self, sender: DocItem, **kwargs):
+        self._ns_child_changed()
         self._send_bubbled(self.descendant_added, **kwargs)
 
     def _on_descendant_removed(self, sender: DocItem, **kwargs):
+        self._ns_child_changed()
         self._send_bubbled(self.descendant_removed, **kwargs)
 
     def _on_descendant_updated(
         self, sender: DocItem, *, origin: DocItem, parent_of_origin: DocItem
     ):
+        self._ns_child_changed()
         self.descendant_updated.send(
             self, origin=origin, parent_of_origin=parent_of_origin
         )
 
     def _on_descendant_transform_changed(self, sender: DocItem, **kwargs):
+        self._ns_child_changed()
         self._send_bubbled(self.descendant_transform_changed, **kwargs)
 
     @property

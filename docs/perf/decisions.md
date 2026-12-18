@@ -22,3 +22,19 @@ Counters at N=3000: A: `_reattach` 3005 -> 5, view renders 3000 -> 0 for hide/sh
 Settled at N=3000 (noisy, shared machine): layer_hide A 16.1 -> 2.5 s vs B 14.5 -> 3.3 s; paste_100 A 22.3 -> 3.7 s, B unchanged (21.4 s); array_5x5 A 36.8 -> 12.1 s, B 35.7 -> 13.8 s.
 Chosen: A. Residue: a cancelled/failed view render is no longer retried by the next rebuild (only on a real change, removal or recalculate(force=True)); correctness rests on the token completeness exactly as raygeo's cache does.
 Loser B also leaves existing leak: _wp_handles of deleted workpieces are never released (unchanged by A).
+## F5: structure actions (natural size, groups column)
+Natural size (`DocItem._recalculate_natural_size`, one full pass over all siblings per `add_child` / `remove_child`):
+the value is a *snapshot* ("as of the last structural change"), not a live bound, so a lazy "recompute on first read" (A) would
+change results whenever a child moved between the change and the read. Chosen: B+ = a per-child extent cache, kept exact:
+`add_child` unions the child's extent into the cached bounds; `remove_child` pops it, and if the extent touches the bounds the
+aggregate is rebuilt lazily, once, from the cached extents (they are still the snapshot values) on the next read or child change.
+Anything that can change a child's bbox (child `updated` / `transform_changed`, a child group's own size change, bubbled
+descendant signals) marks the cache stale, and the next structural change does the old full pass. A randomized test
+(`tests/core/test_natural_size_equivalence.py`, 80 runs, nested boxes, reads inside `Doc.batch`) compares against the old full
+recalculation as oracle, bit for bit; it fails if the stale flag, the strict-inside test or the parent notification is removed.
+Loser A (lazy dirty flag only): wrong for the snapshot semantics unless every transform flushes first. Not built, reasoned.
+Loser: heaps of the four extremes (exact, O(log n) remove): more state for a gain only when removals are interleaved with reads.
+Result at N=1000: `_recalculate_natural_size` full passes in delete_all 1000 -> 2.
+GroupsColumn: one uid map per rebuild (`ItemGroups.content()`, `members(group, content)`); `_layer_chip` class per colour cached.
+Not done: collapsed-by-default or lazy member rows (the card is expanded by default, so it would change what the user sees),
+and an incremental row diff (group_all / ungroup_all change nearly every row; the floor is ~0.08 ms per row of widgets).
