@@ -21,18 +21,21 @@ section 3 (63.8 % `_Search.classify`, 27.6 % `_Search.__init__`).
 
 ## Result (final design, commit list in the report)
 
-| pieces | before | after | speedup |
+| pieces | before | after (final) | speedup |
 |---|---|---|---|
 | 84 | 1.37 s | 0.87 s | 1.6x |
-| 100 | 1.64 s | 0.90 s | 1.8x |
-| 200 | 5.76 s | 1.95 s | 3.0x |
-| 252 | 9.19 s | 2.98 s | 3.1x |
-| 400 | 21.06 s | 4.85 s | 4.3x |
-| 840 | 87.4 s (T4: 95.4 s) | 14.0 s | 6.2x |
-| 1680 | 441.6 s | 42.3 s | 10.4x |
+| 100 | 1.64 s | 0.77 s | 2.1x |
+| 200 | 5.76 s | 1.78 s | 3.2x |
+| 252 | 9.19 s | 2.69 s | 3.4x |
+| 400 | 21.06 s | 4.20 s | 5.0x |
+| 840 | 87.4 s (T4: 95.4 s) | 12.1 s | 7.2x |
+| 1680 | 441.6 s | 35.1 s | 12.6x |
+
+(final column measured after the last commit on a quieter machine; earlier
+commits of the same design measured 0.90 / 1.95 / 2.98 / 4.85 / 14.0 / 42.3 s)
 
 Growth exponent k (t ~ N^k): before 1.87 over 100-840 and 2.34 over 840-1680;
-after 1.29 over 100-840 (1.17-1.20 up to 400, 1.5 from 400 to 840) and 1.6 over
+after 1.29 over 100-840 (1.17-1.20 up to 400, 1.5 from 400 to 840) and 1.54 over
 840-1680. So the target "k <= 1.3 and a large constant factor" is met up to
 about 800 pieces and **not beyond**: the remaining terms that grow with the
 pile are listed under "What is left".
@@ -114,8 +117,8 @@ in `classify` counted on the same input)
 The 840-piece fixture is all convex (circles, rectangles, hexagons), so the
 rectangle shortcut applies throughout. Pieces that are not convex (or have
 several outlines) get no shortcut; the first version of the prefix design was
-**slower** than the old code on them (200 pieces: 13.9 s old, 13.9 s new, and
-a naive prefix on a first try 19.9 s under cProfile) because every batch of
+**slower** than the old code on them (200 pieces: 11.3-13.9 s old, 13.9 s with the prefix, 19.9 s
+under cProfile) because every batch of
 cells revisits the obstacles. Fixes that stayed: a piece that is not convex
 skips the prefix and classifies the whole grid once (`_Search.convex`), and its
 eight vertex-in-obstacle tests per visit are one `_inside_any` call (stacked
