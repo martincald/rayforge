@@ -2,6 +2,8 @@
 Tests for :mod:`swiftcut.pipeline.status_messages`.
 """
 
+import os
+
 import pytest
 
 from swiftcut.core.step import Step
@@ -216,3 +218,27 @@ def test_unknown_detail_ignored():
         status_message_for_key(key, workpieces, steps)
         == "Processing 'front plate' — contour"
     )
+
+
+def test_translation_lookup_is_cached_per_language(monkeypatch):
+    import gettext as gettext_module
+
+    from swiftcut.pipeline import status_messages
+
+    calls = []
+    real = gettext_module.translation
+
+    def counting(*args, **kwargs):
+        calls.append(os.environ.get("LANGUAGE"))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(gettext_module, "translation", counting)
+    status_messages._translations.clear()
+    monkeypatch.setenv("LANGUAGE", "de")
+    for _i in range(50):
+        assert status_messages._("Aggregate")
+    assert calls == ["de"]
+    monkeypatch.setenv("LANGUAGE", "fr")
+    status_messages._("Aggregate")
+    status_messages._("Aggregate")
+    assert calls == ["de", "fr"]

@@ -11,8 +11,9 @@ string for the progress bar.  ``gettext`` ``_()`` is applied here, so
 the templates are picked up by ``xgettext``.
 """
 
+import gettext
+import os
 from collections.abc import Mapping
-from gettext import gettext as _
 from typing import TYPE_CHECKING
 
 from ..core.step_registry import step_registry
@@ -22,6 +23,34 @@ from .transformer.registry import transformer_registry
 if TYPE_CHECKING:
     from ..core.step import Step
     from ..core.workpiece import WorkPiece
+
+_translations: dict[tuple, gettext.NullTranslations] = {}
+
+
+def _(message: str) -> str:
+    """
+    ``gettext.gettext`` with the catalog lookup cached: the stdlib
+    searches the file system for the catalog on every call, and this
+    runs for every progress event of every node (thousands per edit).
+    The cache key holds what the lookup depends on (domain, locale
+    directory, language variables), so a changed language is picked up.
+    """
+    domain = gettext.textdomain()
+    localedir = gettext.bindtextdomain(domain)
+    key = (
+        domain,
+        localedir,
+        os.environ.get("LANGUAGE"),
+        os.environ.get("LC_ALL"),
+        os.environ.get("LC_MESSAGES"),
+        os.environ.get("LANG"),
+    )
+    translation = _translations.get(key)
+    if translation is None:
+        translation = gettext.translation(domain, localedir, fallback=True)
+        _translations[key] = translation
+    return translation.gettext(message)
+
 
 #: Labels for stages owned by the pipeline itself (not provided by an
 #: addon step or transformer).

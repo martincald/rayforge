@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import time
 from collections.abc import Callable, Coroutine
 from concurrent.futures import Future
 from functools import partial
@@ -659,6 +660,7 @@ class MainWindow(Adw.ApplicationWindow):
         config.changed.connect(self.on_config_changed)
         self._latest_tasks: list = []
         self._tasks_update_pending = False
+        self._tasks_ui_last = 0.0
         task_mgr.tasks_updated.connect(self.on_running_tasks_changed)
         self.needs_homing = (
             config.machine.home_on_start if config.machine else False
@@ -1632,21 +1634,36 @@ class MainWindow(Adw.ApplicationWindow):
             style_manager.set_color_scheme(Adw.ColorScheme.DEFAULT)
         get_context().theme.bind(self)
 
+    #: Shortest time between two refreshes of the actions and the status
+    #: line for task progress.
+    TASKS_UI_INTERVAL_MS = 100
+
     def on_running_tasks_changed(self, sender, tasks, progress):
         """
         Task progress arrives on every step of every task, thousands of
         times while an import of many shapes settles: the actions and
-        the status line follow the latest of it once per idle.
+        the status line follow the latest of it, at most once per
+        TASKS_UI_INTERVAL_MS (the first refresh of a burst at the next
+        idle, the last one when the window ends, so the final state is
+        always shown).
         """
         self._latest_tasks = tasks
-        if not self._tasks_update_pending:
-            self._tasks_update_pending = True
+        if self._tasks_update_pending:
+            return
+        self._tasks_update_pending = True
+        wait_ms = self.TASKS_UI_INTERVAL_MS - 1000 * (
+            time.monotonic() - self._tasks_ui_last
+        )
+        if wait_ms <= 0:
             GLib.idle_add(self._on_tasks_changed_idle)
+        else:
+            GLib.timeout_add(int(wait_ms) + 1, self._on_tasks_changed_idle)
 
     def _on_tasks_changed_idle(self):
         self._tasks_update_pending = False
         self._update_actions_and_ui()
         self._update_status_message(self._latest_tasks)
+        self._tasks_ui_last = time.monotonic()
         return GLib.SOURCE_REMOVE
 
     def _update_status_message(self, tasks):

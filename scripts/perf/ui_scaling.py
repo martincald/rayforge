@@ -159,7 +159,146 @@ class Watchdog:
         return max(b - a for a, b in itertools.pairwise(inside)) * 1000
 
 
+class PaintMeter:
+    """Every frame the canvas paints: (end time, before-paint to after-paint ms)."""
+
+    def __init__(self):
+        self.frames = []
+        self._t0 = None
+
+        def connect():
+            clock = surface.get_frame_clock()
+            clock.connect("before-paint", self._before)
+            clock.connect("after-paint", self._after)
+
+        on_main(connect)
+
+    def _before(self, _clock):
+        self._t0 = time.perf_counter()
+
+    def _after(self, _clock):
+        if self._t0 is not None:
+            now = time.perf_counter()
+            self.frames.append((now, (now - self._t0) * 1000))
+            self._t0 = None
+
+    def between(self, start, end):
+        inside = [ms for t, ms in self.frames if start <= t <= end]
+        return len(inside), sum(inside)
+
+
+def count_draw_callers():
+    """
+    $PERF_DRAW_CALLERS=<file>: how often each place asked the canvas for
+    a redraw (queue_draw, queue_view_draw), per action, written as JSON
+    at the end of the launch. A diagnosis aid.
+    """
+    path = os.environ.get("PERF_DRAW_CALLERS")
+    if not path:
+        return
+    import atexit
+    import collections
+    import traceback
+
+    counts = collections.defaultdict(collections.Counter)
+
+    def wrap(name):
+        original = getattr(surface, name)
+
+        def counted(*args, **kwargs):
+            # [-1] is this wrapper, [-2] the caller, [-3] its caller.
+            stack = traceback.extract_stack(limit=3)
+            current = (results.get("in_progress") or {}).get("action", "-")
+            where = " < ".join(
+                f"{Path(f.filename).name}:{f.lineno} {f.name}"
+                for f in reversed(stack[:-1])
+            )
+            counts[current][f"{name} {where}"] += 1
+            return original(*args, **kwargs)
+
+        setattr(surface, name, counted)
+
+    wrap("queue_draw")
+    wrap("queue_view_draw")
+    atexit.register(
+        lambda: Path(path).write_text(
+            json.dumps(
+                {a: dict(c.most_common(12)) for a, c in counts.items()},
+                indent=1,
+            )
+        )
+    )
+
+
+def save_canvas_png(path):
+    """The canvas as drawn now, as a PNG (the widget's own snapshot)."""
+
+    def run():
+        from gi.repository import Gtk
+
+        paintable = Gtk.WidgetPaintable.new(surface)
+        snap = Gtk.Snapshot.new()
+        paintable.snapshot(snap, surface.get_width(), surface.get_height())
+        node = snap.to_node()
+        renderer = surface.get_native().get_renderer()
+        renderer.render_texture(node, None).save_to_png(str(path))
+
+    on_main(run)
+
+
+def take_shots(directory):
+    """
+    $PERF_SHOT_DIR: after the import, PNGs of the canvas in three fixed
+    states (fit; a 40-shape selection; that selection panned and zoomed),
+    for a before/after pixel comparison; then the run ends.
+    """
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    fit()
+    save_canvas_png(directory / "1_fit.png")
+    items = on_main(lambda: list(editor.doc.all_workpieces)[10:50])
+    on_main(lambda: surface.select_items(items))
+    settle_quietly()
+    save_canvas_png(directory / "2_selected.png")
+
+    def pan_zoom():
+        surface.set_zoom(2.0)
+        surface._pan_by_scroll_delta(120.0, 70.0)
+
+    on_main(pan_zoom)
+    settle_quietly()
+    time.sleep(0.5)
+    save_canvas_png(directory / "3_panned_zoomed.png")
+
+
+def profile_draws():
+    """
+    $PERF_PROFILE_DRAW=<file>: cProfile of the canvas's draw_frame over
+    the whole run, stats dumped to that file (pstats) when the
+    launch ends. A diagnosis aid; it slows the frames it measures.
+    """
+    path = os.environ.get("PERF_PROFILE_DRAW")
+    if not path:
+        return
+    import atexit
+    import cProfile
+
+    profiler = cProfile.Profile()
+    original = surface.draw_frame
+
+    def timed(ctx, width, height):
+        profiler.enable()
+        try:
+            return original(ctx, width, height)
+        finally:
+            profiler.disable()
+
+    surface.draw_frame = timed
+    atexit.register(lambda: profiler.dump_stats(path))
+
+
 watchdog = None
+paint = None
 
 
 def read_status(field):
@@ -284,6 +423,7 @@ def action(name, fn, always=False):
         end = max(quiet, call_end)
         record["settled_ms"] = (quiet - t0) * 1000
         record["stall_ms"] = watchdog.longest(t0, end + 0.25)
+        record["paint_frames"], record["paint_ms"] = paint.between(t0, end)
         record.update(extra or {})
     except TimeoutError as e:
         # A wait inside the action ran out: recorded as a timeout.
@@ -922,7 +1062,7 @@ def auto_layout():
 
 
 def main():
-    global watchdog
+    global watchdog, paint
     stacks = os.environ.get("PERF_STACKS")
     if stacks:
         # kill -USR1 <pid>: every thread's stack, to that file, for a
@@ -935,6 +1075,9 @@ def main():
         )
     uiperf.settle(extra_s=1.0)
     watchdog = Watchdog()
+    paint = PaintMeter()
+    profile_draws()
+    count_draw_callers()
     setup_machine()
     uiperf.settle(extra_s=0.5)
     results["renderer"] = uiperf.renderer_name()
@@ -948,6 +1091,10 @@ def main():
         return
     results["structure"] = build_structure()
     settle_quietly()
+    shot_dir = os.environ.get("PERF_SHOT_DIR")
+    if shot_dir:
+        take_shots(shot_dir)
+        return
     on_main(lambda: surface.set_zoom(1.0))
     settle_quietly()
     action("idle_cpu", idle_cpu())
