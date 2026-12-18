@@ -136,3 +136,36 @@ Losers, measured and not done:
 * Chunking the import commit (element creation, layers tab, rows in idle slices): not done. An element that is created later misses
   the artifact and view signals the pipeline sends meanwhile (the F3 note: artifacts arriving before a consumer exists never got views),
   so it needs a pull-on-create path in `WorkPieceElement`; the stall is 1.3 s at 3000 / 5.0 s at 10000, linear.
+## R5: import at 10000, frame share (2026-12-18)
+Before (perf/many-shapes 1e6332bc5), scaling harness, `PERF_ACTIONS=import`, caps 900 / 1500 s, shared machine (counters first, wall times +-20 %):
+settled 12.6 s at 3000, **126.4 s at 10000** (k = 1.92), stall 2.5 / 8.8 s, paint frames 163 / 895 (paint 2.5 / 86.3 s), main_cb 3013 / 10018.
+Two causes of the quadratic phase, both measured, both fixed:
+1. Canvas frames: the coalesce window was a fixed 200 ms while a frame takes 85 ms at 10000. Done: window = max(`COALESCE_MS`, `COALESCE_FRAME_SHARE` (4) x last
+   `do_snapshot` time), re-armed at each window end (`Canvas.coalesce_window_ms`). At small N the window stays 200 ms (frames < 50 ms); user draws stay immediate;
+   the last state is always drawn (tests in `test_queue_draw_coalesced.py`). 10000: 126.4 -> 57.6 s, paint 86 -> 24.5 s, frames 895 -> 494.
+2. Non-canvas frames were not the layers rows being redrawn: the **layout phase** (frame clock phases measured, `phases_5s` in the diag data) cost 8.7 s of 16 s at
+   10000 (6000: 4.0 s), 15 to 25 ms in EVERY frame, while paint was the canvas. Hiding the layers tab: layout 0.23 s; hiding only the row lists
+   (`PERF_HIDE_LISTBOX`): 0.18 s; hiding the groups column: no change. `Gtk.Stack` of the dock measures every page, also the hidden Layers page, and each
+   layer's `ScrolledWindow.set_propagate_natural_height(True)` asks for the natural height of all its rows. `propagate_natural_height(False)`: 6000 layout
+   4.0 -> 0.4 s. Not causes (each measured at 6000, layout phase unchanged): `WorkpieceRow` label updates (6000 `_update_ui` calls; `noupd`, `samelabel`),
+   label ellipsize, per-row drag sources. Why the measure repeats every frame was not found (py-spy `--native` fails with UNW_EBADREG here, no perf/gdb).
+   Done: `_RowsScroller` (layer_column.py): below 4096 px of rows (at `ROW_MIN_HEIGHT_COMPACT`) it is the old scroller (natural height propagated);
+   above, it asks for a fixed natural height of 4096 px (more than any dock) with its minimum unchanged: the card still takes all the dock height the
+   old natural height took, without measuring every row. Tests: `test_rows_scroller.py`.
+   Pixel check (N=300, N=3000, Layers tab shown, whole 2560x1600 screen, before/after): 0 differing pixels at 300; at 3000 only a 30 x 1 px strip at
+   (1907,1360), the same strip that differs between two runs of the same code (a clock/animation in the machine panel, not the layers).
+   (An earlier try, `vexpand(True)` + no propagation for long lists, shrank the card to one row: reverted, pixel diff caught it.)
+After (all three commits), import only:
+| N | settled s | stall s | paint frames | paint s | main_cb |
+|---|---|---|---|---|---|
+| 3000 before / canvas only / after | 12.6 / 11.4 / 11.4 | 2.5 / 4.0 / 2.6 | 163 / 148 / 150 | 2.5 / 1.9 / 1.5 | 3013 / 3012 / 3013 |
+| 10000 before / canvas only / after | 126.4 / 57.6 / **37.6** | 8.8 / 7.4 / 7.2 | 895 / 494 / 414 | 86.3 / 24.5 / 6.5 | 10018 / 10023 / 10020 |
+Growth 3000 -> 10000: k 1.92 -> 1.35 (canvas only) -> **0.99** (both). Target (under ~60 s, k <= 1.2) reached.
+What remains at 10000 (37.6 s, linear): phase A+B (commit callback 5 s stall, element creation, 10000 `_on_completed`, pyvips renders in the pool).
+Job bytes (`ruida_encode` rd_sha256) equal `many-shapes-baseline.json` at N=300, 1000, 3000 (full standard sequence, this branch).
+Losers: A) hide / virtualise the rows (changes what the user sees); `COALESCE_MS` 1000 fixed (hurts small N, no 4x rule); vexpand variant above.
+Residue: the 4 x share rule uses the python time of `do_snapshot` (the cairo replay happens after it), so it under-counts the frame at the largest N;
+the measured result is enough (paint 6.5 s of 37.6 s). Risk: `FILL_PX` 4096 assumes no dock taller than 4096 px.
+Full sequence at N=10000 on this branch (caps 300 s; nothing timed out except the last): see the table in the R5 report: slow ones are
+auto_layout (cancelled at 300 s, R4), undo_delete 31.5 s, load_ryp 31.5 s, paste_100 24.8 s, drag_all p95 161 ms, rubber_band p95 236 ms,
+delete_all / redo_delete 14 s (single 13.4 s main-thread call), array_5x5 14.9 s (7.6 s call), zoom 15.2 s, import 35.4 s.
