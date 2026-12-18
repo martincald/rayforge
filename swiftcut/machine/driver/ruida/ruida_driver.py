@@ -3,6 +3,7 @@ import inspect
 import logging
 import sys
 import tempfile
+import time
 from collections.abc import Awaitable, Callable
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
@@ -173,6 +174,10 @@ class RuidaDriver(Driver):
     CONNECTION_TIMEOUT = 2.0
     HOMING_TIMEOUT = 40.0
     RECONNECT_INTERVAL = 5.0
+    # A cable being plugged in is waited for more eagerly; the log
+    # hears of a device that stays absent once a minute.
+    USB_ABSENT_RETRY_INTERVAL = 1.0
+    USB_ABSENT_LOG_INTERVAL = 60.0
     KEEPALIVE_INTERVAL = 1.0
     # Over USB the controller answers no bare ENQ: the connection
     # check is a card-ID read and the keepalive a status read.
@@ -663,7 +668,9 @@ class RuidaDriver(Driver):
 
     async def _connection_loop(self) -> None:
         logger.debug("Entering Ruida connection loop")
+        last_absent_log: float | None = None
         while self._keep_running:
+            absent = False
             self._update_connection_status(TransportStatus.CONNECTING)
             self._is_connected = False
 
@@ -687,6 +694,7 @@ class RuidaDriver(Driver):
                     await asyncio.sleep(self.RECONNECT_INTERVAL)
                     continue
 
+                last_absent_log = None
                 self._is_connected = True
                 self._update_connection_status(TransportStatus.CONNECTED, "")
                 self.state.status = DeviceStatus.IDLE
@@ -800,13 +808,30 @@ class RuidaDriver(Driver):
                 await self._disconnect_transports()
                 raise
             except Exception as e:  # noqa: BLE001 - connection loop boundary
-                logger.error(f"Connection error: {e}")
+                # No (matching) USB device: the transport's open says
+                # so with a ConnectionError.
+                absent = self._connection == "usb" and isinstance(
+                    e, ConnectionError
+                )
+                now = time.monotonic()
+                if not absent:
+                    logger.error(f"Connection error: {e}")
+                elif (
+                    last_absent_log is None
+                    or now - last_absent_log >= self.USB_ABSENT_LOG_INTERVAL
+                ):
+                    last_absent_log = now
+                    logger.error(f"Connection error: {e}")
                 self._update_connection_status(TransportStatus.ERROR, str(e))
                 await self._disconnect_transports()
 
             if self._keep_running:
                 self._update_connection_status(TransportStatus.SLEEPING)
-                await asyncio.sleep(self.RECONNECT_INTERVAL)
+                await asyncio.sleep(
+                    self.USB_ABSENT_RETRY_INTERVAL
+                    if absent
+                    else self.RECONNECT_INTERVAL
+                )
 
         logger.debug("Exiting Ruida connection loop")
 
