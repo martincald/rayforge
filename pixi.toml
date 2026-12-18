@@ -94,6 +94,7 @@ pyright = "==1.1.411"
 ruff = "==0.16.2"
 pre-commit = "==4.6.1"
 import-linter = "==2.15"
+ruida-pa = "==0.24.0"
 
 [feature.website.dependencies]
 nodejs = "==26.6.0"
