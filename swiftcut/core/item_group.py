@@ -141,9 +141,21 @@ class ItemGroups:
             for item in layer.get_content_items()
         }
 
-    def members(self, group: ItemGroup) -> list[DocItem | ItemGroup]:
+    def content(self) -> dict[str, DocItem]:
+        """
+        The layers' content items by uid. Build it once per operation
+        and pass it to members() / items_of() when they are called for
+        many groups: each call otherwise walks every layer again.
+        """
+        return self._content()
+
+    def members(
+        self,
+        group: ItemGroup,
+        content: dict[str, DocItem] | None = None,
+    ) -> list[DocItem | ItemGroup]:
         """A group's members that exist, items and groups, in order."""
-        content = self._content()
+        content = self._content() if content is None else content
         found: list[DocItem | ItemGroup] = []
         for uid in group.member_uids:
             item = content.get(uid)

@@ -437,3 +437,30 @@ def test_clicks_on_the_card_land_on_their_group(tab):
         assert requests == [[a, b]]
     finally:
         window.destroy()
+
+
+def test_a_rebuild_builds_the_uid_map_once_however_many_groups(
+    tab, monkeypatch
+):
+    from swiftcut.core.item_group import ItemGroups
+
+    tab, editor = tab
+    pieces = _pieces(editor, 0, 1, 0, 1, 0, 1)
+    editor.group.group_items(pieces[0:2], name="A")
+    editor.group.group_items(pieces[2:4], name="B")
+    editor.group.group_items(pieces[4:6], name="C")
+    column = tab.groups_column
+    before = _rows(column)
+
+    calls = []
+    original = ItemGroups._content
+
+    def counting(self):
+        calls.append(1)
+        return original(self)
+
+    monkeypatch.setattr(ItemGroups, "_content", counting)
+    column._rebuild()
+
+    assert len(calls) == 1
+    assert _rows(column) == before

@@ -36,6 +36,7 @@ if TYPE_CHECKING:
 
 # The chip classes whose rule is loaded, one per colour: apply_css
 # adds a provider on every call and never drops one.
+_chip_class_of_color: dict[str, str] = {}
 _chip_classes: set[str] = set()
 
 
@@ -44,22 +45,32 @@ def _layer_of(item: DocItem) -> Layer:
     return cast(Layer, item.parent)
 
 
+def _layer_chip_class(color: str) -> str:
+    """The CSS class of a chip in this colour; made once per colour."""
+    css_class = _chip_class_of_color.get(color)
+    if css_class is None:
+        rgba = Gdk.RGBA()
+        rgba.parse(color)
+        rgb = (rgba.red, rgba.green, rgba.blue)
+        css_class = "group-layer-chip-" + "".join(
+            f"{round(c * 255):02x}" for c in rgb
+        )
+        if css_class not in _chip_classes:
+            apply_css(
+                stylesheet(
+                    f".{css_class} {{ background-color: "
+                    f"{rgba.to_string()}; "
+                    "border-radius: $radius_chip; }"
+                )
+            )
+            _chip_classes.add(css_class)
+        _chip_class_of_color[color] = css_class
+    return css_class
+
+
 def _layer_chip(layer: Layer) -> Gtk.Widget:
     """A small dot in the layer's colour."""
-    rgba = Gdk.RGBA()
-    rgba.parse(layer.color)
-    rgb = (rgba.red, rgba.green, rgba.blue)
-    css_class = "group-layer-chip-" + "".join(
-        f"{round(c * 255):02x}" for c in rgb
-    )
-    if css_class not in _chip_classes:
-        apply_css(
-            stylesheet(
-                f".{css_class} {{ background-color: {rgba.to_string()}; "
-                "border-radius: $radius_chip; }"
-            )
-        )
-        _chip_classes.add(css_class)
+    css_class = _layer_chip_class(layer.color)
     chip = Gtk.Box()
     chip.add_css_class(css_class)
     chip.set_size_request(COMPACT_SPACE_GROUP, COMPACT_SPACE_GROUP)
@@ -208,13 +219,16 @@ class GroupsColumn(Gtk.Box):
         self._arrows.clear()
 
         groups = self.doc.item_groups
+        # One uid map for the whole rebuild: each items_of / members call
+        # would otherwise walk every layer again (groups x items).
+        content = groups.content()
         tops = [
             g
             for g in groups
-            if groups.parent_of(g.uid) is None and groups.items_of(g)
+            if groups.parent_of(g.uid) is None and groups.items_of(g, content)
         ]
         for group in tops:
-            self._add_node(group, 0)
+            self._add_node(group, 0, content)
         self.set_visible(bool(tops))
 
     def _add_row(self, child: Gtk.Widget) -> Gtk.ListBoxRow:
@@ -223,12 +237,19 @@ class GroupsColumn(Gtk.Box):
         self.listbox.append(row)
         return row
 
-    def _add_node(self, group: ItemGroup, depth: int):
+    def _add_node(
+        self,
+        group: ItemGroup,
+        depth: int,
+        content: dict[str, DocItem] | None = None,
+    ):
         groups = self.doc.item_groups
+        if content is None:
+            content = groups.content()
         members = [
             m
-            for m in groups.members(group)
-            if not isinstance(m, ItemGroup) or groups.items_of(m)
+            for m in groups.members(group, content)
+            if not isinstance(m, ItemGroup) or groups.items_of(m, content)
         ]
         expanded = self._expanded.get(group.uid, True)
 
@@ -260,7 +281,7 @@ class GroupsColumn(Gtk.Box):
             return
         for member in members:
             if isinstance(member, ItemGroup):
-                self._add_node(member, depth + 1)
+                self._add_node(member, depth + 1, content)
             else:
                 self._add_member(member, group, depth + 1)
 
