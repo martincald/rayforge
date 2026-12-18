@@ -127,15 +127,26 @@ Never invent opcodes or byte layouts.
 
 - Linux server (primary development machine; AlmaLinux, x86_64). pixi
   is at `~/.pixi/bin/pixi`.
-  - Test: `pixi run test`. Its OAuth port test fails while another
-    process holds port 8765.
+  - Test: `pixi run test` runs in parallel (pytest-xdist, `-n auto`:
+    one worker per core, at most one per 3 GB of RAM and 12; about
+    60 s here, 8 GB laptop: 2 workers). `pixi run test -n 0` runs it
+    serially (about 280 s). Pass, skip and xfail counts are the same.
   - Lint without rewriting files (`pixi run lint` reformats the tree,
     protected paths included): `pixi run python -m ruff check swiftcut
     tests scripts`; `pixi run python -m pyright`.
   - Headless display: `scripts/with_xvfb.sh <command>` (needs `pixi
     global install xorg-xvfb-server`).
-  - Bench: `scripts/with_xvfb.sh pixi run bench`. Baseline:
-    docs/PERF_AUDIT_SERVER.md; compare server before with server after.
+  - Bench, full (about 14 min): `pixi run bench`. It builds its own
+    displays; the 60 s idle windows and the 10 min soak run alongside
+    on other cores. Quick, without the soak: `pixi run bench
+    --no-soak` (idle windows kept; 590-700 s). One run at a time on
+    the current display, the way the baseline was made (about 30
+    min): `scripts/with_xvfb.sh pixi run bench --serial`. Use
+    `--serial` when a number looks wrong. Baseline:
+    docs/PERF_AUDIT_SERVER.md; `python scripts/perf/compare.py ref.json
+    run.json` lists the metrics outside the reference's spread. Parallel
+    numbers are within 5 % of serial for most metrics; see the report's
+    list of those that drift.
   - UI tests: `DBUS_SESSION_BUS_ADDRESS=disabled: scripts/with_xvfb.sh
     pixi run uitest <files>`.
 - Mac packages are built only by GitHub Actions
