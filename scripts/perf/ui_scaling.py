@@ -1,0 +1,890 @@
+"""uiscript: the many-shapes scaling scenario, one app launch per N.
+
+Imports $PERF_SCENE (a DXF from scripts/perf/scaling_fixture.py, N
+separate shapes on three layers) with the import dialog's default spec,
+groups every fifth shape in fives as the fixture says, then drives the
+user actions below, in order, on the one document, and writes one
+record per action to $PERF_OUT after each of them (so a killed run
+keeps what it measured).
+
+Each record holds:
+    call_ms      the synchronous handler, on the main thread
+    settled_ms   from the start of the action until the editor and the
+                 task manager were quiet for good (the pipeline's
+                 debounce included in neither end)
+    stall_ms     the longest gap between two ticks of a 5 ms main-loop
+                 watchdog from the start until the quiet moment and 0.25 s
+                 beyond it: the longest time the main thread did not
+                 serve its loop (synchronous handler, redraws, signal
+                 fan-out, pipeline callbacks)
+    rss_peak_mb  the process's peak resident set during the action
+                 (VmHWM, reset before it), rss_mb at its end,
+                 rss_tree_mb that of the app and its workers
+and, for the frame-driven gestures, frame_ms_p50/p95/max (before-paint
+to after-paint on the frame clock) and interval_ms_p95.
+
+Every action goes through the code path a user gesture takes: Gio
+actions for menu items (select_all, group, ungroup, remove, undo, redo,
+layout), the canvas's key handler for arrow keys and the signals its
+Ctrl+C / Ctrl+V send, the button-press / drag / release handlers for
+dragging and rubber-band selection (the gesture object is a stand-in:
+no pointer is available headless), the editor's commands for what a
+dialog applies (layer visibility, step speed, array), the toolbar's
+preview toggle, and the project open/save paths.
+
+$PERF_ACTIONS (comma list) restricts the actions; an action's
+prerequisites are not run, so a subset is for debugging.
+$PERF_ACTION_TIMEOUT_S (default 300) caps the wait for each.
+"""
+
+import hashlib
+import itertools
+import json
+import mimetypes
+import os
+import statistics
+import tempfile
+import threading
+import time
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import procstat
+import scaling_fixture as fixture
+import uiperf
+from gi.repository import Gdk, GLib
+from uiperf import on_main, win
+
+from swiftcut.core.undo.property_cmd import ChangePropertyCommand
+from swiftcut.core.vectorization_spec import PassthroughSpec
+from swiftcut.doceditor.array import ArrayMode, ArrayParams, GridArrayParams
+from swiftcut.doceditor.file_cmd import project_json
+from swiftcut.doceditor.layout_cmd import AUTO_LAYOUT_KEY
+from swiftcut.machine.driver.ruida.ruida_encoder import build_rd_bytes
+from swiftcut.shared.tasker import task_mgr
+from swiftcut.ui_gtk.canvas2d.elements.workpiece import WorkPieceElement
+
+SCENE = Path(os.environ["PERF_SCENE"])
+N = int(os.environ["PERF_N"])
+FRAMES = int(os.environ.get("PERF_FRAMES", "60"))
+IDLE_S = float(os.environ.get("PERF_SCALING_IDLE_S", "10"))
+ONLY = {a for a in os.environ.get("PERF_ACTIONS", "").split(",") if a.strip()}
+TIMEOUT_S = float(os.environ.get("PERF_ACTION_TIMEOUT_S", "300"))
+OUT = Path(os.environ["PERF_OUT"])
+ZOOM_STEP = 1.012
+COPY_COUNT = 100
+ARRAY_UNIT = 20
+
+surface = win.surface
+editor = win.doc_editor
+results = {"n": N, "actions": {}}
+
+
+# ------------------------------------------------------------ plumbing
+
+
+def flush():
+    tmp = OUT.with_name(OUT.name + ".tmp")
+    tmp.write_text(json.dumps(results), encoding="utf-8")
+    os.replace(tmp, OUT)
+
+
+class Watchdog:
+    """A 5 ms timeout on the main loop; gaps between its ticks."""
+
+    def __init__(self):
+        self.ticks = []
+        on_main(lambda: GLib.timeout_add(5, self._tick))
+
+    def _tick(self):
+        self.ticks.append(time.perf_counter())
+        return GLib.SOURCE_CONTINUE
+
+    def longest(self, start, end):
+        """Longest gap between ticks inside [start, end], in ms."""
+        inside = [t for t in self.ticks if start <= t <= end]
+        # The gap that spans the start counts too: the tick before it.
+        before = [t for t in self.ticks if t < start]
+        if before:
+            inside.insert(0, before[-1])
+        if len(inside) < 2:
+            return 0.0
+        return max(b - a for a, b in itertools.pairwise(inside)) * 1000
+
+
+watchdog = None
+
+
+def read_status(field):
+    with open("/proc/self/status", encoding="ascii") as fh:
+        for line in fh:
+            if line.startswith(field):
+                return int(line.split()[1]) / 1024.0
+    return float("nan")
+
+
+def reset_peak():
+    try:
+        with open("/proc/self/clear_refs", "w", encoding="ascii") as fh:
+            fh.write("5")
+    except OSError:
+        pass
+
+
+def rss_tree_mb():
+    total = 0
+    for sample in procstat.sample_tree(os.getpid()).values():
+        total += sample.get("rss") or 0
+    return total / 1024.0 / 1024.0
+
+
+def timed_main(fn):
+    """Runs fn on the main thread; (result, its duration in ms)."""
+
+    def run():
+        t = time.perf_counter()
+        value = fn()
+        return value, (time.perf_counter() - t) * 1000
+
+    return on_main(run)
+
+
+def wait_settled(timeout_s=TIMEOUT_S):
+    """
+    The perf_counter moment the editor and the task manager went quiet
+    for the debounce plus 0.2 s, and False on a timeout.
+    """
+    quiet = uiperf.intent_controller.REBUILD_DEBOUNCE_MS / 1000 + 0.2
+    deadline = time.monotonic() + timeout_s
+    idle_since = None
+    while True:
+        if time.monotonic() > deadline:
+            return False
+        busy = on_main(lambda: task_mgr.has_tasks() or editor.is_processing)
+        now = time.perf_counter()
+        if busy:
+            idle_since = None
+        elif idle_since is None:
+            idle_since = now
+        elif now - idle_since > quiet:
+            return idle_since
+        time.sleep(0.02)
+
+
+def pct(values, q):
+    if not values:
+        return None
+    s = sorted(values)
+    return s[int(q * (len(s) - 1))]
+
+
+def frame_stats(d):
+    frames = d["frame_ms"]
+    return {
+        "frames": len(frames),
+        "frame_ms_p50": statistics.median(frames) if frames else None,
+        "frame_ms_p95": pct(frames, 0.95),
+        "frame_ms_max": max(frames) if frames else None,
+        "interval_ms_p95": pct(d["interval_ms"], 0.95),
+        "tail_frame_ms_max": max(d["tail_frame_ms"], default=None),
+    }
+
+
+def action(name, fn):
+    """
+    One measured action: fn() runs on this thread and does its own
+    on_main calls; it returns extra fields, or None. Skipped when
+    $PERF_ACTIONS excludes it.
+    """
+    if ONLY and name not in ONLY:
+        return
+    reset_peak()
+    t0 = time.perf_counter()
+    record = {}
+    try:
+        extra = fn()
+        call_end = time.perf_counter()
+        quiet = wait_settled()
+        if quiet is False:
+            record["timeout_s"] = TIMEOUT_S
+            quiet = time.perf_counter()
+        end = max(quiet, call_end)
+        record["settled_ms"] = (quiet - t0) * 1000
+        record["stall_ms"] = watchdog.longest(t0, end + 0.25)
+        record.update(extra or {})
+    except Exception as e:  # noqa: BLE001 - recorded, the run goes on
+        record["error"] = f"{type(e).__name__}: {e}"[:300]
+    record["rss_peak_mb"] = read_status("VmHWM:")
+    record["rss_mb"] = read_status("VmRSS:")
+    record["rss_tree_mb"] = rss_tree_mb()
+    record["workpieces"] = on_main(lambda: len(editor.doc.all_workpieces))
+    results["actions"][name] = record
+    flush()
+    print(f"[scaling n={N}] {name}: {json.dumps(record)[:300]}", flush=True)
+    # What the next action starts from: nothing pending.
+    wait_settled()
+
+
+def settle_quietly():
+    wait_settled()
+    time.sleep(0.3)
+
+
+def act(name):
+    """Activates a Gio action as a menu item or shortcut does."""
+    manager = win.action_manager
+
+    def run():
+        try:
+            gio = manager.get_action(name)
+        except KeyError:
+            gio = win.lookup_action(name)
+        assert gio is not None, name
+        gio.activate(None)
+
+    return run
+
+
+# ----------------------------------------------------------- the scene
+
+
+def setup_machine():
+    """
+    The bench machine encodes as a Ruida would: the driver's name and
+    no dialect (what the production path test does), so the pipeline's
+    encode node runs the Ruida encoder. The driver itself stays the
+    config's NoDeviceDriver: nothing connects to anything.
+    """
+
+    def run():
+        machine = editor.context.machine
+        machine.driver_name = "RuidaDriver"
+        machine.set_dialect_uid(None)
+        machine.hydrate()
+
+    on_main(run)
+
+
+def build_structure():
+    """
+    Groups the fixture's shapes (fixture.structure) with the editor's
+    own group command, then drops that history: the measured document
+    starts clean. The shapes are put in the fixture's order (row by
+    row, by their centres), so the groups are of neighbours as made.
+    """
+
+    def run():
+        doc = editor.doc
+        _cols, rows, _px, py = fixture.grid(N)
+
+        def cell(wp):
+            x, y = wp.pos
+            w, h = wp.size
+            row = int((y + h / 2 - fixture.MARGIN_MM) / py)
+            return (min(max(row, 0), rows - 1), x + w / 2)
+
+        ordered = sorted(doc.all_workpieces, key=cell)
+        _layers, groups = fixture.structure(N)
+        made = 0
+        for members in groups:
+            items = [ordered[i] for i in members if i < len(ordered)]
+            if editor.group.group_items(items) is not None:
+                made += 1
+        editor.history_manager.clear()
+        return {
+            "layers": [len(layer.get_content_items()) for layer in doc.layers],
+            "groups": made,
+            "shapes": len(ordered),
+        }
+
+    return on_main(run)
+
+
+def import_scene():
+    stamps = {}
+
+    def on_imported(sender, **kwargs):
+        stamps["imported"] = time.perf_counter()
+        stamps["pieces"] = len(kwargs.get("items") or ())
+
+    def start():
+        editor.file.items_imported.connect(on_imported)
+        stamps["start"] = time.perf_counter()
+        editor.file.load_file_from_path(
+            SCENE,
+            mimetypes.guess_type(SCENE)[0],
+            PassthroughSpec(),
+            None,
+            True,
+        )
+
+    def go():
+        on_main(start)
+        settled = wait_settled(timeout_s=max(TIMEOUT_S, 1200))
+        on_main(editor.file.items_imported.disconnect, on_imported)
+        if settled is False:
+            raise TimeoutError("import never settled")
+        return {
+            "pieces": stamps.get("pieces"),
+            "imported_ms": (stamps["imported"] - stamps["start"]) * 1000,
+            "settled_to_quiet_ms": (settled - stamps["start"]) * 1000,
+        }
+
+    return go
+
+
+# -------------------------------------------------------------- actions
+
+
+def select_everything():
+    on_main(surface.select_all)
+    settle_quietly()
+
+
+def deselect():
+    on_main(surface.unselect_all)
+    settle_quietly()
+
+
+def fit():
+    on_main(lambda: (surface.set_zoom(1.0), surface.set_pan(0.0, 0.0)))
+    settle_quietly()
+
+
+def screen_center(elem):
+    to_screen = surface.view_transform @ elem.get_world_transform()
+    return to_screen.transform_point((elem.width / 2, elem.height / 2))
+
+
+def mock_gesture(x, y):
+    gesture = MagicMock()
+    gesture.get_current_event.return_value = None
+    gesture.get_button.return_value = Gdk.BUTTON_PRIMARY
+    gesture.get_start_point.return_value = (True, x, y)
+    return gesture
+
+
+def drag_all():
+    """
+    A press on one selected shape, FRAMES drag steps (one per frame,
+    out and back), the release: the selection moves as one.
+    """
+    gesture = mock_gesture(0, 0)
+    state = {}
+
+    def press():
+        elems = list(surface.find_by_type(WorkPieceElement))
+        cx, cy = surface.get_width() / 2.0, surface.get_height() / 2.0
+        elem = min(
+            (e for e in elems if e.selected),
+            key=lambda e: (
+                (screen_center(e)[0] - cx) ** 2
+                + (screen_center(e)[1] - cy) ** 2
+            ),
+        )
+        x, y = screen_center(elem)
+        gesture.get_start_point.return_value = (True, x, y)
+        state["saved"] = surface._drag_gesture
+        surface._drag_gesture = gesture
+        surface.on_button_press(gesture, 1, x, y)
+        return len(surface.get_selected_items())
+
+    def step(i):
+        half = FRAMES // 2
+        offset = 1.0 * (i if i < half else FRAMES - i)
+        surface.on_mouse_drag(gesture, offset, offset * 0.5)
+
+    def release():
+        surface.on_drag_end(gesture, 0.0, 0.0)
+        surface._drag_gesture = state["saved"]
+
+    def run():
+        selected, press_ms = timed_main(press)
+        frames = uiperf.drive(surface, step, FRAMES, tail_s=0.5)
+        _none, release_ms = timed_main(release)
+        return {
+            "selected": selected,
+            "press_ms": press_ms,
+            "release_ms": release_ms,
+            **frame_stats(frames),
+        }
+
+    return run
+
+
+def nudge():
+    """Right arrow, as the key handler gets it (selection: all)."""
+
+    def press(key):
+        def run():
+            return surface.on_key_pressed(None, key, 0, Gdk.ModifierType(0))
+
+        return run
+
+    def run():
+        _ok, ms = timed_main(press(Gdk.KEY_Right))
+        return {
+            "selected": len(on_main(surface.get_selected_items)),
+            "key_ms": ms,
+        }
+
+    return run
+
+
+def nudge_back():
+    on_main(
+        lambda: surface.on_key_pressed(
+            None, Gdk.KEY_Left, 0, Gdk.ModifierType(0)
+        )
+    )
+    settle_quietly()
+
+
+def gesture_pan(i):
+    sign = 1.0 if i < FRAMES // 2 else -1.0
+    surface._suppress_ops()
+    surface._pan_by_scroll_delta(10.0 * sign, 6.0 * sign)
+    surface._defer_restore_ops()
+
+
+def gesture_zoom(i):
+    factor = ZOOM_STEP if i < FRAMES // 2 else 1.0 / ZOOM_STEP
+    surface._suppress_ops()
+    surface._zoom_about_point_live(
+        surface.get_width() / 2.0,
+        surface.get_height() / 2.0,
+        surface.zoom_level * factor,
+    )
+    surface._defer_restore_ops()
+
+
+def frames_of(step):
+    def run():
+        return frame_stats(uiperf.drive(surface, step, FRAMES, tail_s=0.5))
+
+    return run
+
+
+def rubber_band():
+    """
+    Press on the empty margin, drag a frame out over the bed, release:
+    on_button_press, on_mouse_drag per frame, on_drag_end.
+    """
+    state = {}
+
+    def find_empty():
+        w, h = surface.get_width(), surface.get_height()
+        for x, y in ((4, 4), (w - 4, 4), (4, h - 4), (w / 2, 4), (4, h / 2)):
+            surface.on_motion(None, x, y)
+            if surface._hovered_elem is None:
+                return x, y
+        raise RuntimeError("no empty spot on the canvas")
+
+    def press():
+        x, y = find_empty()
+        gesture = mock_gesture(x, y)
+        state.update(gesture=gesture, x=x, y=y, saved=surface._drag_gesture)
+        surface._drag_gesture = gesture
+        surface.on_button_press(gesture, 1, x, y)
+        return surface._framing_selection
+
+    def step(i):
+        w, h = surface.get_width(), surface.get_height()
+        # Toward the opposite corner, to its midpoint at the last frame.
+        f = (i + 1) / FRAMES * 0.6
+        sx = 1.0 if state["x"] < w / 2 else -1.0
+        sy = 1.0 if state["y"] < h / 2 else -1.0
+        surface.on_mouse_drag(state["gesture"], sx * w * f, sy * h * f)
+
+    def release():
+        surface.on_drag_end(state["gesture"], 0.0, 0.0)
+        surface._drag_gesture = state["saved"]
+        return len(surface.get_selected_items())
+
+    def run():
+        framing, press_ms = timed_main(press)
+        frames = uiperf.drive(surface, step, FRAMES, tail_s=0.5)
+        selected, release_ms = timed_main(release)
+        return {
+            "framing": framing,
+            "selected": selected,
+            "press_ms": press_ms,
+            "release_ms": release_ms,
+            **frame_stats(frames),
+        }
+
+    return run
+
+
+def change_layer_step():
+    """One layer's cut speed, as its step settings spin row sets it."""
+
+    def run():
+        step = editor.doc.layers[-1].workflow.steps[0]
+        cmd = ChangePropertyCommand(
+            target=step,
+            property_name="cut_speed",
+            new_value=step.cut_speed + 100,
+            setter_method_name="set_cut_speed",
+            name="Set speed",
+        )
+        _r, ms = timed_main(lambda: editor.history_manager.execute(cmd))
+        return {"call_ms": ms}
+
+    return run
+
+
+def select_all_action():
+    def run():
+        on_main(surface.unselect_all)
+        _r, ms = timed_main(act("select_all"))
+        return {
+            "call_ms": ms,
+            "selected": len(on_main(surface.get_selected_items)),
+        }
+
+    return run
+
+
+def set_visibility(visible):
+    def run():
+        layer = editor.doc.layers[-1]
+        _r, ms = timed_main(
+            lambda: editor.layer.set_layer_visibility(layer, visible)
+        )
+        return {"call_ms": ms}
+
+    return run
+
+
+def job_ready(recalculate=False):
+    """
+    The job after an edit, as Start / Export / the preview ask for it:
+    one layer's cut speed changes (or Recalculate is pressed), then
+    generate_job_artifact, timed until its callback: the rebuild of
+    what the edit invalidated, the assembly of the pieces' ops and the
+    encode node. (Asked with the job current, it returns at once.)
+    """
+    box = {}
+
+    def run():
+        done = threading.Event()
+        pipeline = editor.pipeline
+
+        def when_done(handle, error):
+            box["handle"] = handle
+            box["error"] = error
+            done.set()
+
+        def start():
+            if recalculate:
+                pipeline.recalculate()
+            else:
+                step = editor.doc.layers[-1].workflow.steps[0]
+                editor.history_manager.execute(
+                    ChangePropertyCommand(
+                        target=step,
+                        property_name="cut_speed",
+                        new_value=step.cut_speed + 100,
+                        setter_method_name="set_cut_speed",
+                        name="Set speed",
+                    )
+                )
+            pipeline.generate_job_artifact(when_done)
+
+        t = time.perf_counter()
+        on_main(start)
+        if not done.wait(TIMEOUT_S):
+            raise TimeoutError("the job never became ready")
+        ms = (time.perf_counter() - t) * 1000
+        if box["error"]:
+            raise RuntimeError(f"job: {box['error']}")
+        return {"job_ready_ms": ms}
+
+    return run, box
+
+
+def ruida_encode(box):
+    """build_rd_bytes on the job's ops: the send path's encode."""
+
+    def run():
+        handle = box.get("handle") or editor.pipeline.get_existing_job_handle()
+        assert handle is not None, "no job to encode"
+
+        def encode():
+            store = editor.pipeline.artifact_store
+            machine = editor.context.machine
+            with store.checkout_handle(handle) as artifact:
+                ops = artifact.ops
+                t = time.perf_counter()
+                blob = build_rd_bytes(ops, machine, editor.doc)
+                return {
+                    "encode_ms": (time.perf_counter() - t) * 1000,
+                    "rd_bytes": len(blob),
+                    "rd_sha256": hashlib.sha256(blob).hexdigest(),
+                    "op_count": len(ops),
+                }
+
+        return on_main(encode)
+
+    return run
+
+
+def preview():
+    """The Preview toggle on, until the model exists and plays."""
+    bar = win._time_estimate_overlay.preview_bar
+    element = surface._job_preview_element
+
+    def run():
+        on_main(lambda: bar.speed_buttons[16].set_active(True))
+        asked = time.perf_counter()
+        on_main(lambda: bar.toggle.set_active(True))
+        deadline = asked + TIMEOUT_S
+        while not on_main(lambda: element.model is not None and bar.playing):
+            if time.perf_counter() > deadline:
+                raise TimeoutError("the preview never loaded")
+            time.sleep(0.01)
+        ready = time.perf_counter() - asked
+        segments = on_main(lambda: len(element.model.segments))
+        on_main(lambda: bar.set_playing(False))
+        return {"preview_ready_ms": ready * 1000, "segments": segments}
+
+    def off():
+        on_main(lambda: bar.toggle.set_active(False))
+        settle_quietly()
+
+    return run, off
+
+
+def first_items(count):
+    """The first `count` shapes in document order."""
+
+    def get():
+        items = []
+        for layer in editor.doc.layers:
+            items.extend(layer.get_content_items())
+        return items[:count]
+
+    return on_main(get)
+
+
+def copy_100():
+    def run():
+        items = first_items(COPY_COUNT)
+        on_main(surface.select_items, items)
+        settle_quietly()
+        _r, ms = timed_main(
+            lambda: surface.copy_requested.send(surface, items=items)
+        )
+        return {"copied": len(items), "call_ms": ms}
+
+    return run
+
+
+def paste_100():
+    def run():
+        _r, ms = timed_main(lambda: surface.paste_requested.send(surface))
+        return {"call_ms": ms}
+
+    return run
+
+
+def undo():
+    on_main(editor.history_manager.undo)
+    settle_quietly()
+
+
+def array_5x5():
+    """
+    The array dialog's apply: create_array of the 20 shapes (grouped
+    first, as a user would have them) on a 5 x 5 grid, then the
+    selection of the originals and the copies.
+    """
+    state = {}
+
+    def prepare():
+        members = first_items(ARRAY_UNIT)
+        group = on_main(editor.group.group_items, members)
+        assert group is not None
+        on_main(surface.select_items, members)
+        settle_quietly()
+        state["members"] = members
+
+    def run():
+        members = state["members"]
+        params = ArrayParams(
+            mode=ArrayMode.GRID,
+            grid=GridArrayParams(
+                rows=5, cols=5, col_spacing_mm=2.0, row_spacing_mm=2.0
+            ),
+        )
+
+        def apply():
+            created = editor.array.create_array(members, params)
+            surface.select_items(list(members) + created)
+            return len(created)
+
+        created, ms = timed_main(apply)
+        return {"created": created, "call_ms": ms}
+
+    return prepare, run
+
+
+def action_call(name):
+    """A Gio action, timed on the main thread."""
+
+    def run():
+        _r, ms = timed_main(act(name))
+        return {"call_ms": ms}
+
+    return run
+
+
+def save_project(path):
+    def run():
+        ok, ms = timed_main(lambda: editor.file.save_project_to_path(path))
+        return {
+            "call_ms": ms,
+            "ok": bool(ok),
+            "file_kb": path.stat().st_size / 1024,
+        }
+
+    return run
+
+
+def load_project(path):
+    def run():
+        _r, ms = timed_main(lambda: win.load_project(path))
+        return {"call_ms": ms}
+
+    return run
+
+
+def idle_cpu():
+    """CPU % of the app and its workers, the document open, undisturbed."""
+    pid = os.getpid()
+
+    def total():
+        s = procstat.sample_tree(pid)
+        return sum(v.get("cpu_s") or 0 for v in s.values())
+
+    def run():
+        a, t0 = total(), time.monotonic()
+        time.sleep(IDLE_S)
+        b = total()
+        return {
+            "cpu_pct": 100.0 * (b - a) / (time.monotonic() - t0),
+            "seconds": IDLE_S,
+        }
+
+    return run
+
+
+def auto_layout():
+    """
+    Auto Layout on everything, as the Arrange menu runs it. Capped:
+    a layout still running at the timeout is cancelled and recorded.
+    """
+
+    def run():
+        _r, ms = timed_main(act("layout-pixel-perfect"))
+        out = {"call_ms": ms}
+        deadline = time.monotonic() + TIMEOUT_S
+        # The worker's task runs for a while; the settle wait below
+        # polls it, but cancel it ourselves at the cap.
+        while time.monotonic() < deadline:
+            if not on_main(lambda: task_mgr.has_tasks()):
+                return out
+            time.sleep(0.1)
+        on_main(task_mgr.cancel_task, AUTO_LAYOUT_KEY)
+        out["cancelled_at_s"] = TIMEOUT_S
+        return out
+
+    return run
+
+
+def main():
+    global watchdog
+    uiperf.settle(extra_s=1.0)
+    watchdog = Watchdog()
+    setup_machine()
+    uiperf.settle(extra_s=0.5)
+    results["renderer"] = uiperf.renderer_name()
+    results["canvas_px"] = on_main(
+        lambda: (surface.get_width(), surface.get_height())
+    )
+
+    action("import", import_scene())
+    if "error" in results["actions"].get("import", {}):
+        return
+    results["structure"] = build_structure()
+    settle_quietly()
+    on_main(lambda: surface.set_zoom(1.0))
+    settle_quietly()
+    action("idle_cpu", idle_cpu())
+
+    action("select_all", select_all_action())
+    settle_quietly()
+    action("drag_all", drag_all())
+    action("nudge", nudge())
+    nudge_back()
+    action("pan_selected", frames_of(gesture_pan))
+    fit()
+    deselect()
+    action("pan", frames_of(gesture_pan))
+    fit()
+    action("zoom", frames_of(gesture_zoom))
+    fit()
+    action("rubber_band", rubber_band())
+    deselect()
+    fit()
+
+    action("layer_step_change", change_layer_step())
+    undo()
+    action("layer_hide", set_visibility(False))
+    action("layer_show", set_visibility(True))
+
+    run_recalc, _box = job_ready(recalculate=True)
+    action("job_ready_recalculate", run_recalc)
+    run_job, box = job_ready()
+    action("job_ready_after_edit", run_job)
+    action("ruida_encode", ruida_encode(box))
+    run_preview, preview_off = preview()
+    action("preview_ready", run_preview)
+    preview_off()
+
+    select_everything()
+    action("group_all", action_call("group"))
+    action("ungroup_all", action_call("ungroup"))
+    deselect()
+
+    action("copy_100", copy_100())
+    action("paste_100", paste_100())
+    undo()
+    deselect()
+
+    prepare, run_array = array_5x5()
+    if not ONLY or "array_5x5" in ONLY:
+        prepare()
+    action("array_5x5", run_array)
+    undo()
+    undo()  # the group made for it
+    deselect()
+
+    select_everything()
+    action("delete_all", action_call("remove"))
+    action("undo_delete", action_call("undo"))
+    action("redo_delete", action_call("redo"))
+    undo()
+    deselect()
+
+    path = Path(tempfile.mkdtemp(prefix="scaling-")) / "scaling.ryp"
+    action("save_ryp", save_project(path))
+    action("load_ryp", load_project(path))
+    results["project_json_kb"] = len(project_json(editor.doc)) / 1024
+
+    select_everything()
+    action("auto_layout", auto_layout())
+
+
+uiperf.run(main)

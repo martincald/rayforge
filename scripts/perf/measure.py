@@ -664,6 +664,27 @@ def shapes(scratch):
     return out
 
 
+def scaling(scratch):
+    """
+    The many-shapes scaling scenario (scripts/perf/scaling.py): N = 100
+    to 10000 separate shapes, every user action timed in the app. One
+    app at a time on the current display, so serial only:
+    `scripts/with_xvfb.sh pixi run bench scaling --serial`. Writes
+    docs/perf/many-shapes-baseline.json; options in scaling.py.
+    """
+    if _POOL is not None:
+        raise RuntimeError("scaling is serial only: pass --serial")
+    import scaling as scaling_scenario
+
+    result = scaling_scenario.run(sys.modules[__name__], scratch)
+    # The records are in the JSON it wrote; results.json keeps a summary.
+    return {
+        "out": result["out"],
+        "sizes": result["sizes"],
+        "wall_s": {n: v["wall_s"] for n, v in result["by_n"].items()},
+    }
+
+
 def preview(scratch):
     """Job preview of two_layer.ryp at x16 (scripts/perf/ui_preview)."""
     env = {
@@ -1245,6 +1266,7 @@ STEPS = {
     "layout": layout,
     "canvas": canvas,
     "shapes": shapes,
+    "scaling": scaling,
     "preview": preview,
     "idle": idle,
     "soak": soak,
@@ -1253,8 +1275,9 @@ STEPS = {
     "report": report,
 }
 # `pixi run bench` with no arguments: the P0 table. renderers is the P1
-# comparison, run on its own.
-DEFAULT = [s for s in STEPS if s != "renderers"]
+# comparison and scaling the many-shapes scenario (serial, long), each
+# run on its own.
+DEFAULT = [s for s in STEPS if s not in ("renderers", "scaling")]
 
 
 def _write_results(store, merged):
@@ -1364,7 +1387,11 @@ def main(argv):
     merged.pop("schedule", None)
     # Whatever is killed from here on, the old numbers are already gone.
     _write_results(store, merged)
-    parallel = "--serial" not in options and _parallel_possible()
+    parallel = (
+        "--serial" not in options
+        and "scaling" not in wanted
+        and _parallel_possible()
+    )
     started = time.time()
     with _KeepLogs(scratch):
         if parallel:
