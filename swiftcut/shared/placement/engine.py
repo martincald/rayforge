@@ -107,7 +107,7 @@ class Flush(NamedTuple):
 
 def find_position(
     piece: Sequence[Polygon],
-    obstacles: Sequence[Polygon],
+    obstacles: "Sequence[Polygon] | Obstacles",
     bed: Rect,
     target: Point | None = None,
     clearance: float = 1.0,
@@ -423,6 +423,71 @@ class _Pairs:
         return np.where(flush, overlap, 0.0).sum(axis=1)
 
 
+class Obstacles:
+    """
+    Outlines to keep clear of, prepared once: each one's float points,
+    bounding box, convex hull and convexity are computed on first use
+    and kept, so a caller that places many pieces one after another
+    and adds each to the same Obstacles (see layout.arrange) does not
+    redo them for every search. Outlines are only ever added.
+    """
+
+    def __init__(self, polygons: Sequence[Polygon] = ()):
+        #: Each outline as the list of float tuples raygeo takes fastest.
+        self.points: list[list[Point]] = []
+        self._boxes = np.empty((16, 4))
+        self._hulls: list[np.ndarray | None] = []
+        self._convex: list[bool | None] = []
+        self._arrays: list[np.ndarray | None] = []
+        self.extend(polygons)
+
+    def __len__(self) -> int:
+        return len(self.points)
+
+    @property
+    def boxes(self) -> np.ndarray:
+        """Each outline's (x0, y0, x1, y1), as an (n, 4) array."""
+        return self._boxes[: len(self.points)]
+
+    def add(self, polygon: Polygon) -> None:
+        """Add one outline."""
+        points = _points(polygon)
+        n = len(self.points)
+        if n == len(self._boxes):
+            self._boxes = np.concatenate((self._boxes, np.empty_like(self._boxes)))
+        self._boxes[n] = (*np.min(points, axis=0), *np.max(points, axis=0))
+        self.points.append(points)
+        self._hulls.append(None)
+        self._convex.append(None)
+        self._arrays.append(None)
+
+    def extend(self, polygons: Sequence[Polygon]) -> None:
+        """Add outlines, in order."""
+        for polygon in polygons:
+            self.add(polygon)
+
+    def hull(self, i: int) -> np.ndarray:
+        """The convex hull of outline i, counter-clockwise."""
+        hull = self._hulls[i]
+        if hull is None:
+            hull = self._hulls[i] = _hull(self.points[i])
+        return hull
+
+    def convex(self, i: int) -> bool:
+        """Whether outline i is convex."""
+        convex = self._convex[i]
+        if convex is None:
+            convex = self._convex[i] = is_polygon_convex(self.points[i])
+        return convex
+
+    def array(self, i: int) -> np.ndarray:
+        """Outline i as an (n, 2) array."""
+        array = self._arrays[i]
+        if array is None:
+            array = self._arrays[i] = np.array(self.points[i])
+        return array
+
+
 class _Search:
     """The piece grown by the clearance, and the outlines it must miss."""
 
@@ -430,7 +495,7 @@ class _Search:
         self,
         raw: list[np.ndarray],
         centre: Point,
-        obstacles: Sequence[Polygon],
+        obstacles: "Sequence[Polygon] | Obstacles",
         clearance: float,
     ):
         self.piece = [_points(p) for p in raw]
@@ -446,10 +511,11 @@ class _Search:
         self.grown_boxes = np.array(
             [(*np.min(g, axis=0), *np.max(g, axis=0)) for g in self.grown]
         )
-        self.obstacles = [_points(o) for o in obstacles]
-        self.boxes = np.array(
-            [(*np.min(o, axis=0), *np.max(o, axis=0)) for o in self.obstacles]
-        ).reshape(-1, 4)
+        if not isinstance(obstacles, Obstacles):
+            obstacles = Obstacles(obstacles)
+        self.prepared = obstacles
+        self.obstacles = obstacles.points
+        self.boxes = obstacles.boxes
 
     def classify(
         self, xs: np.ndarray, ys: np.ndarray
@@ -471,17 +537,18 @@ class _Search:
         pick = np.linspace(0, len(hull), _SAMPLES, endpoint=False)
         samples = hull[np.unique(pick.astype(int))]
         convex = len(self.piece) == 1 and is_polygon_convex(self.piece[0])
-        for obstacle in self.obstacles:
-            outline = np.array(obstacle)
-            nfp = _minkowski(_hull(obstacle), reach)
+        prepared = self.prepared
+        for i in range(len(prepared)):
+            nfp = _minkowski(prepared.hull(i), reach)
             rows = _span(ys, nfp[:, 1])
             cols = _span(xs, nfp[:, 0])
             if rows.start == rows.stop or cols.start == cols.stop:
                 continue
             hit = _inside(nfp, xs[cols], ys[rows])
-            if convex and is_polygon_convex(obstacle):
+            if convex and prepared.convex(i):
                 blocked[rows, cols] |= hit
                 continue
+            outline = prepared.array(i)
             sure = np.zeros_like(hit)
             for vertex in samples:
                 sure |= _inside(outline - vertex, xs[cols], ys[rows])
