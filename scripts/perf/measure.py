@@ -73,6 +73,9 @@ GUARD_PORT = 51987
 SIM_PORTS = (50200, 50207)
 # Mostly waiting: run next to the timed steps in a parallel run.
 ALONGSIDE = ("soak", "idle")
+# Their numbers drift when the windows run next to them (validated): they
+# run first, with nothing alongside.
+QUIET_FIRST = ("layout", "canvas")
 # Set for a parallel run.
 _POOL: "slots.Pool | None" = None
 
@@ -1291,10 +1294,13 @@ def _run_steps(wanted, scratch, merged, store):
     threads = [
         threading.Thread(target=run, args=(k,), daemon=True) for k in alongside
     ]
+    quiet = [k for k in steps if k in QUIET_FIRST] if _POOL else []
+    for key in quiet:
+        run(key)
     for thread in threads:
         thread.start()
     for key in steps:
-        if key not in alongside:
+        if key not in alongside and key not in quiet:
             run(key)
     for thread in threads:
         thread.join()
