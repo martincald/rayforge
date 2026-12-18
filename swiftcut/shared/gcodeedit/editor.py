@@ -153,13 +153,10 @@ class GcodeEditor(Gtk.Box):
 
     def set_text(self, text: str):
         """
-        Sets the text content of the editor and triggers a full highlight.
+        Sets the text content of the editor and highlights all of it
+        (in idle slices when the highlighter is live).
         """
-        buffer = self.text_view.get_buffer()
-        buffer.set_text(text, -1)
-        self.highlighter.highlight(
-            buffer.get_start_iter(), buffer.get_end_iter()
-        )
+        self.highlighter.replace_text(text)
         self.search_bar.set_search_mode(False)
 
     def highlight_line(self, line_number: int, use_align: bool = True):
