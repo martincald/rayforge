@@ -279,10 +279,12 @@ class Canvas(Gtk.DrawingArea):
         Redraws the canvas. Anything that changes what is drawn calls
         this, which is what keeps view tiles from showing stale content.
         """
-        # The frame this asks for draws everything there is now, so a
-        # coalesced request waiting for its window is served by it.
-        self._coalesce_pending = False
         if self._view_change_depth == 0:
+            # The frame this asks for draws everything there is now, so a
+            # coalesced request waiting for its window is served by it.
+            # (Not while the view is rebuilt: such a frame may come from
+            # view tiles, which show the content as of the last bump.)
+            self._coalesce_pending = False
             self._content_version += 1
         super().queue_draw()
 

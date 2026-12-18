@@ -74,3 +74,24 @@ def test_requests_during_continuous_events_draw_every_window(surface):
     _run(100)
     frames = surface._content_version - start
     assert 3 <= frames <= 9
+
+
+def test_a_redraw_inside_a_view_change_does_not_cancel_the_waiting_one(
+    surface,
+):
+    surface.queue_draw_coalesced()
+    surface.queue_draw_coalesced()
+    assert surface._coalesce_pending
+    version = surface._content_version
+    # The view moves: its redraws do not bump the content version, so
+    # they must not count as drawing the content the request asked for.
+    surface._view_change_depth += 1
+    try:
+        surface.queue_draw()
+    finally:
+        surface._view_change_depth -= 1
+    surface.queue_view_draw()
+    assert surface._content_version == version
+    assert surface._coalesce_pending
+    _run(100)
+    assert surface._content_version == version + 1
