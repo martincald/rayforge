@@ -18,9 +18,8 @@ Options (environment):
     PERF_ACTIONS            comma list of actions (ui_scaling.py)
     PERF_SCALING_RUNS       launches per N, default 1; with more, each
                             numeric field is the median over the runs
-    PERF_SCALING_TIMEOUT_S  cap for one launch (default by N: 600 for
-                            N <= 1000, 3000 for 3000, 3600 for 10000)
-    PERF_ACTION_TIMEOUT_S   cap for waiting on one action, default 180
+    PERF_SCALING_TIMEOUT_S  cap for one launch, default 900 (15 min)
+    PERF_ACTION_TIMEOUT_S   cap for waiting on one action, default 120
     PERF_FRAMES             frames per gesture, default 60
     PERF_SCALING_IDLE_S     the idle CPU window, default 10
     PERF_SCALING_OUT        the JSON, default
@@ -49,7 +48,7 @@ import scaling_fixture as fixture
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULT_OUT = ROOT / "docs" / "perf" / "many-shapes-baseline.json"
-LAUNCH_TIMEOUT_S = {10000: 3600, 3000: 3000}
+LAUNCH_TIMEOUT_S = {}
 #: The order ui_scaling.py runs them in; the ones a launch lacks are
 #: marked missing.
 ACTIONS = (
@@ -120,15 +119,16 @@ def launch(helpers, scratch, n, run_index):
             "PERF_OUT": str(out),
             "PERF_SCENE": str(scene),
             "PERF_N": str(n),
+            "PERF_STACKS": str(scratch / f"n{n}-run{run_index}.stacks"),
             "PERF_FRAMES": os.environ.get("PERF_FRAMES", "60"),
             "PERF_ACTION_TIMEOUT_S": os.environ.get(
-                "PERF_ACTION_TIMEOUT_S", "180"
+                "PERF_ACTION_TIMEOUT_S", "120"
             ),
         }
     )
     cap = float(
         os.environ.get("PERF_SCALING_TIMEOUT_S")
-        or LAUNCH_TIMEOUT_S.get(n, 600)
+        or LAUNCH_TIMEOUT_S.get(n, 900)
     )
     started = time.monotonic()
     proc = subprocess.Popen(
@@ -140,10 +140,15 @@ def launch(helpers, scratch, n, run_index):
         stderr=subprocess.STDOUT,
     )
     killed = False
+    stacks = scratch / f"n{n}-run{run_index}.stacks"
+    stacks.unlink(missing_ok=True)
     try:
         log, _ = proc.communicate(timeout=cap)
     except subprocess.TimeoutExpired:
         killed = True
+        # Where it stands: every thread's stack, then the kill.
+        os.kill(proc.pid, signal.SIGUSR1)
+        time.sleep(2)
         # Only the group this launch started.
         os.killpg(proc.pid, signal.SIGKILL)
         log, _ = proc.communicate()
@@ -156,6 +161,8 @@ def launch(helpers, scratch, n, run_index):
     record = json.loads(out.read_text(encoding="utf-8"))
     record["wall_s"] = wall
     record["killed_at_s"] = cap if killed else None
+    if killed and stacks.exists():
+        record["stuck_stacks_tail"] = stacks.read_text(errors="replace")[:6000]
     return record
 
 

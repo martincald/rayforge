@@ -35,7 +35,7 @@ preview toggle, and the project open/save paths.
 
 $PERF_ACTIONS (comma list) restricts the actions; an action's
 prerequisites are not run, so a subset is for debugging.
-$PERF_ACTION_TIMEOUT_S (default 300) caps the wait for each.
+$PERF_ACTION_TIMEOUT_S (default 120) caps the wait for each.
 $PERF_STACKS=<file>: `kill -USR1 <app pid>` appends every thread's stack
 to it (faulthandler), to see where a frozen run stands.
 """
@@ -75,7 +75,7 @@ N = int(os.environ["PERF_N"])
 FRAMES = int(os.environ.get("PERF_FRAMES", "60"))
 IDLE_S = float(os.environ.get("PERF_SCALING_IDLE_S", "10"))
 ONLY = {a for a in os.environ.get("PERF_ACTIONS", "").split(",") if a.strip()}
-TIMEOUT_S = float(os.environ.get("PERF_ACTION_TIMEOUT_S", "300"))
+TIMEOUT_S = float(os.environ.get("PERF_ACTION_TIMEOUT_S", "120"))
 OUT = Path(os.environ["PERF_OUT"])
 ZOOM_STEP = 1.012
 COPY_COUNT = 100
@@ -227,6 +227,9 @@ def action(name, fn, always=False):
     if ONLY and name not in ONLY and not always:
         return
     reset_peak()
+    # What a killed launch was doing (scaling.py reads it).
+    results["in_progress"] = {"action": name, "since": time.time()}
+    flush()
     depth0 = history_depth()
     t0 = time.perf_counter()
     record = {}
@@ -258,6 +261,7 @@ def action(name, fn, always=False):
     record["rss_tree_mb"] = rss_tree_mb()
     record["workpieces"] = on_main(lambda: len(editor.doc.all_workpieces))
     results["actions"][name] = record
+    results.pop("in_progress", None)
     flush()
     print(f"[scaling n={N}] {name}: {json.dumps(record)[:300]}", flush=True)
     # What the next action starts from: nothing pending.
@@ -387,7 +391,7 @@ def import_scene():
 
     def go():
         on_main(start)
-        settled = wait_settled(timeout_s=max(TIMEOUT_S, 1800))
+        settled = wait_settled(timeout_s=TIMEOUT_S)
         on_main(editor.file.items_imported.disconnect, on_imported)
         if settled is False:
             raise TimeoutError("import never settled")
