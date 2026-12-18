@@ -27,6 +27,7 @@ On each debounced rebuild:
 from __future__ import annotations
 
 import logging
+import threading
 import weakref
 from collections.abc import Callable
 from gettext import gettext as _
@@ -104,9 +105,7 @@ def _audit_job_ops(ops: Any, step_uids: list[str]) -> None:
     starts = {
         ops.layer_uid(i): i for i in ops.indices_of(CommandType.LAYER_START)
     }
-    ends = {
-        ops.layer_uid(i): i for i in ops.indices_of(CommandType.LAYER_END)
-    }
+    ends = {ops.layer_uid(i): i for i in ops.indices_of(CommandType.LAYER_END)}
     for uid in step_uids:
         start, end = starts.get(uid), ends.get(uid)
         if start is None or end is None or end < start:
@@ -204,10 +203,15 @@ class IntentController:
         self._auto_rebuild: bool = True
         self._data_stale_flag: bool = False
         # Node keys currently reported as active by ``on_batch_progress``
-        # mapped to their translated status message, in first-seen order.
+        # mapped to their raw payload (translated when shown), first seen first.
         # Completed nodes are removed via the ``\t{key}`` completion
         # payload so a few parallel tasks can be shown at once.
         self._active_progress: dict[str, str] = {}
+        # Progress messages posted by the worker threads and not yet
+        # folded in; one main-thread drain callback is armed at a time.
+        self._progress_lock = threading.Lock()
+        self._progress_queue: list[tuple[float, str]] = []
+        self._progress_armed = False
         # Flat map from node key back to the originating :class:`DocItem`
         # for DOM reattachment.  Rebuilt on every successful
         # ``IntentBuilder.build`` call.
@@ -640,44 +644,72 @@ class IntentController:
         thread, where the key is translated into a user-facing status
         message.
         """
-        self._task_manager.schedule_on_main_thread(
-            self._update_rebuild_progress, fraction, message
-        )
+        with self._progress_lock:
+            self._progress_queue.append((fraction, message))
+            if self._progress_armed:
+                return
+            self._progress_armed = True
+        self._task_manager.schedule_on_main_thread(self._drain_progress)
 
-    def _update_rebuild_progress(self, fraction: float, key: str) -> None:
+    def _drain_progress(self) -> None:
+        """Fold every progress message posted since the last drain.
+
+        Runs on the application main thread. A rebuild of N nodes sends
+        about fifteen messages per node from the worker threads; one
+        main-thread callback per message (each a status translation, a
+        task update and a ``tasks_updated`` fan-out) kept the main loop
+        busy for as long as the pipeline ran. The messages are folded in
+        arrival order, so the window of active nodes ends exactly as it
+        would have after each of them in turn, and the task and
+        ``progress_changed`` get one update per drain, with the latest
+        fraction.
+        """
+        with self._progress_lock:
+            batch = self._progress_queue
+            self._progress_queue = []
+            self._progress_armed = False
+        if batch:
+            self._update_rebuild_progress_batch(batch)
+
+    def _update_rebuild_progress_batch(
+        self, batch: list[tuple[float, str]]
+    ) -> None:
         """Update the ``intent-rebuild`` task with progress and status.
 
         Runs on the application main thread.  The batch progress
-        payload is folded into a small window of currently-active node
+        payloads are folded into a small window of currently-active node
         keys so that a few parallel tasks can be shown at once:
 
         * ``{key}`` or ``{key}\\t{activity}`` marks a node as active;
         * ``\\t{key}`` (a completion marker) removes that node;
         * ``""`` (the final tick) clears the whole window.
 
-        Each key is translated into a translatable status message and
-        pushed into the rebuild :class:`Task` so the UI can display it.
-        The :attr:`progress_changed` signal is still emitted with the
-        bare node key for backward compatibility with existing
-        listeners.
+        The window holds the raw payloads; each is translated into a
+        status message only when the window is shown, and only the
+        few that are (the translation looks up a catalog). The result
+        is pushed into the rebuild :class:`Task` so the UI can display
+        it.  The :attr:`progress_changed` signal is still emitted with
+        the bare node key of the last payload for backward compatibility
+        with existing listeners.
         """
         task = self._rebuild_task
-        if not key:
-            self._active_progress.clear()
-            node_key = ""
-        elif key.startswith("\t"):
-            self._active_progress.pop(key[1:], None)
-            node_key = ""
-        else:
-            node_key, _sep, _detail = key.partition("\t")
-            if node_key:
-                self._active_progress[node_key] = status_message_for_key(
-                    key, self._workpieces_by_uid, self._steps_by_uid
-                )
-                if len(self._active_progress) > MAX_ACTIVE_PROGRESS_KEYS:
-                    self._active_progress.pop(
-                        next(iter(self._active_progress))
-                    )
+        fraction = batch[-1][0]
+        node_key = ""
+        for _fraction, key in batch:
+            if not key:
+                self._active_progress.clear()
+                node_key = ""
+            elif key.startswith("\t"):
+                self._active_progress.pop(key[1:], None)
+                node_key = ""
+            else:
+                node_key, _sep, _detail = key.partition("\t")
+                if node_key:
+                    self._active_progress[node_key] = key
+                    if len(self._active_progress) > MAX_ACTIVE_PROGRESS_KEYS:
+                        self._active_progress.pop(
+                            next(iter(self._active_progress))
+                        )
         if task is not None:
             task.update(
                 progress=fraction,
@@ -692,13 +724,19 @@ class IntentController:
         active nodes are summarised as a ``(+N more)`` suffix so the
         overlay stays compact while still hinting at parallel work.
         """
-        items = list(self._active_progress.values())
-        if not items:
+        keys = list(self._active_progress.values())
+        if not keys:
             return ""
-        text = "\n".join(items[:ACTIVE_PROGRESS_DISPLAY_LIMIT])
-        if len(items) > ACTIVE_PROGRESS_DISPLAY_LIMIT:
+        items = [
+            status_message_for_key(
+                key, self._workpieces_by_uid, self._steps_by_uid
+            )
+            for key in keys[:ACTIVE_PROGRESS_DISPLAY_LIMIT]
+        ]
+        text = "\n".join(items)
+        if len(keys) > ACTIVE_PROGRESS_DISPLAY_LIMIT:
             text += "\n" + _("(+{n} more)").format(
-                n=len(items) - ACTIVE_PROGRESS_DISPLAY_LIMIT
+                n=len(keys) - ACTIVE_PROGRESS_DISPLAY_LIMIT
             )
         return text
 

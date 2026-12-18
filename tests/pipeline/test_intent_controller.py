@@ -655,6 +655,135 @@ def test_batch_progress_final_tick_clears_window(
     ctrl.shutdown()
 
 
+class _ProgressTask:
+    def __init__(self):
+        self.updates: list[tuple] = []
+
+    def update(self, progress=None, message=None):
+        self.updates.append((progress, message))
+
+
+def _drain_all(idle_calls):
+    while idle_calls:
+        fn, args = idle_calls.pop(0)
+        fn(*args)
+
+
+def test_batch_progress_is_one_main_thread_callback_per_burst(
+    monkeypatch, isolated_machine
+):
+    idle_calls: list = []
+    ctrl, _wp, _step = _make_controller_for_completed_test(
+        monkeypatch, idle_calls=idle_calls, machine=isolated_machine
+    )
+    task = _ProgressTask()
+    ctrl._rebuild_task = task
+    seen = []
+
+    def on_progress(sender, **kw):
+        seen.append(kw)
+
+    ctrl.progress_changed.connect(on_progress)
+
+    for i in range(500):
+        ctrl._on_batch_progress(i / 1000, "job:encode")
+    assert len(idle_calls) == 1
+    _drain_all(idle_calls)
+    # One task update with the latest fraction, one signal.
+    assert task.updates == [(0.499, "Generating machine code")]
+    assert seen == [{"fraction": 0.499, "message": "job:encode"}]
+
+    # The next burst arms a new drain.
+    ctrl._on_batch_progress(1.0, "")
+    ctrl._on_batch_progress(1.0, "")
+    assert len(idle_calls) == 1
+    _drain_all(idle_calls)
+    assert task.updates[-1] == (1.0, "")
+    ctrl.shutdown()
+
+
+def test_batch_progress_folding_equals_one_message_at_a_time(
+    monkeypatch, isolated_machine
+):
+    import random
+
+    keys = ["job", "job:encode", "job:machinexform"]
+    rng = random.Random(7)
+    for _ in range(60):
+        msgs = []
+        for i in range(rng.randrange(1, 40)):
+            k = rng.choice(keys)
+            kind = rng.random()
+            if kind < 0.25:
+                msgs.append((i / 50, "\t" + k))
+            elif kind < 0.3:
+                msgs.append((i / 50, ""))
+            elif kind < 0.5:
+                msgs.append((i / 50, k + "\tcontour: assemble"))
+            else:
+                msgs.append((i / 50, k))
+
+        one_calls: list = []
+        one, _w, _s = _make_controller_for_completed_test(
+            monkeypatch, idle_calls=one_calls, machine=isolated_machine
+        )
+        folded_calls: list = []
+        folded, _w2, _s2 = _make_controller_for_completed_test(
+            monkeypatch, idle_calls=folded_calls, machine=isolated_machine
+        )
+        one_task, folded_task = _ProgressTask(), _ProgressTask()
+        one._rebuild_task = one_task
+        folded._rebuild_task = folded_task
+        for fraction, key in msgs:
+            one._update_rebuild_progress_batch([(fraction, key)])
+            folded._on_batch_progress(fraction, key)
+        _drain_all(folded_calls)
+
+        assert folded_task.updates[-1] == one_task.updates[-1]
+        assert folded._active_progress == one._active_progress
+        assert len(folded_task.updates) == 1
+        one.shutdown()
+        folded.shutdown()
+
+
+def test_batch_progress_from_many_threads_loses_nothing(
+    monkeypatch, isolated_machine
+):
+    import threading
+
+    idle_calls: list = []
+    ctrl, _wp, _step = _make_controller_for_completed_test(
+        monkeypatch, idle_calls=idle_calls, machine=isolated_machine
+    )
+    task = _ProgressTask()
+    ctrl._rebuild_task = task
+    barrier = threading.Barrier(8)
+
+    def post(n):
+        barrier.wait()
+        for i in range(500):
+            ctrl._on_batch_progress(0.5, f"workpiece:w{n}:s\t")
+        # Each thread ends with its own completion marker.
+        ctrl._on_batch_progress(0.5, f"\tworkpiece:w{n}:s")
+
+    threads = [threading.Thread(target=post, args=(n,)) for n in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    total = 0
+    while idle_calls:
+        total += 1
+        fn, args = idle_calls.pop(0)
+        fn(*args)
+    assert 1 <= total <= 8 * 501
+    assert not ctrl._progress_queue and not ctrl._progress_armed
+    # Every node was marked active and then completed: window empty.
+    assert ctrl._active_progress == {}
+    assert task.updates[-1] == (0.5, "")
+    ctrl.shutdown()
+
+
 def test_on_completed_with_warnings_emits_pipeline_warnings(
     monkeypatch, isolated_machine
 ):
