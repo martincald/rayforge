@@ -78,6 +78,8 @@ IDLE_S = float(os.environ.get("PERF_SCALING_IDLE_S", "10"))
 ONLY = {a for a in os.environ.get("PERF_ACTIONS", "").split(",") if a.strip()}
 TIMEOUT_S = float(os.environ.get("PERF_ACTION_TIMEOUT_S", "120"))
 OUT = Path(os.environ["PERF_OUT"])
+_sd = os.environ.get("PERF_STALLDUMP")
+STALLDUMP_FILE = open(_sd, "a", encoding="utf-8") if _sd else None  # noqa: SIM115
 ZOOM_STEP = 1.012
 COPY_COUNT = 100
 ARRAY_UNIT = 20
@@ -107,12 +109,46 @@ def _count_calls(owner, name, label):
     setattr(owner, name, wrapper)
 
 
+_slow_calls = []  # (label, start, end, thread) of calls over 20 ms
+
+
+def _time_calls(owner, name, label, min_s=0.02):
+    """Calls of owner.name that take over min_s: where the GIL may be held."""
+    orig = getattr(owner, name, None)
+    if orig is None:  # the build under test does not have it
+        return
+
+    def wrapper(*args, **kwargs):
+        t0 = time.perf_counter()
+        try:
+            return orig(*args, **kwargs)
+        finally:
+            t1 = time.perf_counter()
+            if t1 - t0 > min_s:
+                _slow_calls.append(
+                    (label, t0, t1, threading.current_thread().name)
+                )
+
+    setattr(owner, name, wrapper)
+
+
 def _install_counters():
+    from raygeo.cnc.execution.intent import Intent
+
+    import swiftcut.pipeline.intent_controller as ic
+    from swiftcut.pipeline.intent_builder import IntentBuilder
     from swiftcut.pipeline.intent_controller import IntentController
     from swiftcut.pipeline.pipeline import Pipeline
     from swiftcut.pipeline.view.view_manager import ViewManager
     from swiftcut.shared.tasker.manager import TaskManager
 
+    _time_calls(ic, "create_intent_from_nodes", "create_intent")
+    _time_calls(ic, "run_intent", "run_intent")
+    _time_calls(Intent, "update", "intent_update")
+    _time_calls(IntentBuilder, "build", "builder_build")
+    _time_calls(IntentController, "_on_completed", "on_completed_slow")
+    _time_calls(IntentController, "_drain_progress", "drain_progress")
+    _time_calls(IntentController, "_reattach", "reattach_slow")
     _count_calls(IntentController, "_on_completed", "on_completed")
     _count_calls(IntentController, "_reattach", "reattach")
     _count_calls(Pipeline, "_on_wp_output", "wp_output")
@@ -120,6 +156,14 @@ def _install_counters():
     _count_calls(
         ViewManager, "_request_view_render_internal", "view_render_run"
     )
+    from swiftcut.ui_gtk.mainwindow import MainWindow
+    from swiftcut.ui_gtk.shared.progress_bar import ProgressBar
+
+    _count_calls(
+        TaskManager, "_emit_tasks_updated_unsafe", "tasks_updated_emit"
+    )
+    _count_calls(MainWindow, "_update_actions_and_ui", "update_actions_ui")
+    _count_calls(ProgressBar, "_on_tasks_updated", "progress_bar_update")
     _count_calls(TaskManager, "schedule_on_main_thread", "main_cb")
     _count_main_cb_sources(TaskManager)
     from swiftcut.shared.gcodeedit.editor import GcodeEditor
@@ -148,6 +192,7 @@ def _count_main_cb_sources(owner):
 _install_counters()
 results = {"n": N, "actions": {}}
 dirty = False
+dump_armed = False
 
 
 # ------------------------------------------------------------ plumbing
@@ -169,6 +214,14 @@ class Watchdog:
 
     def _tick(self):
         self.ticks.append(time.perf_counter())
+        if STALLDUMP_FILE is not None and dump_armed:
+            # faulthandler's own thread dumps every thread's stack when
+            # the main loop has not ticked for 80 ms (needs no GIL, so it
+            # shows who is inside a C call that holds it).
+            faulthandler.cancel_dump_traceback_later()
+            faulthandler.dump_traceback_later(
+                0.08, repeat=True, file=STALLDUMP_FILE
+            )
         return GLib.SOURCE_CONTINUE
 
     def longest(self, start, end):
@@ -513,6 +566,11 @@ def action(name, fn, always=False):
     if ONLY and name not in ONLY and not always:
         return
     reset_peak()
+    global dump_armed
+    dump_armed = name != "import"
+    if STALLDUMP_FILE is not None:
+        STALLDUMP_FILE.write(f"### action {name}\n")
+        STALLDUMP_FILE.flush()
     if sampler:
         sampler.current = name
     # What a killed launch was doing (scaling.py reads it).
@@ -539,6 +597,17 @@ def action(name, fn, always=False):
         if sampler:
             record["stall_window"] = list(watchdog.last_gap)
         record["paint_frames"], record["paint_ms"] = paint.between(t0, end)
+        record["slow_calls"] = [
+            [
+                c[0],
+                round(c[1], 3),
+                round(c[2], 3),
+                round((c[2] - c[1]) * 1000),
+                c[3],
+            ]
+            for c in _slow_calls
+            if t0 <= c[1] <= end + 0.25
+        ][:40]
         record["slow_frames"] = [
             [round(x, 1) for x in f[1:]] + [round(f[0], 3)]
             for f in paint.slow
@@ -1183,6 +1252,8 @@ def auto_layout():
 
 def main():
     global watchdog, paint, sampler
+    if os.environ.get("PERF_SWITCH_INTERVAL"):
+        sys.setswitchinterval(float(os.environ["PERF_SWITCH_INTERVAL"]))
     if os.environ.get("PERF_SAMPLER"):
         sampler = Sampler(os.environ["PERF_SAMPLER"])
     stacks = os.environ.get("PERF_STACKS")
