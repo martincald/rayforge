@@ -392,11 +392,8 @@ class LayerColumn(Gtk.Box):
             self.listbox.append(row)
 
     def update_row_selection(self, selected_uids: set):
-        self._selected_uids = {
-            uid
-            for uid in selected_uids
-            if uid in {i.uid for i in self._ordered_items}
-        }
+        own_uids = {i.uid for i in self._ordered_items}
+        self._selected_uids = {uid for uid in selected_uids if uid in own_uids}
         if self._selected_uids:
             for item in reversed(self._ordered_items):
                 if item.uid in self._selected_uids:
