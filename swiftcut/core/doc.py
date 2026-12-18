@@ -507,8 +507,18 @@ class Doc(DocItem):
         if old_active_layer is not self.active_layer:
             self.active_layer_changed.send(self)
 
+    def iter_workpieces(self) -> Iterator[WorkPiece]:
+        """Lazily yields every WorkPiece in the tree (no list is built)."""
+        stack = list(reversed(self.children))
+        while stack:
+            item = stack.pop()
+            if isinstance(item, WorkPiece):
+                yield item
+            stack.extend(reversed(item.children))
+
     def has_workpiece(self):
-        return bool(self.all_workpieces)
+        # Stops at the first workpiece instead of listing all N.
+        return next(self.iter_workpieces(), None) is not None
 
     def has_result(self):
         # A result is possible if there's a workpiece and at least one

@@ -171,17 +171,19 @@ class WorkPieceElement(CanvasElement):
         self.data.transform_changed.connect(self._on_transform_changed)
         registry.register(self)
 
+        # Senders are workpiece uids (blinker keys str senders by value),
+        # so a send reaches only this workpiece's element, not all N.
         self.view_manager.source_artifact_ready.connect(
-            self._on_source_artifact_ready
+            self._on_source_artifact_ready, sender=self.data.uid
         )
         self.view_manager.view_artifact_updated.connect(
-            self._on_view_artifact_updated
+            self._on_view_artifact_updated, sender=self.data.uid
         )
         self.view_manager.view_artifact_created.connect(
-            self._on_view_artifact_created
+            self._on_view_artifact_created, sender=self.data.uid
         )
         self.view_manager.generation_finished.connect(
-            self._on_view_generation_finished
+            self._on_view_generation_finished, sender=self.data.uid
         )
 
         # Track the last known model size to detect size changes even when
@@ -1051,16 +1053,16 @@ class WorkPieceElement(CanvasElement):
         self.data.updated.disconnect(self._on_model_content_changed)
         self.data.transform_changed.disconnect(self._on_transform_changed)
         self.view_manager.source_artifact_ready.disconnect(
-            self._on_source_artifact_ready
+            self._on_source_artifact_ready, sender=self.data.uid
         )
         self.view_manager.view_artifact_updated.disconnect(
-            self._on_view_artifact_updated
+            self._on_view_artifact_updated, sender=self.data.uid
         )
         self.view_manager.view_artifact_created.disconnect(
-            self._on_view_artifact_created
+            self._on_view_artifact_created, sender=self.data.uid
         )
         self.view_manager.generation_finished.disconnect(
-            self._on_view_generation_finished
+            self._on_view_generation_finished, sender=self.data.uid
         )
         self.clear_all_ops_caches()
         registry.unregister(self.data.uid)

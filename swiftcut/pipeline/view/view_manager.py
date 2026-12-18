@@ -430,7 +430,9 @@ class ViewManager:
         if not doc:
             return
 
-        workpiece_exists = any(
+        # Fast path: a workpiece still attached to this doc is in it
+        # (O(depth)); only a detached one needs the full scan.
+        workpiece_exists = workpiece.doc is doc or any(
             wp.uid == workpiece.uid for wp in doc.all_workpieces
         )
         if not workpiece_exists:
@@ -482,8 +484,10 @@ class ViewManager:
 
             self.request_view_render(workpiece.uid, step_uid=step.uid)
 
+            # Sender is the workpiece uid: each canvas element connects
+            # with sender=its uid, so only that element is called.
             self.source_artifact_ready.send(
-                self,
+                workpiece.uid,
                 step=step,
                 workpiece=workpiece,
                 handle=wp_handle,
@@ -745,7 +749,7 @@ class ViewManager:
             f"workpiece_uid={workpiece_uid}"
         )
         self.view_artifact_created.send(
-            self,
+            workpiece_uid,
             step_uid=step_uid,
             workpiece_uid=workpiece_uid,
             handle=handle,
@@ -761,7 +765,7 @@ class ViewManager:
     ):
         """Callback for when a rendering task finishes."""
         self.generation_finished.send(
-            self,
+            workpiece_uid,
             key=key,
             workpiece_uid=workpiece_uid,
             step_uid=step_uid,
