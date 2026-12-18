@@ -69,9 +69,9 @@ Numbers (stall ms; frame p95 ms), before -> after, medians of 3 launches:
 | rubber_band stall | 18 -> 17 | 38 -> 27 | 339 -> 70 |
 | rubber_band frame p95 | 16 -> 12 | 36 -> 22 | 95 -> 64 |
 | select_all stall | 17 -> 19 | 43 -> 46 | 118 -> 114 |
-Targets met: nudge, rubber_band and select_all stalls at 1000 (<= 100 ms: nudge 145 is not, see below) and 3000 (< 250 ms): rubber_band, select_all, nudge. NOT met:
-drag_all stall 112 ms at 1000 and 338 at 3000, nudge 145 ms at 1000 (it follows drag_all's undo, so the pipeline rebuild of that is still running:
-an `intent_controller._worker` thread, pure Python, holds the GIL; R2/R3 own it), and the frame p95 targets (drag 51 ms vs 12; rubber band 64 ms vs 16 at 3000).
+Targets met (stall < 100 ms at 1000, < 250 ms at 3000): select_all and rubber_band at both sizes; nudge at 3000 (192). NOT met:
+drag_all stall 112 ms at 1000 and 338 at 3000, nudge 145 ms at 1000 (it runs after drag_all's undo, so that rebuild is still going: an
+`intent_controller._worker` thread, pure Python, holds the GIL; R2/R3 own it), and the frame p95 targets (drag 51 ms vs 12; rubber band 64 ms vs 16 at 3000).
 Frame cost, measured: at N=3000 `draw_frame` is 29 ms with everything selected, 19-24 ms with nothing selected (draw_bench), on top of ~8 ms of GTK
 (N=100 frame). `PERF_EXPERIMENT`: no `_draw_ops` 17.5 / 9.3 ms, no base-image paint 19.5 / 11.7 ms, so about 4-5 us per element for each of the two
 Cairo paints on 1-2 px surfaces plus ~2 us of Python transform/clip per element: the O(N) frame is per-element Python+Cairo calls, not one hot spot.
