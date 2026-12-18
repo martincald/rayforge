@@ -341,11 +341,10 @@ def _place(
     tx, ty = target
     hw, hh = (x1 - x0) / 2, (y1 - y0) / 2
 
-    def cost(x, y):
-        # The frame's box when the outlines' box centres on (x, y).
-        return _pile_costs(
-            pile, x - hw - left, y - hh - bottom, x + hw + right, y + hh + top
-        )
+    # The frame's box when the outlines' box centres on (x, y).
+    cost = None
+    if pile is not None:
+        cost = _PileCost(pile, hw, hh, left, bottom, right, top)
 
     return find_position(
         outlines,
@@ -353,7 +352,7 @@ def _place(
         (bx + left, by + bottom, bw - left - right, bh - bottom - top),
         (tx + (left - right) / 2, ty + (bottom - top) / 2),
         clearance,
-        cost=None if pile is None else cost,
+        cost=cost,
         flush=flush,
     )
 
@@ -368,7 +367,49 @@ def _pile_costs(pile: Box, x0, y0, x1, y1) -> tuple:
     px0, py0, px1, py1 = pile
     w = np.maximum(px1, x1) - np.minimum(px0, x0)
     h = np.maximum(py1, y1) - np.minimum(py0, y0)
-    return (w * h + _SQUARE_WEIGHT * np.maximum(w, h) ** 2,)
+    return (_combine(w, h),)
+
+
+def _combine(w, h):
+    """The cost from the width and height of the box around the pile."""
+    return w * h + _SQUARE_WEIGHT * np.maximum(w, h) ** 2
+
+
+class _PileCost:
+    """
+    find_position's cost of centring the outlines' box on (x, y): the
+    pile's costs (see _pile_costs) with the frame's box added, which
+    lies hw + left, ... around (x, y). The width of the box around the
+    pile depends on x alone and its height on y alone, and the cost
+    does not fall with either: see `axes`.
+    """
+
+    def __init__(self, pile: Box, hw, hh, left, bottom, right, top):
+        self.pile = pile
+        self.margins = (hw, hh, left, bottom, right, top)
+
+    def __call__(self, x, y):
+        hw, hh, left, bottom, right, top = self.margins
+        return _pile_costs(
+            self.pile,
+            x - hw - left,
+            y - hh - bottom,
+            x + hw + right,
+            y + hh + top,
+        )
+
+    def axes(self, xs, ys):
+        """
+        The widths for xs and the heights for ys, and the cost from a
+        width and a height: what find_position needs to rank cells
+        without a cost for every cell of the grid (see
+        engine.find_position).
+        """
+        hw, hh, left, bottom, right, top = self.margins
+        px0, py0, px1, py1 = self.pile
+        w = np.maximum(px1, xs + hw + right) - np.minimum(px0, xs - hw - left)
+        h = np.maximum(py1, ys + hh + top) - np.minimum(py0, ys - hh - bottom)
+        return w, h, _combine
 
 
 def _union(a: Box, b: Box) -> Box:
