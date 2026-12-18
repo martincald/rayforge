@@ -19,6 +19,7 @@ from raygeo.geo.types import Rect
 
 from ..core.group import Group
 from ..core.item import DocItem
+from ..core.item_group import AddItemGroupCommand, copy_groups, map_copy_uids
 from ..core.undo import ListItemCommand
 from ..core.workpiece import WorkPiece
 from .array import ArrayParams, make_array_strategy
@@ -133,12 +134,15 @@ class ArrayCmd:
 
         history = self._editor.history_manager
         created: list[DocItem] = []
+        groups = self._editor.doc.item_groups
+        sources = groups.contained(item.uid for item in top_level)
 
         with history.transaction(_("Create Array")) as t:
             for delta in deltas:
                 if _is_identity(delta):
                     # The original selection occupies this cell.
                     continue
+                uid_map: dict[str, str] = {}
                 for item in top_level:
                     layer = _get_item_layer(item)
                     if layer is None:
@@ -156,6 +160,10 @@ class ArrayCmd:
                     )
                     t.execute(cmd)
                     created.append(copy)
+                    map_copy_uids(item, copy, uid_map)
+                # Each instance of a group is a group of its own.
+                for group in copy_groups(sources, uid_map):
+                    t.execute(AddItemGroupCommand(groups, group))
         return created
 
     @staticmethod

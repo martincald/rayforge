@@ -484,3 +484,23 @@ class TestEditingInsideAGroup:
         # About its own centre, then to the left edge, alone.
         assert x_a == pytest.approx(10.0)
         assert on_b.matrix == b_matrix
+
+
+class TestCopiesOfAGroup:
+    def test_a_pasted_group_is_a_group_in_the_column_and_selected(self, win):
+        layer = win.doc_editor.doc.active_layer
+        a = _shape(layer, (10, 10))
+        b = _shape(layer, (50, 50))
+        group = win.doc_editor.group.group_items([a, b])
+        _iterate()
+        win.surface.select_items([a, b])
+        win.on_menu_copy(None, None)
+        win.on_paste_requested(None)
+        _iterate()
+
+        groups = list(win.doc_editor.doc.item_groups)
+        assert len(groups) == 2 and groups[0] is group
+        new_items = win.doc_editor.doc.item_groups.items_of(groups[1])
+        assert len(new_items) == 2
+        assert set(win.surface.get_selected_items()) == set(new_items)
+        assert win.surface._unit_of(new_items[0]) is groups[1]

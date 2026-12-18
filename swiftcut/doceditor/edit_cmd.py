@@ -11,6 +11,12 @@ from typing import (
 from raygeo.geo import Geometry, Matrix, Move
 
 from ..core.item import DocItem
+from ..core.item_group import (
+    AddItemGroupCommand,
+    ItemGroup,
+    copy_groups,
+    map_copy_uids,
+)
 from ..core.stock import StockItem
 from ..core.undo import (
     ChangePropertyCommand,
@@ -37,6 +43,10 @@ class EditCmd:
         self._editor = editor
         # Module-level state for the clipboard is now instance state
         self._clipboard_snapshot: list[dict] = []
+        # The groups wholly inside the copied items, and each item's
+        # layer, by the items' uids at the time of the copy.
+        self._clipboard_groups: list[dict] = []
+        self._clipboard_layers: dict[str, str] = {}
         self._paste_counter = 0
         self._paste_increment_mm: tuple[float, float] = (10.0, -10.0)
 
@@ -59,6 +69,22 @@ class EditCmd:
             ).format(name=layer.name),
         )
         return True
+
+    def _source_layer(self, source, fallback: "Layer") -> "Layer":
+        """
+        The layer a copy of a grouped item goes to: its source's (a
+        layer, or the uid of one) if that is still in the document and
+        visible, else the fallback.
+        """
+        for layer in self._editor.doc.layers:
+            if layer is source or layer.uid == source:
+                return layer if layer.visible else fallback
+        return fallback
+
+    def _add_groups(self, t, groups: list[ItemGroup]) -> None:
+        """Adds the groups of a set of copies, in the transaction."""
+        for group in groups:
+            t.execute(AddItemGroupCommand(self._editor.doc.item_groups, group))
 
     def _get_top_level_items(
         self, all_items: Sequence[DocItem]
@@ -93,6 +119,15 @@ class EditCmd:
         top_level_items = self._get_top_level_items(items)
 
         self._clipboard_snapshot = [item.to_dict() for item in top_level_items]
+        groups = self._editor.doc.item_groups.contained(
+            item.uid for item in top_level_items
+        )
+        self._clipboard_groups = [g.to_dict() for g in groups]
+        self._clipboard_layers = {
+            item.uid: layer.uid
+            for item in top_level_items
+            if (layer := getattr(item, "layer", None)) is not None
+        }
         self._paste_counter = 1  # For a copy, the next paste should be offset.
         logger.debug(
             f"Copied {len(self._clipboard_snapshot)} top-level items. "
@@ -128,6 +163,8 @@ class EditCmd:
 
         history = self._editor.history_manager
         newly_pasted_items = []
+        source_layers: dict[str, str] = {}
+        uid_map: dict[str, str] = {}
 
         with history.transaction(_("Paste item(s)")) as t:
             offset_x = self._paste_increment_mm[0] * self._paste_counter
@@ -136,6 +173,7 @@ class EditCmd:
             for item_dict in self._clipboard_snapshot:
                 # Recreate item from dictionary using factory method
                 new_item = DocItem.create_from_dict(item_dict)
+                old_uid = new_item.uid
 
                 # Assign new UIDs to the pasted item and all its children
                 # recursively
@@ -145,6 +183,11 @@ class EditCmd:
                         assign_new_uids(child)
 
                 assign_new_uids(new_item)
+                uid_map[old_uid] = new_item.uid
+                if old_uid in self._clipboard_layers:
+                    source_layers[new_item.uid] = self._clipboard_layers[
+                        old_uid
+                    ]
                 newly_pasted_items.append(new_item)
 
                 # Apply offset to the top-level pasted item's position
@@ -161,15 +204,28 @@ class EditCmd:
             for new_item in newly_pasted_items:
                 new_item.matrix = shift @ new_item.matrix
 
+            # Copies of a group stay on their source layers, and are a
+            # new group of their own.
+            new_groups = copy_groups(
+                (ItemGroup.from_dict(d) for d in self._clipboard_groups),
+                uid_map,
+            )
+            grouped = {uid for g in new_groups for uid in g.member_uids}
             for new_item in newly_pasted_items:
+                layer = target_layer
+                if new_item.uid in grouped:
+                    layer = self._source_layer(
+                        source_layers.get(new_item.uid), target_layer
+                    )
                 command = ListItemCommand(
-                    owner_obj=target_layer,
+                    owner_obj=layer,
                     item=new_item,
                     undo_command="remove_child",
                     redo_command="add_child",
                     name=_("Paste item"),
                 )
                 t.execute(command)
+            self._add_groups(t, new_groups)
 
         # Increment counter for the *next* paste
         self._paste_counter += 1
@@ -195,14 +251,26 @@ class EditCmd:
             return []
 
         top_level_items = self._get_top_level_items(items)
+        uid_map: dict[str, str] = {}
+        source_layers: dict[str, Layer | None] = {}
+        sources = self._editor.doc.item_groups.contained(
+            item.uid for item in top_level_items
+        )
+        grouped = {uid for g in sources for uid in g.member_uids}
 
         with history.transaction(_("Duplicate item(s)")) as t:
             for item in top_level_items:
                 new_item = item.duplicate()
                 newly_duplicated_items.append(new_item)
+                map_copy_uids(item, new_item, uid_map)
+                source_layers[new_item.uid] = getattr(item, "layer", None)
 
                 if isinstance(new_item, StockItem):
                     owner = self._editor.doc
+                elif item.uid in grouped:
+                    owner = self._source_layer(
+                        source_layers[new_item.uid], target_layer
+                    )
                 else:
                     owner = target_layer
 
@@ -214,6 +282,7 @@ class EditCmd:
                     name=_("Duplicate item"),
                 )
                 t.execute(command)
+            self._add_groups(t, copy_groups(sources, uid_map))
 
         return newly_duplicated_items
 

@@ -204,6 +204,31 @@ class ItemGroups:
                 found.setdefault(member.uid, member)
         return list(found.values())
 
+    def contained(self, uids: Iterable[str]) -> list[ItemGroup]:
+        """
+        The groups, in order, whose items are all among the item uids
+        (nested groups too): what a copy of those items takes along.
+        A group with a member outside, or with no item left, is not.
+        """
+        uids = set(uids)
+        candidates: set[str] = set()
+        for uid in uids:
+            parent = self._parents.get(uid)
+            while parent is not None and parent.uid not in candidates:
+                candidates.add(parent.uid)
+                parent = self._parents.get(parent.uid)
+        if not candidates:
+            return []
+        content = self._content()
+        found = []
+        for group in self._groups:
+            if group.uid not in candidates:
+                continue
+            inside = [i.uid for i in self.items_of(group, content)]
+            if inside and uids.issuperset(inside):
+                found.append(group)
+        return found
+
     def to_list(self) -> list[dict]:
         """
         The groups as saved: a group with no item left is not, nor are
@@ -222,6 +247,37 @@ class ItemGroups:
             ]
             saved.append(data)
         return saved
+
+
+def copy_groups(
+    sources: Iterable[ItemGroup], uid_map: dict[str, str]
+) -> list[ItemGroup]:
+    """
+    New groups for one set of copies: one per source group, in order,
+    with its name and members' order, the members being the copies'
+    uids (uid_map: source uid to copy uid) and the new groups for
+    nested ones. A member with no copy is left out.
+    """
+    sources = list(sources)
+    copies = {g.uid: ItemGroup(name=g.name) for g in sources}
+    for source in sources:
+        members = []
+        for uid in source.member_uids:
+            if uid in uid_map:
+                members.append(uid_map[uid])
+            elif uid in copies:
+                members.append(copies[uid].uid)
+        copies[source.uid].member_uids = members
+    return [copies[g.uid] for g in sources]
+
+
+def map_copy_uids(
+    source: DocItem, copy: DocItem, uid_map: dict[str, str]
+) -> None:
+    """Records copy's uid, and its children's, under their sources'."""
+    uid_map[source.uid] = copy.uid
+    for old, new in zip(source.children, copy.children):
+        map_copy_uids(old, new, uid_map)
 
 
 class AddItemGroupCommand(Command):
