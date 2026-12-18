@@ -89,9 +89,9 @@ def atomic_write_yaml(
     and moved into place with :func:`os.replace`. Either the old or the
     new version exists afterwards, never a truncated mix. When
     ``keep_backup`` is set the previous version stays next to the file
-    with a ``.bak`` suffix. Saves are serialized by a lock and render
-    the data when they get it, so the last save to run writes the
-    newest state.
+    with a ``.bak`` suffix. Saves are serialized by a lock. The callers
+    pass a snapshot taken before the call, so of two overlapping saves
+    the one that gets the lock last wins, even if its snapshot is older.
 
     Raises whatever serialization or the filesystem raise; the
     original file is left untouched and no temp file remains.

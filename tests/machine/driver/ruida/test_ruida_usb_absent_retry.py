@@ -135,3 +135,23 @@ async def test_cleanup_stops_the_loop_and_leaves_no_task(usb):
     assert comports.call_count == n
     after = {t for t in asyncio.all_tasks() if not t.done()}
     assert after - before == set()
+
+
+@pytest.mark.asyncio
+async def test_a_busy_port_keeps_the_normal_retry_interval(usb, mocker):
+    """The device is there but held: not "absent", not the 1 s retry."""
+    driver, comports, _ = usb
+    comports.return_value = [_FTDI_PORT]
+    mocker.patch(
+        f"{_USB}.serial.Serial",
+        side_effect=rd.ConnectionError("USB port in use")
+        if hasattr(rd, "ConnectionError")
+        else ConnectionError("USB port in use"),
+    )
+    await driver._connect_implementation()
+    try:
+        assert await _wait_until(lambda: comports.call_count >= 1)
+        await asyncio.sleep(10 * SHORT)
+    finally:
+        await driver.cleanup()
+    assert comports.call_count <= 2  # RECONNECT_INTERVAL is 30 s here

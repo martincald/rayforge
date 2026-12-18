@@ -132,21 +132,22 @@ def test_overlapping_saves_of_one_file_never_fail(tmp_path):
     assert not list(tmp_path.glob("*.tmp"))
 
 
-def test_permissions_are_kept_and_new_files_follow_the_umask(tmp_path):
+def test_permissions_are_kept_and_new_files_follow_the_umask(
+    tmp_path, monkeypatch
+):
     import os
     import stat
 
     target = tmp_path / "m.yaml"
-    old_umask = os.umask(0o022)
-    try:
-        atomic_write_yaml(target, {"a": 1})
-        assert stat.S_IMODE(target.stat().st_mode) == 0o644
+    from swiftcut.shared.util import atomic
 
-        os.chmod(target, 0o664)
-        atomic_write_yaml(target, {"a": 2})
-        assert stat.S_IMODE(target.stat().st_mode) == 0o664
-    finally:
-        os.umask(old_umask)
+    monkeypatch.setattr(atomic, "_UMASK", 0o022)
+    atomic_write_yaml(target, {"a": 1})
+    assert stat.S_IMODE(target.stat().st_mode) == 0o644
+
+    os.chmod(target, 0o664)
+    atomic_write_yaml(target, {"a": 2})
+    assert stat.S_IMODE(target.stat().st_mode) == 0o664
 
 
 def _with_backup(tmp_path):

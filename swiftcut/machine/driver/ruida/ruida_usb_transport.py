@@ -106,6 +106,10 @@ _DRIVER_STORE_GLOB = (
 )
 
 
+class UsbDeviceAbsentError(ConnectionError):
+    """No matching USB device is present (unplugged, or powered off)."""
+
+
 class D2xxNotAvailable(RuntimeError):
     """The FTDI D2XX DLL could not be located or loaded."""
 
@@ -380,7 +384,7 @@ def _select_device_index(
         found = ", ".join(
             f"{d.index}:{d.description!r}/{d.serial!r}" for d in devices
         )
-        raise ConnectionError(
+        raise UsbDeviceAbsentError(
             f"Pinned USB device {pinned_serial!r} not found. D2XX "
             f"devices present: {found or 'none'}"
         )
@@ -447,7 +451,7 @@ def _select_vcp_device(
     so a wrong-default connection is never silent.
     """
     if not devices:
-        raise ConnectionError(
+        raise UsbDeviceAbsentError(
             "No FTDI USB device (VID 0x0403) found. Check that the "
             "laser's USB cable is plugged in and the controller is on."
         )
@@ -459,7 +463,7 @@ def _select_vcp_device(
         for d in devices:
             if d.serial == pinned_serial:
                 return d
-        raise ConnectionError(
+        raise UsbDeviceAbsentError(
             f"Pinned USB device {pinned_serial!r} not found. FTDI "
             f"devices present: {listing}"
         )

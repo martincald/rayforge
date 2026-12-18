@@ -9,8 +9,10 @@ Nothing new that is GPL or AGPL, no raygeo change (still `==1.38.3`),
 no removed feature came back, no laser or network device was contacted
 (mock transports, fixtures and the simulator only).
 
-**Full suite on this branch:** the final `pixi run test` gave 7278
-passed, 3 skipped, 3 xfailed, 0 failed (74 s). An earlier run had one
+**Full suite on this branch:** `pixi run test` after the Codex fixes
+gave 7286 passed, 3 skipped, 3 xfailed, 0 failed (74 s); the last small
+change (the USB error type, below) was followed by `tests/machine`
+(2610 passed). An earlier run had one
 failure, a real race in the atomic save port (see Package C, atomic
 saves), fixed in `a18831263`.
 
@@ -301,6 +303,10 @@ distributed outside the school. I changed nothing.
 
 ## Codex review (atomic saves, USB retry, bench scheduler)
 
+Also open from the review: the permissions of a new `.bak` follow the
+file; a failed `os.replace` on a read-only target on Windows is not
+retried.
+
 Fixed (commit `87f710a82` for saves, the `fix(perf)` commit after it for
 the bench), each in code that has tests or a smoke run:
 - Recovery could race a save and restore a stale backup: recovery now
@@ -312,24 +318,32 @@ the bench), each in code that has tests or a smoke run:
   replace fails.
 - Empty and non-UTF-8 main files skipped recovery: they now recover
   (an empty file with no backup still loads as empty, as before).
-- The write lock now also covers serialising, so the last save to run
-  writes the newest state.
 - Bench: a slot lost when pinning fails, a simulator left running when
   the app failed to start, a half-written `results.json` after a kill,
   stale numbers left on disk when a run is killed during its first step,
   an empty D-Bus address accepted, an `IndexError` on an odd core layout,
   and two bench runs at once (the second now stops with a message).
+  These bench fixes came after the validated run and have only a short
+  smoke run behind them (156 s, one run per step), not a new validation.
 
 Not fixed, listed so they are not forgotten:
+- Overlapping saves of one file: the lock orders the writes, but the
+  callers (`config.py`, `manager.py`) pass a snapshot taken before the
+  call, so a save with an older snapshot that gets the lock last can
+  overwrite a newer one. Not seen in practice; the fix is to take the
+  snapshot under the same lock.
 - Two processes saving the same file are not coordinated (the app is one
   process). A backup copy by one can be taken from the other's version.
 - Windows: a read-only target file or an open file can make
   `os.replace` fail; there is no retry. Not checked on Windows.
 - Ruida USB (`ruida_usb_transport.py`, protected): a D2XX handle can leak
-  when `reset_device()` fails after `open()` (older than the retry
-  change, but the 1 s retry meets it more often); a busy or
-  permission-denied port gets the 1 s retry and the once-a-minute log
-  like an absent one; on Windows with no device and no pinned port the
+  when `reset_device()` fails after `open()`. The leak is older than D2,
+  but D2's retry reaches it more often only when the device is present,
+  because since the fix below a failed reset keeps the 30 s interval.
+  (Fixed after the review, in D2's own scope: the 1 s retry and the
+  once-a-minute log now apply only to the new `UsbDeviceAbsentError`,
+  raised when no matching device is present; a busy port or a failed
+  reset keeps the normal interval and logging. Test added.) On Windows with no device and no pinned port the
   failure is a `RuntimeError` that keeps the 5 s retry and logs every
   time; with a pinned device absent and another D2XX device present the
   enumeration logs at INFO each second.

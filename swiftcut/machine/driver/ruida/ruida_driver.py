@@ -37,7 +37,11 @@ from .ruida_client import USB_HANDSHAKE_TIMEOUT, RuidaClient
 from .ruida_encoder import RuidaEncoder, build_rd_bytes
 from .ruida_maps import CARD_ID_TO_MODEL
 from .ruida_transport import RuidaTransport
-from .ruida_usb_transport import RuidaUsbTransport, VcpDeviceInfo
+from .ruida_usb_transport import (
+    RuidaUsbTransport,
+    UsbDeviceAbsentError,
+    VcpDeviceInfo,
+)
 
 if TYPE_CHECKING:
     from raygeo.ops import Ops
@@ -809,9 +813,9 @@ class RuidaDriver(Driver):
                 raise
             except Exception as e:  # noqa: BLE001 - connection loop boundary
                 # No (matching) USB device: the transport's open says
-                # so with a ConnectionError.
+                # so. A busy port or a failed reset is not "absent".
                 absent = self._connection == "usb" and isinstance(
-                    e, ConnectionError
+                    e, UsbDeviceAbsentError
                 )
                 now = time.monotonic()
                 if not absent:
