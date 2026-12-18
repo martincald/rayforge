@@ -116,6 +116,42 @@ css = stylesheet("""
 _LAYER_UID_PREFIX = "layer:"
 
 
+class _RowsScroller(Gtk.ScrolledWindow):
+    """
+    The scroller of a layer's rows. It grows with its rows, from one
+    row (the dock gives it what it needs, up to its own height).
+
+    A list taller than any dock (FILL_PX at the rows' minimum height)
+    asks for FILL_PX instead of the natural height of every row: the
+    same size on screen, but the layout no longer measures thousands of
+    rows in every frame while the document changes.
+    """
+
+    #: Taller than any dock, in px.
+    FILL_PX = 4096
+
+    def __init__(self):
+        super().__init__()
+        self._fill = False
+        self.set_propagate_natural_height(True)
+
+    def fit_rows(self, count: int):
+        fill = count * ROW_MIN_HEIGHT_COMPACT >= self.FILL_PX
+        if fill == self._fill:
+            return
+        self._fill = fill
+        self.set_propagate_natural_height(not fill)
+        self.queue_resize()
+
+    def do_measure(self, orientation, for_size):
+        minimum, natural, min_bl, nat_bl = Gtk.ScrolledWindow.do_measure(
+            self, orientation, for_size
+        )
+        if self._fill and orientation == Gtk.Orientation.VERTICAL:
+            natural = max(natural, minimum, self.FILL_PX)
+        return minimum, natural, min_bl, nat_bl
+
+
 class LayerColumn(Gtk.Box):
     dragging = False
 
@@ -288,7 +324,8 @@ class LayerColumn(Gtk.Box):
         self.card.append(self.workflow_row)
 
     def _build_workpiece_list(self):
-        scrolled = Gtk.ScrolledWindow()
+        scrolled = _RowsScroller()
+        self._rows_scrolled = scrolled
         scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         # Grows with its rows, from one row, and scrolls once the dock
         # is shorter than the list.
@@ -390,6 +427,7 @@ class LayerColumn(Gtk.Box):
             self._ordered_items.append(item)
             self._setup_row_drag_source(row, item_row)
             self.listbox.append(row)
+        self._rows_scrolled.fit_rows(len(self._ordered_items))
 
     def update_row_selection(self, selected_uids: set):
         own_uids = {i.uid for i in self._ordered_items}
