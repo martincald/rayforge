@@ -37,13 +37,24 @@ class TestContourStep:
         step = ContourStep.create(mock_context, name="Created")
         assert isinstance(step, ContourStep)
         assert step.name == "Created"
-        assert len(step.per_workpiece_transformers_dicts) == 5
+        assert len(step.per_workpiece_transformers_dicts) == 6
         assert len(step.per_step_transformers_dicts) == 3
         assert step.selected_head_uid == "test-laser-uid"
 
     def test_create_without_optimize(self, mock_context):
         step = ContourStep.create(mock_context, optimize=False)
-        assert len(step.per_workpiece_transformers_dicts) == 4
+        assert len(step.per_workpiece_transformers_dicts) == 5
+
+    def test_create_adds_disabled_perforation_after_tabs(self, mock_context):
+        step = ContourStep.create(mock_context)
+        names = [t["name"] for t in step.per_workpiece_transformers_dicts]
+        assert names.index("PerforationTransformer") == (
+            names.index("TabOpsTransformer") + 1
+        )
+        perforation = step.per_workpiece_transformers_dicts[
+            names.index("PerforationTransformer")
+        ]
+        assert perforation["enabled"] is False
 
     def test_optimize_is_on_by_default(self, mock_context):
         """Cut layers reorder paths to shorten travel unless told
@@ -101,6 +112,13 @@ class TestContourStep:
             t["name"] for t in restored.per_workpiece_transformers_dicts
         ]
         assert "TabOpsTransformer" in wp_names
+        assert "PerforationTransformer" in wp_names
+        perforation = next(
+            t
+            for t in restored.per_workpiece_transformers_dicts
+            if t["name"] == "PerforationTransformer"
+        )
+        assert perforation["enabled"] is False
         assert "Smooth" in wp_names
         assert "CropTransformer" in wp_names
         assert "Optimize" in wp_names
@@ -109,6 +127,22 @@ class TestContourStep:
         assert "MergeLinesTransformer" in step_names
         assert "Optimize" in step_names
         assert "MultiPassTransformer" in step_names
+
+    def test_perforation_settings_round_trip_through_step(self, mock_context):
+        step_registry.register(ContourStep)
+        step = ContourStep.create(mock_context)
+        for t in step.per_workpiece_transformers_dicts:
+            if t["name"] == "PerforationTransformer":
+                t.update(enabled=True, cut_length=3.0, skip_length=1.5)
+        restored = Step.from_dict(step.to_dict())
+        perforation = next(
+            t
+            for t in restored.per_workpiece_transformers_dicts
+            if t["name"] == "PerforationTransformer"
+        )
+        assert perforation["enabled"] is True
+        assert perforation["cut_length"] == 3.0
+        assert perforation["skip_length"] == 1.5
 
     def test_from_dict_preserves_existing_transformer_settings(self):
         step_registry.register(ContourStep)

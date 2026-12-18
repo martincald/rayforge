@@ -36,6 +36,7 @@ def _register_laser_addons():
         MultiPassTransformer,
         Optimize,
         OverscanTransformer,
+        PerforationTransformer,
         Smooth,
         TabOpsTransformer,
     )
@@ -56,6 +57,7 @@ def _register_laser_addons():
         MultiPassTransformer,
         Optimize,
         OverscanTransformer,
+        PerforationTransformer,
         Smooth,
         TabOpsTransformer,
     ):
