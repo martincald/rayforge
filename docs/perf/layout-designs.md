@@ -169,3 +169,177 @@ the prefix and live-cell culling do).
   tuples above, all with clearance 0 (the app's) or 1 mm and flush tolerance
   0.01 or None; other shapes with huge reach or grids smaller than 1024 cells
   take the unchanged exhaustive path.
+
+## Round 2 (R4): beyond 800 pieces
+
+Same rule: not one placement may change. Evidence at the end of this section.
+
+### What was found
+
+Per-call time of `find_position` (one run of `arrange`, ms per call, mean of
+each eighth of the calls; pieces go largest first; `n` = obstacles at the time):
+
+| run | 1st | 2nd | 3rd | 4th | 5th | 6th | 7th | 8th |
+|---|---|---|---|---|---|---|---|---|
+| 2520 pieces, before | 22.6 | 9.6 | 9.8 | 10.8 | 11.1 | 12.4 | 12.6 | 11.8 |
+| 2520 pieces, after | 21.0 | 6.8 | 7.2 | 8.5 | 9.1 | 10.0 | 10.2 | 9.6 |
+| 1600 single-outline pieces, before | 5.0 | 6.3 | 7.4 | 8.6 | 9.6 | 9.6 | 10.1 | 10.0 |
+| 1600 single-outline pieces, after | 3.0 | 3.4 | 4.1 | 5.3 | 6.4 | 6.6 | 7.0 | 6.6 |
+
+- **The one real N^2 term is the first eighth** (the largest pieces: in the
+  fixture the 5 % that have five outlines, so the piece is not convex). A
+  piece that is not convex gets no rectangle shortcut and no culling (blocked
+  cells only come from piece vertices inside an obstacle, so every obstacle
+  whose sum touches a cell has to be visited): about 80 visits per call, each
+  ~90 us (`_inside_any` of 8 outlines of 180-240 points 39 us, `_inside` of the
+  sum 21, the sum 14), so it grows with the number of obstacles placed before
+  it. 12 s of the 47 s in `find_position` at 2520 pieces, 1.6 s at 840.
+  Unchanged by this round (see losers).
+- Everything else is flat in `n` after the first few hundred pieces and grows
+  only by the prefix: one more batch of cells per doubling of the pile (2.8 ->
+  3.9 `classify` calls per `find_position` between 840 and 1680 pieces at the
+  same size rank, visits 30 -> 55-60).
+- Full-grid arrays were a fixed ~2 ms of a ~7 ms call: the cost over the whole
+  700 x 450 grid (0.65 ms), the partition and `first <= limit` of `_Order` (0.4
+  + 0.4 ms, 1.5 times per call), the `(first)` masks per batch.
+
+### What changed (all exact)
+
+1. **Cells ranked by axis.** The pile cost is a function of a width that
+   depends on x only and a height that depends on y only, not falling with
+   either (`layout._PileCost.axes`; the plain distance is the same with
+   `off_x**2`, `off_y**2`). `_AxisOrder` takes the `a * b >= size` cells
+   with the smallest width and height as a rectangle of the sorted columns and
+   rows, so the cost of its corner bounds the `size`-th smallest cost; a
+   binary search per row finds the cells that cost no more; those are sorted
+   with all the keys. The set is a prefix of the whole order (any bound at or
+   above the `size`-th smallest gives one), so the cells tried are the same.
+   No array over the grid is made. A cost without `axes` (the tests'
+   lambdas) takes the old path. The unit test caught a real bug (a grid of
+   one row: the rectangle was too small), which the 84..2520 pieces runs did
+   not, because their grids are far larger than the prefix.
+2. **Each cell classified once, kept by position in the order**, in arrays the
+   size of the crop (the bounding box of the new cells) instead of the grid;
+   the first free cell is `argmax` of the cleared flags, and only the unknown
+   cells before it get exact tests (still at most `max_tests`). The old masks
+   per batch (`cells & ~region`, `blocked |= b`, `~blocked & ~unknown & region`,
+   `todo`, `np.nonzero(todo)`, `lexsort(todo)`) are gone from this path; the
+   full-grid path (non-convex piece, prefix exhausted) is unchanged.
+3. **Convex pairs visited in batches** (`_nfps`, `_inside_windows`): the sums of
+   up to 64 obstacles are made as one padded array (a stable argsort per row
+   merges the edges, the padding sorts last and the polygon ends in copies of
+   its first vertex, so every edge that counts has the same floats), and every
+   edge against every row of each polygon's own box is one nonzero /
+   bincount / cumsum over a ragged layout. Per visit (profile) 59 us -> 33 us.
+4. **`is_free` looks at the obstacles near the last position only**
+   (`_refocus`: boxes within a piece's size, kept while the next calls stay
+   inside), as plain Python on the few boxes (the numpy calls on 6-20 rows cost
+   more than the loop). Slides and refinements make 60 calls per search.
+5. Per search, once: the reach hull, its edges and rectangles, the samples.
+6. `_REGION_CELLS` 1024 -> 2048, `_SORT_CELLS` 2048 -> 4096: three runs each of
+   four settings at 840 pieces gave 8.5-8.9 / 8.5-9.0 / 8.3-8.6 / 8.9-9.3 s for
+   1024-2048 / 1024-4096 / 2048-4096 / 2048-8192, i.e. within noise (2048-4096
+   is best by 2-3 %).
+
+### Numbers
+
+`arrange` alone, CPU seconds, one process (two runs side by side on a machine
+with other agents' apps; another full set gave 12.4 / 36.8 before and 8.3 / 26.9
+after at 840 / 1680): `scripts/perf/layout_equiv.py` inputs, identical
+placements everywhere.
+
+| pieces | before | after | |
+|---|---|---|---|
+| 252 | 3.09 | 2.28 | 1.36x |
+| 840 | 12.15 | 8.24 | 1.47x |
+| 1680 | 39.85 | 29.19 | 1.37x |
+| 2520 (the 3000-shape fixture) | 58.4 | 51.3 | 1.14x |
+
+Exponent (t ~ N^k): 252-840: 1.14 -> 1.07; 840-1680: 1.71 -> 1.82; 840-2520:
+1.43 -> 1.66. **The exponent above 800 pieces did not go down; it went up**,
+because what was made faster is the flat part, and the term left (the large
+non-convex pieces, 5 % of the pieces and 25 % of the time at 2520) grows like N^2.
+
+Work counters (840 / 1680 pieces; `find_position` calls and `is_free` calls are
+identical before and after): obstacle visits 57,842 / 207,063 before; after
+59,569 / 207,158, of which 43,921 / 143,766 in batches (the rest are non-convex
+pieces and obstacles, visited one by one); `classify` calls 3,613 / 9,981 ->
+2,259 / 7,124; `is_free` 90,853 / 188,795.
+
+Real app, `PERF_ACTIONS=auto_layout`, `settled_ms`, one run each, other apps
+running on the machine: N = 300 / 1000 / 3000: 4369 / 15714 / 64254 ms before,
+3636 / 11234 / 54879 ms after (1.2x / 1.4x / 1.2x); stall 144 / 283 / 1171 ms
+before, 143 / 361 / 1129 ms after (the main-thread part is not the problem:
+`call_ms` 10 / 29 / 93 ms, `main_cb` 2 per piece); `probe_pos_after` identical
+at all three N. `arrange` of the 2520 pieces is 51-58 s of the 55-64 s.
+
+### Equivalence evidence
+
+- `layout_equiv.py check` against references saved from the unchanged code:
+  K = 84, 100, 200, 252, 400, 840, 1680, 2520 (the real argument tuples of the
+  N = 100, 300, 1000, 3000 runs) and the generated sets of non-convex pieces
+  (200 and 400 pieces, with and without convex ones): `identical=True` for
+  every one, `(angle, dx, dy, fits)` by `==`, after every commit.
+- Tests added to `tests/shared/test_placement_equivalence.py`: batches of 7 to
+  500 cells and `max_tests` of 0, 1, 6 and 1000 against the exhaustive path
+  (with and without a cost); `classify_cells` against the plain loop;
+  `is_free` with the near obstacles against all of them (runs of nearby
+  positions with jumps between); a cost by axis against the same function
+  without `axes`, at three batch sizes; `_AxisOrder` against the whole order
+  on grids of 1x1, 1x9, 9x1, 30x17, 64x64 with many ties; `_nfps` against the
+  plain Minkowski sum; `_inside_windows` against `_inside`. The plain
+  `_minkowski`, `_span`, `_inside`, `_inside_any` live in the test file now.
+- Mutation checks (the tests fail): a focus window wider than its obstacle
+  list, the obstacle index in `is_free` not mapped back, the first free
+  cell's index off by one, a rectangle grown by 0.7 mm, a batch's `seen` off by
+  one, the exact tests skipped. A mutation that survived was no mutation (an
+  empty `is_free` window only costs time; masking `unknown` with `~blocked` is
+  redundant), and was simplified.
+
+### Losers and what was not done
+
+| tried | result | why not |
+|---|---|---|
+| cache the rectangles' cell ranges per obstacle for the whole search (3 batches repeat them) | 11.4-11.7 s vs 11.4-11.6 s at 840 | the clips and gathers cost what the four searchsorted did |
+| `_pile_costs` in place (fewer temporaries) | 11.3-11.65 vs 11.5-11.6 s | none |
+| `_covered` with one bincount of signed corners | 0.509 vs 0.512 ms per call | none |
+| searchsorted by arithmetic (estimate + check) | not built: 8 passes of 16k numbers ~ the 4 searchsorted | |
+| start the prefix at half the last call's final size (global hint) | 30.7 vs 32.5 s at 1680 (5 %) | global state for 5 %; noise-level |
+| 2048/4096 vs 1024/2048 | see above, 2-3 % | kept, marginal |
+| `_BANDS`/`_REACH_BANDS` 2-5, `_CULL_BATCH` 2-32 | 10.9-12.4 s at 840, best (2,2) 10.87 vs (3,3) 11.1 | flat; kept 3, 3, 16 |
+| occupancy raster (pixels fully inside obstacle rectangles) to block cells without a visit | probe on the real run: 57 % of the cells killed (of 89 % blocked) with 30 sample points of the piece at 1 mm pixels, no false kill; at 2 mm the raster was empty (the inscribed bands are narrower than a pixel) | the cells left still need the rectangles and visits; gain under 20 % for a structure to keep exact |
+| spatial index over the obstacles | not built: the per-call arrays over all obstacles are ~0.3 ms of a 5-8 ms call (`_classify_crop` own time at 1600 obstacles), the cull 0.5 s of 12 s at 840 | would not move the exponent |
+| the non-convex first eighth: one batched call per 16 obstacles for the 8 shifted outlines (`_inside_windows`) | 8.76 -> 16.5 s at 840 | the ragged per-cell index arrays (about 15 passes per cell) cost more than the numpy calls saved: the work there is per cell, not per call; reverted |
+| prefix loop also for non-convex pieces (the compact path makes it cheap) | 9.9 vs 10.1 s on the 450 largest pieces | the crop is the pile's centre, every obstacle's sum touches it: the same visits |
+| angles in parallel | not done | the pool's workers are `daemon=True` (no children) and the GIL is on; at most 1.8 turns per piece anyway |
+| main thread | nothing to do | stall 1.1 s at 3000 (was 2.4 s at 1000 in the baseline, 0.28 s now), `call_ms` 93 ms |
+
+### What is left
+
+1. The large non-convex pieces: N^2 by construction of the classification
+   (every obstacle is visited, 8 outline-in-outline scans each). A change
+   would have to produce the same blocked and unknown cells with fewer
+   scans: bounding which of the 8 samples can be inside an obstacle by their
+   boxes (exact, since an outside box means an outside vertex), or a batched
+   scan that does not need an index per cell (a per-obstacle regular layout
+   instead of the ragged one).
+2. `_covered` (4 searchsorted over 13-16k rectangles per batch) is 25 % of the
+   convex path at 1600 pieces, and the prefix needs more batches as the pile
+   grows.
+3. `scripts/perf/diag/layout_t4.py` and `layout_cull_t4.py` patch
+   `_Search.classify`, which the convex path no longer calls (it calls
+   `classify_cells`); they were diagnostics of the old code.
+
+### Risks
+
+- `cost.axes` is a contract: the cost must be `combine(gx[col], gy[row])` for
+  non-negative numbers and a `combine` that does not fall with either (floats
+  round monotonically for sums and products of non-negative numbers). If it
+  is not, `_AxisOrder` could miss cells the plain order tries first. Only
+  `_PileCost` has it, and the by-axis test compares it with the plain path.
+- `is_free` takes the near obstacles from boxes with the same strict
+  comparisons as before, in Python floats (`float(x - centre)`): identical
+  values, checked against all obstacles by a test.
+- The batched sums rely on the stable sort giving the same merge for a row with
+  padding as for the plain list, and on the cumulative sum being sequential per
+  row (both tested against `_minkowski`, bit for bit).

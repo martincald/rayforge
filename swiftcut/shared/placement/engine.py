@@ -192,7 +192,12 @@ def find_position(
         cost: The costs of centring the piece's bounding box on
             (x, y), for arrays x and y that broadcast together,
             compared in order; None tries the positions nearest the
-            target first.
+            target first. A cost with one number that is the same
+            function of a number for x and one for y, and does not
+            fall with either, may say so with a method axes(xs, ys)
+            that gives those numbers for the grid's xs and ys and the
+            function: the cells that come first are then found from
+            them, without a cost for every cell (see layout._PileCost).
         flush: The piece's straight edges, the edges it may lie flush
             along and how close is flush; None skips the last phase.
 
