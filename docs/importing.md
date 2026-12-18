@@ -12,6 +12,7 @@ below; nothing reaches the document until you press **Import**.
 | SVG | `.svg` | Vector paths with layers, groups, colors, images, clip paths |
 | DXF | `.dxf` | Vector paths, with layers, blocks and colors |
 | PDF | `.pdf` | Vector paths, or the page rendered and traced |
+| Illustrator | `.ai` | Vector paths, with layers, sublayers and colors (PDF-compatible files only) |
 | LightBurn | `.lbrn`, `.lbrn2` | Vector paths on layers |
 | Ruida | `.rd` | Vector paths on layers (colors) |
 | PNG, JPEG, BMP | `.png`, `.jpg`, `.jpeg`, `.bmp` | Traced to vectors |
@@ -40,6 +41,33 @@ Individual shapes, as before.
 - Size: a file without physical units is sized by the dialog's **DPI**
   row. Illustrator writes points: set it to **72** for an Illustrator
   file (Inkscape: 96). SwiftCut remembers the last value.
+
+### What an Illustrator `.ai` keeps
+
+An `.ai` file saved with **Create PDF Compatible File** is a PDF
+inside, and SwiftCut reads it that way. When you save from Illustrator
+(**File > Save As > Adobe Illustrator (.ai)**):
+
+- Tick **Create PDF Compatible File**. **Preserve Illustrator Editing
+  Capabilities** may stay on.
+- Name each layer for what it should do: **Cut**, **Engrave** or
+  **Scan**, optionally with the material and thickness ("Cut 3mm
+  MDF"). The names choose the step and the recipe, and the layers come
+  in as engrave, scan, cut, exactly as for an SVG.
+- Outline text first (**Type > Create Outlines**). The dialog warns
+  about text that is still text.
+
+What comes in: the artboard's size in mm, layers (sublayers become
+groups), a stroked path as a line and a filled shape as a filled
+shape, with their colors. Layers that are hidden in the file are not
+imported; the dialog says which.
+
+A file saved without PDF compatibility (very old Illustrator, or
+PostScript inside) and **EPS** files cannot be opened. The dialog says
+so; save the `.ai` again with the option ticked, or use **File >
+Export > Export As > SVG**. For an EPS, export SVG or PDF from the
+drawing program. (Opening them would need Ghostscript, which SwiftCut
+does not ship.)
 
 ### What a DXF keeps
 

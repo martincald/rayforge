@@ -67,8 +67,8 @@ class GettingStartedWindow(PatchedDialogWindow):
             self._card(
                 _("2. Open or draw something"),
                 _(
-                    "Open an SVG or DXF drawing, or draw your own in the "
-                    "Sketcher (Object > New Sketch)."
+                    "Open an SVG, DXF or Illustrator (.ai) drawing, or "
+                    "draw your own in the Sketcher (Object > New Sketch)."
                 ),
                 self.open_button,
             )

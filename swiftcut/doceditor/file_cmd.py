@@ -844,7 +844,11 @@ class FileCmd:
 
                 # 2. Validate the result.
                 if not import_result or not import_result.payload:
-                    if mt and mt.startswith("image/"):
+                    if import_result and import_result.errors:
+                        # The importer says why (an Illustrator file
+                        # without PDF compatibility, an EPS).
+                        msg = "\n".join(import_result.errors)
+                    elif mt and mt.startswith("image/"):
                         msg = _(
                             "Failed to import {filename}. The image file "
                             "may be corrupted or in an unsupported format."

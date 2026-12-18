@@ -14,6 +14,9 @@ except ImportError:
 
 from raygeo.geo import Geometry, Matrix
 
+from ...core.color import normalize_color
+from ...core.layer import Layer
+from ...core.path_fills import ContourIndex
 from ...core.source_asset import SourceAsset
 from ...core.vectorization_spec import (
     LayerImportMode,
@@ -22,19 +25,47 @@ from ...core.vectorization_spec import (
 )
 from ..base_importer import Importer, ImporterFeature
 from ..engine import NormalizationEngine
+from ..import_tree import GroupNode, ImportTree, LayerNode, PathNode
 from ..structures import (
     ImportManifest,
+    ImportPayload,
     LayerGeometry,
     LayerInfo,
     ParsingResult,
     VectorizationResult,
 )
 from ..util import to_mm
+from .pdf_layers import PdfLayer, PdfLayers, read_layers
 from .renderer import PDF_RENDERER
 
 logger = logging.getLogger(__name__)
 
 PT_TO_MM = 25.4 / 72.0
+_TEXT_PREVIEW = 30
+
+
+def _hex(color) -> str | None:
+    """A pymupdf color (gray, RGB or CMYK floats) as "#rrggbb"."""
+    if not color:
+        return None
+    if len(color) == 1:
+        color = (color[0],) * 3
+    elif len(color) == 4:
+        c, m, y, k = color
+        color = tuple((1 - v) * (1 - k) for v in (c, m, y))
+    r, g, b = (max(0, min(255, round(v * 255))) for v in color[:3])
+    return normalize_color(f"#{r:02x}{g:02x}{b:02x}")
+
+
+def _rotation_matrix(page) -> Matrix | None:
+    """
+    What takes the page's drawings (unrotated, Y down, from its crop
+    box corner) to the page as shown; None for an upright page.
+    """
+    if not page.rotation:
+        return None
+    a, b, c, d, e, f = page.rotation_matrix
+    return Matrix([[a, c, e], [b, d, f], [0.0, 0.0, 1.0]])
 
 
 class PdfVectorImporter(Importer):
@@ -60,6 +91,10 @@ class PdfVectorImporter(Importer):
         self._page_width_pt: float = 0.0
         self._page_height_pt: float = 0.0
         self._geometries_by_layer: dict[str | None, Geometry] = {}
+        self._layers = PdfLayers()
+        self._paths: list[PathNode] | None = None
+        self._owners: list[str] = []
+        self._tree_warnings: list[str] = []
 
     def scan(self) -> ImportManifest:
         try:
@@ -72,25 +107,20 @@ class PdfVectorImporter(Importer):
                 )
 
             page = doc[0]
-            mediabox = page.mediabox
-            width_pt = float(mediabox.width)
-            height_pt = float(mediabox.height)
+            # The page as a viewer shows it: its crop box (an
+            # Illustrator artboard) with the page's rotation applied.
+            width_pt = float(page.rect.width)
+            height_pt = float(page.rect.height)
             size_mm = (to_mm(width_pt, "pt"), to_mm(height_pt, "pt"))
 
             title = (doc.metadata or {}).get("title") or self.source_file.name
 
-            ocgs = doc.get_ocgs()
-            layers = []
-            if ocgs:
-                for ocg_id, ocg_info in ocgs.items():
-                    layer_name = ocg_info.get("name", str(ocg_id))
-                    layers.append(
-                        LayerInfo(
-                            id=layer_name,
-                            name=layer_name,
-                            default_active=ocg_info.get("on", True),
-                        )
-                    )
+            layers = [
+                LayerInfo(id=name, name=name)
+                for name in dict.fromkeys(
+                    top.name for top in read_layers(doc).listed()
+                )
+            ]
 
             doc.close()
 
@@ -117,9 +147,8 @@ class PdfVectorImporter(Importer):
                 return None
 
             self._page = self._doc[0]
-            mediabox = self._page.mediabox
-            self._page_width_pt = float(mediabox.width)
-            self._page_height_pt = float(mediabox.height)
+            self._page_width_pt = float(self._page.rect.width)
+            self._page_height_pt = float(self._page.rect.height)
 
             if self._page_width_pt <= 0 or self._page_height_pt <= 0:
                 self.add_error(_("PDF page has zero dimensions"))
@@ -281,27 +310,191 @@ class PdfVectorImporter(Importer):
             self._page = None
 
     def _extract_page_geometry(self) -> dict[str | None, Geometry]:
-        if self._page is None:
-            return {None: Geometry()}
-
+        """The page's geometry by top-level layer (None: in no layer)."""
         geometries_by_layer: dict[str | None, Geometry] = {}
-
-        try:
-            drawings = self._page.get_drawings()
-            for drawing in drawings:
-                layer_name: str | None = drawing.get("layer")
-                if layer_name not in geometries_by_layer:
-                    geometries_by_layer[layer_name] = Geometry()
-                self._add_drawing_to_geometry(
-                    drawing, geometries_by_layer[layer_name]
-                )
-        except (RuntimeError, ValueError, TypeError) as e:
-            logger.warning(f"Failed to extract drawings: {e}")
+        for path in self._extract_paths():
+            geo = geometries_by_layer.setdefault(path.source_layer, Geometry())
+            geo.extend(path.geometry)
 
         if not geometries_by_layer:
             geometries_by_layer[None] = Geometry()
 
         return geometries_by_layer
+
+    def _extract_paths(self) -> list[PathNode]:
+        """
+        The page's drawings as paths, in native coordinates (points,
+        Y down, as the page is shown), each on its top-level layer.
+        What a hidden layer draws is left out. Also notes, for the
+        tree's warnings, the hidden layers and any text left as text.
+        """
+        if self._paths is not None:
+            return self._paths
+        self._paths = []
+        self._owners = []
+        self._tree_warnings = []
+        if self._page is None or self._doc is None:
+            return self._paths
+        page = self._page
+        self._layers = read_layers(self._doc)
+        top_of = self._layers.top_of()
+        hidden = set(self._layers.hidden_names())
+        rotation = _rotation_matrix(page)
+
+        try:
+            drawings = page.get_drawings()
+        except (RuntimeError, ValueError, TypeError) as e:
+            logger.warning(f"Failed to extract drawings: {e}")
+            drawings = []
+        for drawing in drawings:
+            name: str = drawing.get("layer") or ""
+            if name in hidden:
+                continue
+            geo = Geometry()
+            self._add_drawing_to_geometry(drawing, geo)
+            if geo.is_empty():
+                continue
+            if rotation is not None:
+                geo.transform(rotation)
+            self._paths.append(self._path_node(drawing, geo, top_of.get(name)))
+            self._owners.append(name)
+        if hidden:
+            self._tree_warnings.append(
+                _("Hidden layers are not imported: {names}.").format(
+                    names=", ".join(sorted(hidden))
+                )
+            )
+        text = self._live_text(page)
+        if text:
+            self._tree_warnings.append(
+                _(
+                    'Text "{text}" is not outlined and was not imported. '
+                    "In Illustrator: Type > Create Outlines."
+                ).format(text=text)
+            )
+        return self._paths
+
+    @staticmethod
+    def _path_node(
+        drawing: dict[str, Any], geo: Geometry, layer: str | None
+    ) -> PathNode:
+        """
+        A path of a drawing, as SVG's: colored by its stroke if it has
+        one, else its fill; filled when the drawing fills it.
+        """
+        stroke = _hex(drawing.get("color"))
+        fill = _hex(drawing.get("fill"))
+        filled = fill is not None and drawing.get("fill_opacity") != 0
+        return PathNode(
+            name=_("Path"),
+            geometry=geo,
+            closed=geo.is_closed(),
+            source_layer=layer,
+            color=stroke or fill,
+            filled=filled,
+            fill_rule="evenodd" if drawing.get("even_odd") else "nonzero",
+        )
+
+    @staticmethod
+    def _live_text(page) -> str:
+        """A start of the page's text, "" when it has none."""
+        try:
+            blocks = page.get_text("dict").get("blocks", [])
+        except (RuntimeError, ValueError):
+            return ""
+        words = " ".join(
+            span.get("text", "")
+            for block in blocks
+            for line in block.get("lines", [])
+            for span in line.get("spans", [])
+        ).split()
+        text = " ".join(words)
+        if len(text) > _TEXT_PREVIEW:
+            text = text[: _TEXT_PREVIEW - 1] + "\u2026"
+        return text
+
+    def _ensure_paths(self) -> list[PathNode]:
+        """The paths, opening the document first if parse() has not."""
+        if self._paths is not None:
+            return self._paths
+        self._doc = pymupdf.open(stream=self.raw_data, filetype="pdf")
+        try:
+            if self._doc.page_count:
+                self._page = self._doc[0]
+            return self._extract_paths()
+        finally:
+            self._close_document()
+
+    def build_tree(self, ppi: float | None = None) -> ImportTree | None:
+        paths = self._ensure_paths()
+        root = GroupNode(name="root")
+        layers: dict[str, LayerNode] = {}
+        # The tree has one layer per top-level layer of the file with
+        # its sublayers as groups; a path goes in its own sublayer's.
+        for top in self._layers.listed():
+            if top.name not in layers:
+                layers[top.name] = LayerNode(
+                    name=top.name, source_layer=top.name
+                )
+                root.children.append(layers[top.name])
+        groups: dict[str, GroupNode] = {}
+        for top in self._layers.listed():
+            self._add_sublayers(layers[top.name], top, top.name, groups)
+        for path, owner in zip(paths, self._owners):
+            container = groups.get(owner) or layers.get(
+                path.source_layer or "", root
+            )
+            container.children.append(path)
+        return ImportTree(
+            root=root,
+            unit_to_mm=PT_TO_MM,
+            is_y_down=True,
+            warnings=list(self._tree_warnings),
+        )
+
+    def _add_sublayers(
+        self,
+        parent: GroupNode,
+        layer: PdfLayer,
+        top: str,
+        groups: dict[str, GroupNode],
+    ) -> None:
+        for child in layer.children:
+            if not child.visible or child.name in groups:
+                continue
+            group = GroupNode(name=child.name, source_layer=top)
+            groups[child.name] = group
+            parent.children.append(group)
+            self._add_sublayers(group, child, top, groups)
+
+    def _post_process_payload(self, payload: ImportPayload) -> ImportPayload:
+        """
+        Gives each workpiece how its source paths are filled
+        (path_fills), from the page's drawings. A workpiece with a
+        contour that is none of them is left without (it engraves as
+        Both).
+        """
+        index = ContourIndex(
+            [
+                (
+                    path.geometry.split_into_contours(),
+                    path.fill_rule if path.filled else None,
+                )
+                for path in self._paths or []
+            ]
+        )
+        for item in payload.items:
+            workpieces = (
+                item.all_workpieces if isinstance(item, Layer) else [item]
+            )
+            for wp in workpieces:
+                segment = getattr(wp, "source_segment", None)
+                if segment is None or segment.pristine_geometry is None:
+                    continue
+                segment.path_fills = index.path_fills(
+                    segment.pristine_geometry
+                )
+        return payload
 
     def _add_drawing_to_geometry(
         self, drawing: dict[str, Any], geometry: Geometry
