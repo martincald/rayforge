@@ -116,6 +116,10 @@ class Canvas(Gtk.DrawingArea):
         self._last_frame_key: tuple | None = None
         self._view_tiles = ViewTiles()
         self._view_settle_id: int | None = None
+        # Redraws asked for by background results (see
+        # queue_draw_coalesced): the window is open while a timer runs.
+        self._coalesce_source: int | None = None
+        self._coalesce_pending = False
 
         # --- Interaction State ---
         self._hovered_elem: CanvasElement | None = None
@@ -275,9 +279,42 @@ class Canvas(Gtk.DrawingArea):
         Redraws the canvas. Anything that changes what is drawn calls
         this, which is what keeps view tiles from showing stale content.
         """
+        # The frame this asks for draws everything there is now, so a
+        # coalesced request waiting for its window is served by it.
+        self._coalesce_pending = False
         if self._view_change_depth == 0:
             self._content_version += 1
         super().queue_draw()
+
+    #: Shortest time between two redraws asked for by background results.
+    COALESCE_MS = 100
+
+    def queue_draw_coalesced(self):
+        """
+        queue_draw for changes that arrive in bursts from background
+        work (artifacts and chunks of them, one event per workpiece):
+        the first request draws at once, the ones that follow within
+        COALESCE_MS are served by one more draw at the end of that
+        window, so a burst of thousands of events costs one frame per
+        window and the last state is always drawn. Redraws for the
+        user's own actions (selection, drag, zoom) use queue_draw and
+        stay immediate.
+        """
+        if self._coalesce_source is not None:
+            self._coalesce_pending = True
+            return
+        self.queue_draw()
+        self._coalesce_source = GLib.timeout_add(
+            self.COALESCE_MS, self._on_coalesce_window_end
+        )
+
+    def _on_coalesce_window_end(self) -> bool:
+        if self._coalesce_pending:
+            # Draws the burst's last state and opens the next window.
+            self.queue_draw()
+            return GLib.SOURCE_CONTINUE
+        self._coalesce_source = None
+        return GLib.SOURCE_REMOVE
 
     def queue_view_draw(self):
         """

@@ -294,7 +294,7 @@ class WorkPieceElement(CanvasElement):
             self._update_model_view_cache()
             self.mark_dirty(ancestors=True)
         if self.canvas:
-            self.canvas.queue_draw()
+            self.canvas.queue_draw_coalesced()
         self._update_future = None
         return False
 
@@ -591,7 +591,7 @@ class WorkPieceElement(CanvasElement):
             return
         self._remove_ops_surface(step_uid)
         self._composited_dirty = True
-        self.canvas.queue_draw()
+        self.canvas.queue_draw_coalesced()
 
     def _on_view_artifact_updated(
         self,
@@ -617,10 +617,10 @@ class WorkPieceElement(CanvasElement):
         if not self._ops_visibility.get(step_uid, True):
             self._remove_ops_surface(step_uid)
             self._composited_dirty = True
-            self.canvas.queue_draw()
+            self.canvas.queue_draw_coalesced()
             return
         self._composited_dirty = True
-        self.canvas.queue_draw()
+        self.canvas.queue_draw_coalesced()
 
     def _on_view_generation_finished(
         self,
@@ -645,7 +645,7 @@ class WorkPieceElement(CanvasElement):
         self._update_ops_cache(step_uid)
         self._composited_dirty = True
         if self.canvas:
-            self.canvas.queue_draw()
+            self.canvas.queue_draw_coalesced()
 
     def get_closest_point_on_path(
         self, world_x: float, world_y: float, threshold_px: float = 5.0
@@ -1196,7 +1196,7 @@ class WorkPieceElement(CanvasElement):
         self._update_model_view_cache()
 
         if self.canvas:
-            self.canvas.queue_draw()
+            self.canvas.queue_draw_coalesced()
 
     def render_to_surface(
         self, width: int, height: int
