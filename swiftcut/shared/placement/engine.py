@@ -233,14 +233,17 @@ def find_position(
 
     # The cells are tried in the order of their keys, and the first one
     # known to be free ends the search, so only the cells up to it need
-    # exact classification: the first few, then four times as many
+    # exact classification: the first few, then twice as many
     # while none of them is free.
     ranked = _Order(first, order)
     region = None
     k = _REGION_CELLS
     blocked = np.zeros(first.shape, dtype=bool)
     unknown = np.zeros_like(blocked)
-    while k < first.size:
+    # A piece that is not convex blocks no cell without a visit, and
+    # visiting the obstacles again for each batch of cells costs more
+    # than it saves.
+    while search.convex and k < first.size:
         # Cells are classified alone, so only the new ones are done.
         cells = ranked.prefix(k)
         new = cells if region is None else cells & ~region
@@ -561,6 +564,8 @@ class _Search:
     ):
         self.piece = [_points(p) for p in raw]
         self.centre = centre
+        #: Whether the piece is one convex outline (see classify).
+        self.convex = len(self.piece) == 1 and is_polygon_convex(self.piece[0])
         grow = clearance * _ROUND_JOIN_GROWTH
         self.grown = [
             g
@@ -605,7 +610,7 @@ class _Search:
         hull = _hull([v for p in self.piece for v in p]) - centre
         pick = np.linspace(0, len(hull), _SAMPLES, endpoint=False)
         samples = hull[np.unique(pick.astype(int))]
-        convex = len(self.piece) == 1 and is_polygon_convex(self.piece[0])
+        convex = self.convex
         prepared = self.prepared
 
         # Cells outside the crop are not needed; a row's cells are found
@@ -625,9 +630,7 @@ class _Search:
                 blocked[rows, cols] |= hit
                 return
             outline = prepared.array(i)
-            sure = np.zeros_like(hit)
-            for vertex in samples:
-                sure |= _inside(outline - vertex, xs[cols], ys[rows])
+            sure = _inside_any(outline - samples[:, None], xs[cols], ys[rows])
             blocked[rows, cols] |= sure
             unknown[rows, cols] |= hit & ~sure
 
@@ -967,6 +970,35 @@ def _minkowski(
     edge = edge[np.argsort(angle, kind="stable")]
     walk = np.cumsum(edge[:-1], axis=0)
     return a[0] + b[0] + np.vstack(((0.0, 0.0), walk))
+
+
+def _inside_any(
+    polygons: np.ndarray, xs: np.ndarray, ys: np.ndarray
+) -> np.ndarray:
+    """
+    Which points of the grid lie inside any of the polygons, an
+    (n, m, 2) array of n polygons of m points: _inside for all at
+    once, with the same arithmetic for every crossing.
+    """
+    n, m = polygons.shape[:2]
+    a = polygons.reshape(-1, 2)
+    b = np.concatenate((polygons[:, 1:], polygons[:, :1]), axis=1).reshape(
+        -1, 2
+    )
+    rows, edges = np.nonzero(
+        (a[:, 1] <= ys[:, None]) != (b[:, 1] <= ys[:, None])
+    )
+    ya, yb = a[edges, 1], b[edges, 1]
+    xa, xb = a[edges, 0], b[edges, 0]
+    x = xa + (ys[rows] - ya) / (yb - ya) * (xb - xa)
+    width = len(xs) + 1
+    cols = np.searchsorted(xs, x, side="right")
+    owner = edges // m
+    toggles = np.bincount(
+        (owner * len(ys) + rows) * width + cols, minlength=n * len(ys) * width
+    )
+    toggles = toggles.reshape(n, len(ys), width)[:, :, :-1]
+    return ((np.cumsum(toggles, axis=2) & 1) > 0).any(axis=0)
 
 
 def _inside(polygon: np.ndarray, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
