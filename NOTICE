@@ -19,3 +19,4 @@ Ported from upstream Rayforge (MIT, https://github.com/barebaric/rayforge):
 - HPGL .plt/.hpgl import, one layer per pen, real size (Rayforge 1.13.0, commit 1e3163406)
 - GIF, TIFF and WebP image import (Rayforge 1.13.0, commit 27c4bb7de; on our libvips base)
 - Remember the last import Layer Source (Rayforge 1.14.0, commit 5f5dcd52f)
+- Atomic saves: unique temp files and a write lock so overlapping saves of one file cannot fail (fix to the d31cbe07c port)

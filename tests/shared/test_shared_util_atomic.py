@@ -104,3 +104,29 @@ def test_both_corrupt_raises_primary_error(tmp_path):
     (tmp_path / "d.yaml.bak").write_text("[also bad")
     with pytest.raises(yaml.YAMLError):
         load_yaml_with_backup(path)
+
+
+def test_overlapping_saves_of_one_file_never_fail(tmp_path):
+    """Autosave and a manual save can write the same file at once."""
+    import threading
+
+    target = tmp_path / "machine.yaml"
+    atomic_write_yaml(target, {"n": 0})
+    errors = []
+
+    def writer(n):
+        try:
+            for i in range(40):
+                atomic_write_yaml(target, {"n": n * 100 + i})
+        except BaseException as e:  # noqa: BLE001
+            errors.append(e)
+
+    threads = [threading.Thread(target=writer, args=(n,)) for n in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+    assert isinstance(yaml.safe_load(target.read_text())["n"], int)
+    assert not list(tmp_path.glob("*.tmp"))

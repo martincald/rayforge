@@ -9,12 +9,28 @@ full) can still be recovered.
 import logging
 import os
 import shutil
+import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
 import yaml
 
 logger = logging.getLogger(__name__)
+
+# Saves of one file can overlap (autosave on a worker thread while a
+# change is saved from another). The lock keeps the backup copy and the
+# replace of one save from interleaving with another's.
+_write_lock = threading.RLock()
+
+
+def _temp_path(path: Path) -> Path:
+    """A temp file name of its own, in the same directory as ``path``."""
+    fd, name = tempfile.mkstemp(
+        dir=path.parent, prefix=path.name + ".", suffix=".tmp"
+    )
+    os.close(fd)
+    return Path(name)
 
 
 def atomic_write_yaml(
@@ -37,24 +53,25 @@ def atomic_write_yaml(
     original file is left untouched and no temp file remains.
     """
     content = yaml.safe_dump(data, sort_keys=sort_keys)
-    tmp_path = path.with_name(path.name + ".tmp")
     backup_path = path.with_name(path.name + ".bak")
-    try:
-        with open(tmp_path, "w") as f:
-            f.write(content)
-            f.flush()
-            os.fsync(f.fileno())
-        if keep_backup and path.exists():
-            try:
-                shutil.copyfile(path, backup_path)
-            except OSError as e:
-                logger.warning(
-                    "Could not update backup copy of %s: %s", path, e
-                )
-        os.replace(tmp_path, path)
-    except BaseException:
-        tmp_path.unlink(missing_ok=True)
-        raise
+    with _write_lock:
+        tmp_path = _temp_path(path)
+        try:
+            with open(tmp_path, "w") as f:
+                f.write(content)
+                f.flush()
+                os.fsync(f.fileno())
+            if keep_backup and path.exists():
+                try:
+                    shutil.copyfile(path, backup_path)
+                except OSError as e:
+                    logger.warning(
+                        "Could not update backup copy of %s: %s", path, e
+                    )
+            os.replace(tmp_path, path)
+        except BaseException:
+            tmp_path.unlink(missing_ok=True)
+            raise
 
 
 def load_yaml_with_backup(path: Path) -> tuple[Any | None, bool]:
@@ -90,16 +107,17 @@ def load_yaml_with_backup(path: Path) -> tuple[Any | None, bool]:
 
 def _restore_from_backup(path: Path, backup_path: Path) -> None:
     corrupt_path = path.with_name(path.name + ".corrupt")
-    tmp_path = path.with_name(path.name + ".tmp")
-    try:
-        if path.exists():
-            os.replace(path, corrupt_path)
-            logger.warning("Kept the unreadable file as %s", corrupt_path)
-        shutil.copyfile(backup_path, tmp_path)
-        os.replace(tmp_path, path)
-    except OSError as e:
-        tmp_path.unlink(missing_ok=True)
-        logger.warning("Could not restore %s from backup: %s", path, e)
+    with _write_lock:
+        tmp_path = _temp_path(path)
+        try:
+            if path.exists():
+                os.replace(path, corrupt_path)
+                logger.warning("Kept the unreadable file as %s", corrupt_path)
+            shutil.copyfile(backup_path, tmp_path)
+            os.replace(tmp_path, path)
+        except OSError as e:
+            tmp_path.unlink(missing_ok=True)
+            logger.warning("Could not restore %s from backup: %s", path, e)
 
 
 def _read_yaml(path: Path) -> Any:
