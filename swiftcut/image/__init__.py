@@ -18,6 +18,8 @@ from .bmp.renderer import BMP_RENDERER
 from .dxf.exporter import GeometryDxfExporter
 from .dxf.importer import DxfImporter
 from .dxf.renderer import DXF_RENDERER
+from .hpgl.importer import HpglImporter
+from .hpgl.renderer import HPGL_RENDERER
 from .jpg.importer import JpgImporter
 from .jpg.renderer import JPG_RENDERER
 from .lightburn.importer import LightBurnImporter
@@ -227,6 +229,7 @@ def import_file(
 _RENDERERS = [
     BMP_RENDERER,
     DXF_RENDERER,
+    HPGL_RENDERER,
     LIGHTBURN_RENDERER,
     PROCEDURAL_RENDERER,
     JPG_RENDERER,
@@ -254,6 +257,7 @@ __all__ = [
     "EpsImporter",
     "GeometryDxfExporter",
     "GeometrySvgExporter",
+    "HpglImporter",
     "ImportManifest",
     "ImportPayload",
     "ImportResult",

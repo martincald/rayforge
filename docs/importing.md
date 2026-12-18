@@ -13,6 +13,7 @@ below; nothing reaches the document until you press **Import**.
 | DXF | `.dxf` | Vector paths, with layers, blocks and colors |
 | PDF | `.pdf` | Vector paths, or the page rendered and traced |
 | Illustrator | `.ai` | Vector paths, with layers, sublayers and colors (PDF-compatible files only) |
+| HPGL | `.plt`, `.hpgl` | Vector paths, one layer per pen, real size (CorelDRAW, plotters) |
 | LightBurn | `.lbrn`, `.lbrn2` | Vector paths on layers |
 | Ruida | `.rd` | Vector paths on layers (colors) |
 | PNG, JPEG, BMP | `.png`, `.jpg`, `.jpeg`, `.bmp` | Traced to vectors |
