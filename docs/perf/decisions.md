@@ -38,3 +38,32 @@ Result at N=1000: `_recalculate_natural_size` full passes in delete_all 1000 -> 
 GroupsColumn: one uid map per rebuild (`ItemGroups.content()`, `members(group, content)`); `_layer_chip` class per colour cached.
 Not done: collapsed-by-default or lazy member rows (the card is expanded by default, so it would change what the user sees),
 and an incremental row diff (group_all / ungroup_all change nearly every row; the floor is ~0.08 ms per row of widgets).
+
+## R3: main-thread stall floor of the pipeline-driven actions (2026-12-18)
+Diagnosis tools (scripts/perf/ui_scaling.py): `PERF_SAMPLER=<file>` (main-thread stack every 10 ms, other threads, the stall window of
+each action, slow calls of the builder / run_intent / Intent.update, slow frames with their phases), `PERF_STALLDUMP`, `PERF_SWITCH_INTERVAL`,
+counters `main_cb` by callback name, `gcode_*`, `tasks_updated_emit`, `update_actions_ui`.
+
+Facts at N=300 (layer_hide/show, recalculate, step change, after_edit: stall 150-185 ms, not growing with N):
+1. The G-code dock refresh. `MainWindow.refresh_previews` ran twice per action (`_on_job_generation_finished_for_preview` mainwindow.py:1498 and
+   `_on_document_settled` :1505), each `GcodeViewer.set_gcode` -> `GcodeEditor.set_text` (editor.py:159) highlighted the whole buffer three times
+   (Gtk `set_text` emits "changed" for the delete and for the insert, and `set_text` highlighted again): 6 `highlight` passes per action, ~25 ms each at N=300.
+   Share: 100 % of the 150 ms stall at N=300 (stall 149 -> 33 ms after commit 1, `gcode_highlight` 6 -> 0 for unchanged text).
+2. Progress flood: `IntentController._update_rebuild_progress` was 99 % of the `main_cb` count (3337 of 3647 at N=300 import, 11037 of 12047 at 1000):
+   one callback, one gettext catalog lookup (`gettext.find` stat), one `Task.update` and one `tasks_updated` fan-out per message, ~15 messages per computed node.
+
+Designs and results:
+- G-code highlight: A = skip identical text + one highlight per set_text (commit bfada46a4): stall 150 -> 33-47 ms at N=300 when the text is unchanged, 89-103 when it changes (one full pass left).
+  B = on top of A, highlight in 8 ms idle slices (55b6fa506; tags equal the one-shot pass, tested): the pass no longer holds the loop; `layer_step_change`/`after_edit` stall at N=1000 166/134 -> 80/58 (quiet machine).
+  Loser C (not built): highlight only the visible lines and on scroll: more state (scroll handler, tag invalidation) for the same stall; slices are enough.
+  Not done: the Gtk text layout of the new buffer (GtkTextView validates line heights in its own idle; it showed up as no more than one 40-50 ms frame).
+- Progress: A = worker threads append to a locked list and arm ONE main-thread drain; the drain folds the messages in arrival order, translates only the <= 3 shown statuses, updates the task and `progress_changed` once (22fa02afd).
+  B = a 50-100 ms timer window (as T4 P4 design A): not built. Under load the drain already folds everything that arrived while the loop was busy, and when the loop is idle a drain per message is cheap now (no translation per message); a timer would delay the "start" status of a long node and needs a forced flush on done/cancel.
+  `main_cb` N=1000: import 12047 -> 1012, step change 5374 -> ~390, hide/show/recalculate 2044 -> ~380; N=3000 step change 16044 -> ~1150, hide 6044 -> 630-1030.
+  Behaviour kept: final window equals one message at a time (randomized test against that oracle), final tick clears, completion marker removes, nothing lost across 8 threads, `progress_changed` once per drain (no listener outside the controller).
+
+Job bytes: `ruida_encode` rd_sha256 after layer_step_change, layer_hide, layer_show, recalculate, after_edit equals docs/perf/many-shapes-baseline.json at N=300, 1000, 3000 (both trees, 2 runs each).
+
+Remaining stall (not fixed): layer_hide/layer_show at N=3000 (270-530 ms; call_ms 150-250 ms). The synchronous `set_layer_visibility` handler (property_cmd -> `Layer.set_visible` -> `_on_child_updated`, history signals) plus
+`DockLayout.do_measure` (dock_layout.py:169, GTK measure of the N rows of the groups column, F5's documented floor of ~0.08 ms per row) and the builder thread's Python (`IntentBuilder.build` 260-690 ms at N=3000, shares the GIL with the main thread).
+The 3000 stall of the other four actions is 135-200 ms in 3 of 4 runs (after_edit once 325 under load).
