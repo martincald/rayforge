@@ -120,9 +120,54 @@ def _install_counters():
         ViewManager, "_request_view_render_internal", "view_render_run"
     )
     _count_calls(TaskManager, "schedule_on_main_thread", "main_cb")
+    from swiftcut.ui_gtk.canvas2d.elements.workpiece import WorkPieceElement
+
+    _count_calls(WorkPieceElement, "render_to_surface", "elem_render")
+    _count_calls(WorkPieceElement, "trigger_view_update", "elem_view_update")
+    _count_calls(
+        WorkPieceElement, "invalidate_and_rerender", "elem_invalidate"
+    )
+    _count_calls(WorkPieceElement, "_on_transform_changed", "elem_xform_chg")
+    _count_calls(WorkPieceElement, "_rebuild_composited_surface", "elem_comp")
+
+
+
+def _experiments():
+    # $PERF_EXPERIMENT=<comma list>: switch a part of the app off to see
+    # what a stall is made of. A diagnosis aid, never a measurement.
+    ex = set(os.environ.get("PERF_EXPERIMENT", "").split(","))
+    if "no_gcode_text" in ex:
+        from swiftcut.shared.gcodeedit.viewer import GcodeViewer
+
+        GcodeViewer.set_gcode = lambda self, gcode: None
+    if "ppm_probe" in ex:
+        from swiftcut.ui_gtk.canvas2d.elements.workpiece import (
+            WorkPieceElement,
+        )
+        from swiftcut.ui_gtk.canvas2d.surface import WorkSurface
+
+        orig = WorkSurface._restore_ops
+
+        def probe(self):
+            ppm = self.get_view_scale()[0]
+            els = list(self.find_by_type(WorkPieceElement))[:3]
+            for e in els:
+                print(
+                    "PPMPROBE view_ppm", ppm, "rendered_ppm", e._rendered_ppm, "render_scale", e._rendered_view_scale, "vt", self.view_transform.get_abs_scale(),
+                    "surf_px", e.surface.get_width() if e.surface else None,
+                    "size_mm", e.data.size, flush=True,
+                )
+            return orig(self)
+
+        WorkSurface._restore_ops = probe
+    if "no_highlight" in ex:
+        from swiftcut.shared.gcodeedit.highlighter import GcodeHighlighter
+
+        GcodeHighlighter.highlight = lambda self, a, b: None
 
 
 _install_counters()
+_experiments()
 results = {"n": N, "actions": {}}
 dirty = False
 
@@ -157,6 +202,132 @@ class Watchdog:
         if len(inside) < 2:
             return 0.0
         return max(b - a for a, b in itertools.pairwise(inside)) * 1000
+
+
+def sample_stalls():
+    """
+    $PERF_STALL_STACKS=<file>: while the main loop has not ticked for
+    80 ms, a thread samples the main thread's stack every 20 ms; written
+    as JSON (per action: samples by stack, innermost frames last, with the
+    seconds since the action started) at the end of the launch. Tells
+    where a stall is, not only how long. A diagnosis aid.
+    """
+    path = os.environ.get("PERF_STALL_STACKS")
+    if not path:
+        return
+    import atexit
+    import collections
+    import sys
+    import traceback
+
+    main_id = threading.main_thread().ident
+    phases = []
+
+    def connect_phases():
+        # Frame clock phases longer than 40 ms (the native work the
+        # stack samples cannot see into): "update", "layout", "paint".
+        clock = surface.get_frame_clock()
+        order = ["flush-events", "before-paint", "update", "layout", "paint",
+                 "after-paint", "resume-events"]
+        last = {"name": None, "t": 0.0}
+
+        def make(name):
+            def handler(_c):
+                now = time.perf_counter()
+                if last["name"] is not None and now - last["t"] > 0.04:
+                    current = results.get("in_progress") or {}
+                    phases.append(
+                        f"{current.get('action', '-')} "
+                        f"{time.time() - current.get('since', time.time()):6.2f}"
+                        f" phase {last['name']}->{name}"
+                        f" {(now - last['t']) * 1000:.0f} ms"
+                    )
+                last["name"], last["t"] = name, now
+
+            return handler
+
+        for name in order:
+            clock.connect(name, make(name))
+
+    GLib.idle_add(lambda: connect_phases() and False)
+    found = collections.defaultdict(collections.Counter)
+    firsts = {}
+    timeline = []
+
+    def loop():
+        while True:
+            time.sleep(0.02)
+            ticks = watchdog.ticks if watchdog else None
+            if not ticks or time.perf_counter() - ticks[-1] < 0.08:
+                continue
+            frame = sys._current_frames().get(main_id)
+            if frame is None:
+                continue
+            stack = traceback.extract_stack(frame)
+            tid = threading.main_thread().native_id
+            try:
+                with open(f"/proc/self/task/{tid}/stat") as fh:
+                    st = fh.read().rsplit(")", 1)[1].split()
+                os_state = f"[{st[0]} cpu={int(st[11]) + int(st[12])}]"
+            except OSError:
+                os_state = "[?]"
+            key = os_state + " " + (len(stack) < 6 and "NATIVE " or "") + " > ".join(
+                f"{Path(f.filename).name}:{f.lineno} {f.name}"
+                for f in stack[-14:]
+            )
+            if not stack[-1].filename.endswith("ui_scaling.py"):
+                pass
+            others = []
+            for th in threading.enumerate():
+                if th.ident in (main_id, threading.get_ident()):
+                    continue
+                fr = sys._current_frames().get(th.ident)
+                if fr is None:
+                    continue
+                try:
+                    with open(f"/proc/self/task/{th.native_id}/stat") as fh:
+                        thst = fh.read().rsplit(")", 1)[1].split()[0]
+                except OSError:
+                    thst = "?"
+                if thst == "R":
+                    others.append(
+                        f"{th.name}: "
+                        + " > ".join(
+                            f"{Path(f.filename).name}:{f.lineno} {f.name}"
+                            for f in traceback.extract_stack(fr)[-5:]
+                        )
+                    )
+            if others:
+                key += "  ||RUNNING: " + " ## ".join(others)
+            current = results.get("in_progress") or {}
+            name = current.get("action", "-")
+            since = time.time() - current.get("since", time.time())
+            found[name][key] += 1
+            timeline.append((name, round(since, 2), key[:40] + key[-330:]))
+            firsts.setdefault((name, key), round(since, 2))
+
+    threading.Thread(target=loop, daemon=True).start()
+    atexit.register(
+        lambda: Path(path).write_text(
+            json.dumps(
+                {
+                    a: [
+                        {"n": n, "first_at_s": firsts[(a, k)], "stack": k}
+                        for k, n in c.most_common(25)
+                    ]
+                    for a, c in found.items()
+                },
+                indent=1,
+            )
+        )
+    )
+    atexit.register(
+        lambda: Path(path + ".timeline").write_text(
+            "\n".join(f"{a} {t:6.2f} {k}" for a, t, k in timeline)
+            + "\n"
+            + "\n".join(phases)
+        )
+    )
 
 
 class PaintMeter:
@@ -409,6 +580,16 @@ def action(name, fn, always=False):
     counts0 = dict(_counts)
     t0 = time.perf_counter()
     record = {}
+    prof = None
+    prof_dir = os.environ.get("PERF_PROFILE_ACTIONS")
+    if prof_dir:
+        # $PERF_PROFILE_ACTIONS=<dir>: cProfile of everything the
+        # interpreter runs during the action (all threads), as
+        # <dir>/<action>.pstats. A diagnosis aid; slows what it measures.
+        import cProfile
+
+        prof = cProfile.Profile()
+        prof.enable()
     if dirty:
         # The one before did not settle in time: this one started with
         # the pipeline still busy, and its numbers say so.
@@ -431,6 +612,10 @@ def action(name, fn, always=False):
         record["timeout_what"] = str(e)[:200]
     except Exception as e:  # noqa: BLE001 - recorded, the run goes on
         record["error"] = f"{type(e).__name__}: {e}"[:300]
+    if prof is not None:
+        prof.disable()
+        Path(prof_dir).mkdir(parents=True, exist_ok=True)
+        prof.dump_stats(str(Path(prof_dir) / f"{name}.pstats"))
     record["counts"] = {
         k: v - counts0.get(k, 0)
         for k, v in sorted(_counts.items())
@@ -1078,6 +1263,7 @@ def main():
     paint = PaintMeter()
     profile_draws()
     count_draw_callers()
+    sample_stalls()
     setup_machine()
     uiperf.settle(extra_s=0.5)
     results["renderer"] = uiperf.renderer_name()

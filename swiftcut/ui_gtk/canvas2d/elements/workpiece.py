@@ -237,6 +237,7 @@ class WorkPieceElement(CanvasElement):
         """
         logger.debug(f"Full invalidation for workpiece '{self.data.name}'")
         self._rendered_ppm = 0.0
+        self._rendered_view_scale = 0.0
         self._artifact_cache.clear()
         self.clear_all_ops_caches()
 
@@ -261,6 +262,11 @@ class WorkPieceElement(CanvasElement):
         Returns True if a re-render was triggered, False if skipped.
         """
         if ppm <= self._rendered_ppm:
+            return False
+        if ppm <= self._rendered_view_scale * (1 + 1e-6):
+            # Already rendered at this resolution (the render that made
+            # the surface); remember it, as a higher one will re-render.
+            self._rendered_ppm = ppm
             return False
 
         logger.debug(f"View update for workpiece '{self.data.name}'")

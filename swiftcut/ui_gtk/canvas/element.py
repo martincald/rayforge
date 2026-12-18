@@ -162,6 +162,8 @@ class CanvasElement:
         self._debounce_timer_id: int | None = None
         self._update_future: Future | None = None
         self._update_generation: int = 0
+        # Pixels per world unit of the last render started (0: none yet).
+        self._rendered_view_scale: float = 0.0
         self.pixel_perfect_hit = pixel_perfect_hit
         self.hit_distance: float = hit_distance
         self.is_editable: bool = is_editable
@@ -391,6 +393,16 @@ class CanvasElement:
         # Clamp the render dimensions to the maximum allowed size
         render_width = min(render_width, MAX_BUFFER_DIM)
         render_height = min(render_height, MAX_BUFFER_DIM)
+        # The resolution this render is made for, in pixels per world
+        # unit of the view (less when the buffer limit cuts it): a caller
+        # that would only re-render for a higher one can tell it is current.
+        requested = self.width * scale_x
+        view_scale = self.canvas.view_transform.get_abs_scale()[0]
+        self._rendered_view_scale = (
+            view_scale * min(1.0, MAX_BUFFER_DIM / requested)
+            if requested > 0
+            else view_scale
+        )
 
         if render_width <= 0 or render_height <= 0:
             # Don't try to render to a zero or negative size surface.
