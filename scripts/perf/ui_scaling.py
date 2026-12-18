@@ -10,8 +10,9 @@ keeps what it measured).
 Each record holds:
     call_ms      the synchronous handler, on the main thread
     settled_ms   from the start of the action until the editor and the
-                 task manager were quiet for good (the pipeline's
-                 debounce included in neither end)
+                 task manager were quiet and the process's CPU use
+                 under 15 % of a core, for good (the quiet window
+                 itself is in neither end)
     stall_ms     the longest gap between two ticks of a 5 ms main-loop
                  watchdog from the start until the quiet moment and 0.25 s
                  beyond it: the longest time the main thread did not
@@ -35,13 +36,17 @@ preview toggle, and the project open/save paths.
 $PERF_ACTIONS (comma list) restricts the actions; an action's
 prerequisites are not run, so a subset is for debugging.
 $PERF_ACTION_TIMEOUT_S (default 300) caps the wait for each.
+$PERF_STACKS=<file>: `kill -USR1 <app pid>` appends every thread's stack
+to it (faulthandler), to see where a frozen run stands.
 """
 
+import faulthandler
 import hashlib
 import itertools
 import json
 import mimetypes
 import os
+import signal
 import statistics
 import tempfile
 import threading
@@ -75,6 +80,10 @@ OUT = Path(os.environ["PERF_OUT"])
 ZOOM_STEP = 1.012
 COPY_COUNT = 100
 ARRAY_UNIT = 20
+
+# The harness's calls to the main thread must get through however busy
+# the redraw is (at 10000 shapes a frame outlasts its interval).
+uiperf.PRIORITY = GLib.PRIORITY_DEFAULT
 
 surface = win.surface
 editor = win.doc_editor
@@ -151,20 +160,36 @@ def timed_main(fn):
     return on_main(run)
 
 
+#: The process is busy when it used more than this share of one core
+#: over the last CPU_WINDOW_S: canvas surfaces rendering in the
+#: background and the main thread drawing them are not tasks the task
+#: manager knows, and at 10000 shapes they go on for minutes after the
+#: editor says it is quiet.
+CPU_BUSY = 0.15
+CPU_WINDOW_S = 0.3
+
+
 def wait_settled(timeout_s=TIMEOUT_S):
     """
     The perf_counter moment the editor and the task manager went quiet
-    for the debounce plus 0.2 s, and False on a timeout.
+    and the process's CPU use fell under CPU_BUSY, for the debounce
+    plus 0.2 s; False on a timeout.
     """
     quiet = uiperf.intent_controller.REBUILD_DEBOUNCE_MS / 1000 + 0.2
     deadline = time.monotonic() + timeout_s
     idle_since = None
+    last_cpu, last_t = time.process_time(), time.perf_counter()
+    cpu_busy = False
     while True:
         if time.monotonic() > deadline:
             return False
         busy = on_main(lambda: task_mgr.has_tasks() or editor.is_processing)
         now = time.perf_counter()
-        if busy:
+        if now - last_t >= CPU_WINDOW_S:
+            cpu = time.process_time()
+            cpu_busy = (cpu - last_cpu) / (now - last_t) > CPU_BUSY
+            last_cpu, last_t = cpu, now
+        if busy or cpu_busy:
             idle_since = None
         elif idle_since is None:
             idle_since = now
@@ -362,7 +387,7 @@ def import_scene():
 
     def go():
         on_main(start)
-        settled = wait_settled(timeout_s=max(TIMEOUT_S, 1200))
+        settled = wait_settled(timeout_s=max(TIMEOUT_S, 1800))
         on_main(editor.file.items_imported.disconnect, on_imported)
         if settled is False:
             raise TimeoutError("import never settled")
@@ -852,6 +877,16 @@ def auto_layout():
 
 def main():
     global watchdog
+    stacks = os.environ.get("PERF_STACKS")
+    if stacks:
+        # kill -USR1 <pid>: every thread's stack, to that file, for a
+        # run that stands still (a main-thread freeze has no other
+        # witness).
+        faulthandler.register(
+            signal.SIGUSR1,
+            file=open(stacks, "a", encoding="utf-8"),  # noqa: SIM115 - kept open
+            all_threads=True,
+        )
     uiperf.settle(extra_s=1.0)
     watchdog = Watchdog()
     setup_machine()

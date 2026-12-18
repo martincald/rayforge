@@ -57,7 +57,8 @@ COST = {
     "delete_all": "settled_ms",
     "undo_delete": "settled_ms",
     "redo_delete": "settled_ms",
-    "save_ryp": "settled_ms",
+    # The settle after a save waits on whatever else was pending.
+    "save_ryp": "call_ms",
     "load_ryp": "settled_ms",
     "auto_layout": "settled_ms",
 }
@@ -92,6 +93,7 @@ def usable(rec):
         rec.get("missing")
         or "error" in rec
         or "timeout_s" in rec
+        or "cancelled_at_s" in rec
         or rec.get("started_unsettled")
     )
 
@@ -118,8 +120,9 @@ def unusable(data, action):
             out[int(n)] = "not reached"
         elif "error" in rec:
             out[int(n)] = "error"
-        elif "timeout_s" in rec:
-            out[int(n)] = f">{rec['timeout_s']:.0f} s"
+        elif "timeout_s" in rec or "cancelled_at_s" in rec:
+            cap = rec.get("timeout_s") or rec["cancelled_at_s"]
+            out[int(n)] = f">{cap:.0f} s"
         else:
             out[int(n)] = "after a timeout"
     return dict(sorted(out.items()))

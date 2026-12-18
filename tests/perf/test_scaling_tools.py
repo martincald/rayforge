@@ -117,3 +117,22 @@ def test_long_stall_at_1000_is_a_target():
 def test_markdown_renders_with_missing_actions():
     text = scaling_fit.markdown(_data(lambda n: n / 10.0))
     assert "paste_100" in text and "Targets" in text
+
+
+def test_timeouts_and_cancelled_runs_are_not_fitted():
+    data = _data(lambda n: n / 10.0)
+    data["by_n"]["3000"]["actions"]["paste_100"] = {
+        "settled_ms": 180000.0,
+        "timeout_s": 180.0,
+    }
+    data["by_n"]["10000"]["actions"]["paste_100"] = {
+        "settled_ms": 181000.0,
+        "cancelled_at_s": 180.0,
+    }
+    row = next(
+        r for r in scaling_fit.analyse(data) if r["action"] == "paste_100"
+    )
+    assert set(row["cost"]) == {100, 300, 1000}
+    assert row["why"] == {3000: ">180 s", 10000: ">180 s"}
+    assert any("timed out at N=3000" in t for t in row["targets"])
+    assert ">180 s" in scaling_fit.markdown(data)

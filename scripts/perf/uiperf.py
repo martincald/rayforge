@@ -24,6 +24,13 @@ from swiftcut.uiscript import app, win
 assert app is not None and win is not None
 
 
+#: What on_main's idle callback runs at. The default is below the
+#: frame clock's redraw priority, so a document whose every frame costs
+#: more than its interval (a redraw always pending) starves it; the
+#: scaling scenario raises it.
+PRIORITY = GLib.PRIORITY_DEFAULT_IDLE
+
+
 def on_main(fn, *args):
     """Runs fn(*args) on the GTK main thread; returns its result."""
     done = threading.Event()
@@ -37,7 +44,7 @@ def on_main(fn, *args):
         done.set()
         return GLib.SOURCE_REMOVE
 
-    GLib.idle_add(run)
+    GLib.idle_add(run, priority=PRIORITY)
     done.wait()
     if "error" in box:
         raise box["error"]
