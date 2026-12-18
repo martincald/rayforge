@@ -48,7 +48,7 @@ def _tags(buffer):
 
 
 def test_deferred_result_equals_the_synchronous_highlight():
-    view_a, hl_a = _make()
+    view_a, _hl_a = _make()
     buf_a = view_a.get_buffer()
     buf_a.set_text(PROGRAM, -1)  # the live handler highlights it (sync)
     expected = _tags(buf_a)

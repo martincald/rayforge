@@ -38,3 +38,54 @@ Result at N=1000: `_recalculate_natural_size` full passes in delete_all 1000 -> 
 GroupsColumn: one uid map per rebuild (`ItemGroups.content()`, `members(group, content)`); `_layer_chip` class per colour cached.
 Not done: collapsed-by-default or lazy member rows (the card is expanded by default, so it would change what the user sees),
 and an incremental row diff (group_all / ungroup_all change nearly every row; the floor is ~0.08 ms per row of widgets).
+
+## R1: stalls and per-frame cost of drag_all / rubber_band / select_all / nudge (2026-12-18)
+Method: `scripts/perf/ui_scaling.py` gained opt-in diagnosis switches (all off by default): `PERF_STALL_STACKS=<file>` (a thread samples the
+main thread's stack, its kernel state and every running thread while the main loop has not ticked for `PERF_STALL_MS`, default 80),
+`PERF_PROFILE_ACTIONS=<dir>` (cProfile per action), `PERF_EXPERIMENT=` (switch a part off), counters for element renders, and a `draw_bench`
+action (draw_frame into an image surface, no GTK). Counters first, profile second.
+Causes of the stalls, N=1000 (stall before -> after, medians of 3 launches, shared machine):
+1. drag_all 1.0 s: NOT the handlers (press 5 ms, release 43 ms) and not the frames (<= 26 ms). The main thread was asleep (state S, 60 ms CPU in 740 ms)
+   waiting for the GIL: after the release `WorkSurface._restore_ops` (surface.py:323) called `WorkPieceElement.trigger_view_update` (workpiece.py:263)
+   for every element; `_rendered_ppm` is 0 after the first render (`CanvasElement._start_update` never recorded it), so all 1000 bitmaps were
+   re-rendered at the resolution they already had (counters: `elem_render` 1000, `elem_view_update` 1000 in drag_all; the 1-2 px surfaces were
+   already right), in `CanvasElementWorker` threads running pyvips `normalize_to_rgba` under the GIL. Share: ~0.55 s of the 1.08 s.
+   Fix: record the view scale a render is made for (`_rendered_view_scale`, element.py `_start_update`) and skip a view update that is not higher.
+2. drag_all/nudge ~0.2-0.5 s: `MainWindow._update_gcode_preview` -> `GcodeEditor.set_text` highlighted the (up to 20000-line) program twice,
+   synchronously (the buffer's `changed` handler, then an explicit call), each ~0.2 s at N=1000; ~0.55 s of the remaining drag stall and 190 of the 237 ms
+   nudge stall (`PERF_EXPERIMENT=no_highlight`: 237 -> 65 ms). Fix: block the handler, highlight once in 8 ms idle slices
+   (`GcodeHighlighter.replace_text`), same tags as the synchronous pass (test compares them).
+3. rubber_band at 3000 (frame p95 95 ms, one frame 344 ms): per motion the gesture handler cost as much as the draw. 35% was
+   `obb_intersects_aabb` on boxes that are axis-aligned by construction (replaced by a plain overlap test, randomized equivalence test with
+   ties and empty boxes), 47 ms avg a `selection_changed` fan-out per frame (properties panel connecting 2 receivers per selected item,
+   layer cards): now reported at most every 100 ms during the gesture (the flags, handles and the release are exact), and the panel
+   reconnects only items that joined or left.
+Numbers (stall ms; frame p95 ms), before -> after, medians of 3 launches:
+| action | N=300 | N=1000 | N=3000 |
+|---|---|---|---|
+| drag_all stall | 267 -> 32 | 704 -> 112 | 1596 -> 338 |
+| drag_all frame p95 | 11 -> 12 | 23 -> 23 | 51 -> 51 |
+| nudge stall | 147 -> 26 | 208 -> 145 | 310 -> 192 |
+| rubber_band stall | 18 -> 17 | 38 -> 27 | 339 -> 70 |
+| rubber_band frame p95 | 16 -> 12 | 36 -> 22 | 95 -> 64 |
+| select_all stall | 17 -> 19 | 43 -> 46 | 118 -> 114 |
+Targets met: nudge, rubber_band and select_all stalls at 1000 (<= 100 ms: nudge 145 is not, see below) and 3000 (< 250 ms): rubber_band, select_all, nudge. NOT met:
+drag_all stall 112 ms at 1000 and 338 at 3000, nudge 145 ms at 1000 (it follows drag_all's undo, so the pipeline rebuild of that is still running:
+an `intent_controller._worker` thread, pure Python, holds the GIL; R2/R3 own it), and the frame p95 targets (drag 51 ms vs 12; rubber band 64 ms vs 16 at 3000).
+Frame cost, measured: at N=3000 `draw_frame` is 29 ms with everything selected, 19-24 ms with nothing selected (draw_bench), on top of ~8 ms of GTK
+(N=100 frame). `PERF_EXPERIMENT`: no `_draw_ops` 17.5 / 9.3 ms, no base-image paint 19.5 / 11.7 ms, so about 4-5 us per element for each of the two
+Cairo paints on 1-2 px surfaces plus ~2 us of Python transform/clip per element: the O(N) frame is per-element Python+Cairo calls, not one hot spot.
+Designs for it, none kept:
+- A) static layer cache (bitmap of what does not move, redraw only moving and selected on top): helps "drag a few of many" and rubber band, but
+  not drag_all (everything moves), and drawing moving items above a bitmap of the others changes z-order against overlapping shapes, so it
+  is not pixel-identical in general. Not built.
+- A') moving-set proxy for a rigid drag (one bitmap of the selection, painted at the offset): O(1) frames, but a fractional offset resamples the
+  bitmap, so the mid-drag frame differs from today's pixels (needs an owner decision; not built).
+- B) cull by clip box before `draw`: invisible at fit (the harness views the whole bed; a culling test costs ~2 us per element and would slow it), helps zoomed in,
+  but WorkPieceElement is `clip=False` (ops composites and margins draw outside its box), so a safe bound needs the composite's box. Not built.
+- C) cheaper per-element draw (hoist `layer` walk, `data.size`, one composed matrix for the ops composite, cache `for_cairo`): measured upper bound from the
+  experiments is 15-25% of the 29 ms, nowhere near 3x, and a single composed matrix risks pixel differences. Not built.
+- Thread switch interval 0.5 ms (to cut the GIL wait of the main thread): no clear effect against the noise of a shared machine. Dropped.
+Pixel check, N=300, canvas PNGs before/after (fit, 40 selected, selected+panned+zoomed 2x, mid-drag): 0 differing pixels in all four.
+Residue: `set_items` still connects every selected item on a first selection (select_all at 3000: ~60-320 ms call, noisy); a release moves N items in
+one command (126-156 ms at 3000).

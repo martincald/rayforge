@@ -131,7 +131,6 @@ def _install_counters():
     _count_calls(WorkPieceElement, "_rebuild_composited_surface", "elem_comp")
 
 
-
 def _experiments():
     # $PERF_EXPERIMENT=<comma list>: switch a part of the app off to see
     # what a stall is made of. A diagnosis aid, never a measurement.
@@ -153,13 +152,43 @@ def _experiments():
             els = list(self.find_by_type(WorkPieceElement))[:3]
             for e in els:
                 print(
-                    "PPMPROBE view_ppm", ppm, "rendered_ppm", e._rendered_ppm, "render_scale", e._rendered_view_scale, "vt", self.view_transform.get_abs_scale(),
-                    "surf_px", e.surface.get_width() if e.surface else None,
-                    "size_mm", e.data.size, flush=True,
+                    "PPMPROBE view_ppm",
+                    ppm,
+                    "rendered_ppm",
+                    e._rendered_ppm,
+                    "render_scale",
+                    e._rendered_view_scale,
+                    "vt",
+                    self.view_transform.get_abs_scale(),
+                    "surf_px",
+                    e.surface.get_width() if e.surface else None,
+                    "size_mm",
+                    e.data.size,
+                    flush=True,
                 )
             return orig(self)
 
         WorkSurface._restore_ops = probe
+    for name in ex:
+        if name.startswith("switch"):
+            import sys
+
+            # e.g. switch0.0005: the interpreter's thread switch interval.
+            sys.setswitchinterval(float(name[len("switch") :]))
+    if "no_ops" in ex:
+        from swiftcut.ui_gtk.canvas2d.elements.workpiece import (
+            WorkPieceElement,
+        )
+
+        WorkPieceElement._draw_ops = lambda self, ctx, rebuild=True: None
+    if "no_base" in ex:
+        from swiftcut.ui_gtk.canvas.element import CanvasElement
+
+        CanvasElement.draw = lambda self, ctx: None
+    if "no_sel_overlay" in ex:
+        from swiftcut.ui_gtk.canvas.canvas import Canvas
+
+        Canvas._render_selection_overlay = lambda self, ctx, elem: None
     if "no_highlight" in ex:
         from swiftcut.shared.gcodeedit.highlighter import GcodeHighlighter
 
@@ -228,8 +257,15 @@ def sample_stalls():
         # Frame clock phases longer than 40 ms (the native work the
         # stack samples cannot see into): "update", "layout", "paint".
         clock = surface.get_frame_clock()
-        order = ["flush-events", "before-paint", "update", "layout", "paint",
-                 "after-paint", "resume-events"]
+        order = [
+            "flush-events",
+            "before-paint",
+            "update",
+            "layout",
+            "paint",
+            "after-paint",
+            "resume-events",
+        ]
         last = {"name": None, "t": 0.0}
 
         def make(name):
@@ -272,9 +308,14 @@ def sample_stalls():
                 os_state = f"[{st[0]} cpu={int(st[11]) + int(st[12])}]"
             except OSError:
                 os_state = "[?]"
-            key = os_state + " " + (len(stack) < 6 and "NATIVE " or "") + " > ".join(
-                f"{Path(f.filename).name}:{f.lineno} {f.name}"
-                for f in stack[-14:]
+            key = (
+                os_state
+                + " "
+                + (len(stack) < 6 and "NATIVE " or "")
+                + " > ".join(
+                    f"{Path(f.filename).name}:{f.lineno} {f.name}"
+                    for f in stack[-14:]
+                )
             )
             if not stack[-1].filename.endswith("ui_scaling.py"):
                 pass
@@ -441,6 +482,27 @@ def take_shots(directory):
     settle_quietly()
     time.sleep(0.5)
     save_canvas_png(directory / "3_panned_zoomed.png")
+
+    # Mid-drag: the selection pressed and moved 30 px, not released.
+    fit()
+    items = on_main(lambda: list(editor.doc.all_workpieces)[10:50])
+    on_main(lambda: surface.select_items(items))
+    settle_quietly()
+    gesture = mock_gesture(0, 0)
+
+    def press_and_move():
+        elems = [
+            e for e in surface.find_by_type(WorkPieceElement) if e.selected
+        ]
+        x, y = screen_center(elems[0])
+        gesture.get_start_point.return_value = (True, x, y)
+        surface._drag_gesture = gesture
+        surface.on_button_press(gesture, 1, x, y)
+        surface.on_mouse_drag(gesture, 30.0, 12.0)
+
+    on_main(press_and_move)
+    time.sleep(0.5)
+    save_canvas_png(directory / "4_mid_drag.png")
 
 
 def profile_draws():
@@ -960,6 +1022,39 @@ def rubber_band():
     return run
 
 
+def draw_bench():
+    """
+    draw_frame into an image surface, repeated, with everything selected
+    and with nothing selected: the per-frame cost of the drawing alone
+    (no GTK, no handler). A diagnosis aid ($PERF_ACTIONS=draw_bench).
+    """
+
+    def run():
+        import cairo
+
+        w, h = surface.get_width() * 2, surface.get_height() * 2
+
+        def once():
+            img = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+            ctx = cairo.Context(img)
+            ctx.scale(2, 2)
+            t = time.perf_counter()
+            surface.draw_frame(ctx, surface.get_width(), surface.get_height())
+            img.flush()
+            return (time.perf_counter() - t) * 1000
+
+        out = {}
+        for label, select in (("selected", True), ("unselected", False)):
+            on_main(surface.select_all if select else surface.unselect_all)
+            settle_quietly()
+            times = [on_main(once) for _ in range(15)]
+            out[f"draw_{label}_ms_median"] = statistics.median(times)
+            out[f"draw_{label}_ms_min"] = min(times)
+        return out
+
+    return run
+
+
 def change_layer_step():
     """One layer's cut speed, as its step settings spin row sets it."""
 
@@ -1286,6 +1381,7 @@ def main():
     settle_quietly()
     action("idle_cpu", idle_cpu())
 
+    action("draw_bench", draw_bench())
     action("select_all", select_all_action())
     settle_quietly()
     mark = history_depth()
