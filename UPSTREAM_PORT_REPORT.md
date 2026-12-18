@@ -9,11 +9,10 @@ Nothing new that is GPL or AGPL, no raygeo change (still `==1.38.3`),
 no removed feature came back, no laser or network device was contacted
 (mock transports, fixtures and the simulator only).
 
-**Full suite on this branch:** `pixi run test` gave 7276 passed, 3
-skipped, 3 xfailed, 1 failed. The failure was a real race in the atomic
-save port (see Package C, atomic saves); fixed in `a18831263`, and the
-test passed 15 of 15 reruns afterwards. The full suite was not re-run
-after that last fix; the related suites were (1448 passed).
+**Full suite on this branch:** the final `pixi run test` gave 7278
+passed, 3 skipped, 3 xfailed, 0 failed (74 s). An earlier run had one
+failure, a real race in the atomic save port (see Package C, atomic
+saves), fixed in `a18831263`.
 
 ## Package A: assessment
 
