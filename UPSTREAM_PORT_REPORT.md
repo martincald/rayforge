@@ -47,6 +47,8 @@ APPROVED, with one thing only the lab can check. `9e8a9fee8`.
   passed; `tests/image` as a whole 750 passed, 2 xfailed.
 - Fixtures are generated at test time with pymupdf
   (`tests/image/ai/make_fixtures.py`), not real Illustrator output.
+- Plain `.pdf` files also get the "text is not outlined" warning, worded
+  for Illustrator ("In Illustrator: Type > Create Outlines").
 - Side effects to know: the page-size, rotation, hidden-layer and fill
   changes live in the shared `PdfVectorImporter`, so plain `.pdf`
   imports use the crop box and skip default-hidden layers too. The EPS
@@ -77,7 +79,9 @@ APPROVED, with one thing only the lab can check. `9e8a9fee8`.
 
 Notes on specific ports:
 
-- Atomic saves: the first version used one fixed `.tmp` name per file, so
+- Atomic saves, permissions: after the race fix a saved file came out
+  mode 0600 instead of following the umask or keeping its mode; fixed in
+  `8069e4389` with a test. The first version used one fixed `.tmp` name per file, so
   two overlapping saves of the same machine file could fail with
   `FileNotFoundError` (found by the full suite, about 1 run in 3 of one
   test). Fixed with a unique temp file per save and a write lock, with a
@@ -247,21 +251,35 @@ distributed outside the school. I changed nothing.
    step's default value, and the assessment marked the row PORT NOW. If
    you read it more widely, revert one line (`self.threshold = 254`
    back to `128`, commit `33b7876b2`).
-2. `.eps`, `.ps` and old PostScript `.ai` stay unsupported (Ghostscript
+2. **Perforation also touches a protected area**: it edits
+   `contour_step.py` (one line in the Cut step's default transformer
+   list) and adds a switched-off Perforation entry to Cut steps of old
+   projects when they load. Off means no change to any job. If you want
+   the step system untouched, revert `86194c10f` (the screenshot pair
+   shows the row).
+3. `.eps`, `.ps` and old PostScript `.ai` stay unsupported (Ghostscript
    is AGPL).
-3. Layers hidden in an `.ai` file are not imported (and the dialog says
+4. Layers hidden in an `.ai` file are not imported (and the dialog says
    so), which differs from the app's F-03 behaviour for hidden layers
    in a project.
-4. Path clean-up deferred for size instead of shipping a reduced
+5. Path clean-up deferred for size instead of shipping a reduced
    version.
-5. Where the same fix was a raygeo bump upstream (DOCTYPE), a Python-side
+6. Where the same fix was a raygeo bump upstream (DOCTYPE), a Python-side
    fix was used instead; raygeo stays at 1.38.3.
-6. Atomic saves keep a `.bak` copy (copy, not rename) and restore from it
+7. Atomic saves keep a `.bak` copy (copy, not rename) and restore from it
    when the main file is corrupt, moving the bad file to `.corrupt`.
-7. A Codex review was not possible (usage limit until 23:20); a fresh
+8. A Codex review was not possible (usage limit until 23:20); a fresh
    Claude agent reviewed the bench scheduler instead (see
-   `SERVER_SETUP_REPORT.md`). The ports were reviewed by me (diff read,
-   tests re-run), not by Codex. Run `/codex:adversarial-review` on
+   `SERVER_SETUP_REPORT.md`). The ports were each built by a fresh
+   subagent. For every one I re-ran its tests and read the subagent's
+   report; I read the full diff of the Ruida retry loop, the material
+   test, the recent-files fix, the raster threshold, and Package B's
+   registry, `file_cmd.py` and PDF importer changes. I did not read line
+   by line the HPGL parser, the bitmap importers, the LightBurn fixes,
+   the Perforation transformer, the Layer Source change and the first
+   version of the atomic saves (which later turned out to have a race
+   and a permissions change, both fixed, both found by running things,
+   not by reading). Run `/codex:adversarial-review` on
    `server/linux-setup..HEAD` when it is available again, especially the
    atomic saves (`swiftcut/shared/util/atomic.py`) and the Ruida retry
    loop.

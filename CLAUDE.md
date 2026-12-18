@@ -145,8 +145,10 @@ Never invent opcodes or byte layouts.
     `--serial` when a number looks wrong. Baseline:
     docs/PERF_AUDIT_SERVER.md; `python scripts/perf/compare.py ref.json
     run.json` lists the metrics outside the reference's spread. Parallel
-    numbers are within 5 % of serial for most metrics; see the report's
-    list of those that drift.
+    numbers are within 5 % of serial for most metrics; auto-layout and
+    some p95 tails drift (see the report), so compare a parallel run with
+    docs/perf/server-parallel-final.json, not with the serial baseline,
+    or use `--serial` for those.
   - UI tests: `DBUS_SESSION_BUS_ADDRESS=disabled: scripts/with_xvfb.sh
     pixi run uitest <files>`.
 - Mac packages are built only by GitHub Actions
