@@ -52,6 +52,7 @@ LOGCOUNT = Counter()
 COUNTS_EXTRA = {}
 LAT = []  # (run time, queue latency s, run duration s, callback)
 FRAMES = []  # (end time, frame ms)
+PHASES = []  # (end time, update ms, layout ms, paint ms)
 
 
 def count(owner, name, label):
@@ -349,6 +350,34 @@ def main():
 
     on_main(connect)
 
+    def connect_phases():
+        clock = win.surface.get_frame_clock()
+        ph = {}
+        for name in ("update", "layout", "paint"):
+            clock.connect(
+                name, lambda c, n=name: ph.__setitem__(n, time.perf_counter())
+            )
+        clock.connect(
+            "before-paint", lambda c: ph.__setitem__("b", time.perf_counter())
+        )
+
+        def after(c):
+            now = time.perf_counter()
+            if {"update", "layout", "paint", "b"} <= set(ph):
+                PHASES.append(
+                    (
+                        now,
+                        (ph["layout"] - ph["update"]) * 1000,
+                        (ph["paint"] - ph["layout"]) * 1000,
+                        (now - ph["paint"]) * 1000,
+                    )
+                )
+            ph.clear()
+
+        clock.connect("after-paint", after)
+
+    on_main(connect_phases)
+
     def wrap_draw():
         import traceback
 
@@ -396,7 +425,9 @@ def main():
                         d = time.perf_counter() - t
                         GSTAT[f"{_g} {n} {where}"][0] += 1
                         GSTAT[f"{_g} {n} {where}"][1] += d
-                        GSTAT[f"{_g} {n} {where}"][2] = max(GSTAT[f"{_g} {n} {where}"][2], d)
+                        GSTAT[f"{_g} {n} {where}"][2] = max(
+                            GSTAT[f"{_g} {n} {where}"][2], d
+                        )
 
                 call = (
                     (ms, timed, *rest)
@@ -451,6 +482,91 @@ def main():
         type(win.surface).draw_frame = df
 
     on_main(wrap_df)
+    for spec in filter(
+        None, os.environ.get("PERF_COUNT_FUNCS", "").split(",")
+    ):
+        # module:Class.method -> counts["fn:Class.method"]
+        import importlib
+
+        mod, _, qual = spec.partition(":")
+        cls_name, _, meth = qual.partition(".")
+        cls = getattr(importlib.import_module(mod), cls_name)
+        count(cls, meth, f"fn:{qual}")
+    for expr in filter(None, os.environ.get("PERF_HIDE_EXPR", "").split(";")):
+        # e.g. win.bottom_panel.layers_tab.groups_column
+        on_main(lambda e=expr: eval(e, {"win": win}).set_visible(False))
+    if os.environ.get("PERF_HIDE_LISTBOX"):
+        from swiftcut.ui_gtk.doceditor import layer_column as _lc
+
+        _orig_init = _lc.LayerColumn.__init__
+
+        def _init(self, *a, **kw):
+            _orig_init(self, *a, **kw)
+            self.listbox.set_visible(False)
+
+        _lc.LayerColumn.__init__ = _init
+    exp = os.environ.get("PERF_EXP", "")
+    if exp:
+        from gi.repository import Gtk as _Gtk
+
+        from swiftcut.ui_gtk.doceditor import layer_column as _lc2
+        from swiftcut.ui_gtk.doceditor import workpiece_row as _wr
+
+        if "nonat" in exp:
+            _o2 = _lc2.LayerColumn.__init__
+
+            def _i2(self, *a, **kw):
+                _o2(self, *a, **kw)
+                self.listbox.get_ancestor(
+                    _Gtk.ScrolledWindow
+                ).set_propagate_natural_height(False)
+
+            _lc2.LayerColumn.__init__ = _i2
+        if "noupd" in exp:
+            _wr.WorkpieceRow._on_workpiece_updated = (
+                lambda self, sender, **kw: None
+            )
+        if "samelabel" in exp:
+
+            def _uu(self):
+                source = self.workpiece.source
+                name = self.workpiece.name
+                if source and source.name:
+                    name = source.name
+                if self.name_label.get_text() != name:
+                    self.name_label.set_text(name)
+
+            _wr.WorkpieceRow._update_ui = _uu
+        if "noellipsize" in exp:
+            _o3 = _wr.WorkpieceRow.__init__
+
+            def _i3(self, *a, **kw):
+                _o3(self, *a, **kw)
+                self.name_label.set_ellipsize(0)
+
+            _wr.WorkpieceRow.__init__ = _i3
+        if "nodrag" in exp:
+            _lc2.LayerColumn._setup_row_drag_source = staticmethod(
+                lambda row, item_row: None
+            )
+    if os.environ.get("PERF_ROWLOG"):
+        from swiftcut.ui_gtk.doceditor import layer_column as _lc3
+
+        _orig_rb = _lc3.LayerColumn._rebuild_workpiece_list
+        COUNTS_EXTRA["rows"] = []
+
+        def _rb(self):
+            t = time.perf_counter()
+            _orig_rb(self)
+            COUNTS_EXTRA["rows"].append(
+                [
+                    round(t, 2),
+                    len(self._ordered_items),
+                    round((time.perf_counter() - t) * 1000),
+                ]
+            )
+
+        _lc3.LayerColumn._rebuild_workpiece_list = _rb
     if os.environ.get("PERF_HIDE_LAYERS"):
         on_main(lambda: win.bottom_panel.layers_tab.set_visible(False))
     if os.environ.get("PERF_COALESCE_MS"):
@@ -507,13 +623,22 @@ def main():
                     f"=== thread {t.name} id={t.id} tid={t.tid} cpu_s={t.ttot:.2f}\n"
                 )
                 fs = yappi.get_func_stats(filter={"ctx_id": t.id})
-                fh.writelines(f"  tsub {fn.tsub:7.2f}  ttot {fn.ttot:7.2f}  n={fn.ncall:8d}  {os.path.basename(fn.module or '')}:{fn.name}:{fn.lineno}\n" for fn in sorted(fs, key=lambda x: -x.tsub)[:22])
+                fh.writelines(
+                    f"  tsub {fn.tsub:7.2f}  ttot {fn.ttot:7.2f}  n={fn.ncall:8d}  {os.path.basename(fn.module or '')}:{fn.name}:{fn.lineno}\n"
+                    for fn in sorted(fs, key=lambda x: -x.tsub)[:22]
+                )
     with open(OUT.with_suffix(".others"), "w") as fh:
         for tb, c in sorted(sampler.others.items()):
-            fh.writelines(f"{tb * 10}\t{cnt}\t{stack}\n" for stack, cnt in c.most_common(25))
+            fh.writelines(
+                f"{tb * 10}\t{cnt}\t{stack}\n"
+                for stack, cnt in c.most_common(25)
+            )
     with open(OUT.with_suffix(".folded"), "w") as fh:
         for tb, c in sorted(sampler.folded.items()):
-            fh.writelines(f"{tb * 10}\t{cnt}\t{stack}\n" for stack, cnt in c.most_common(300))
+            fh.writelines(
+                f"{tb * 10}\t{cnt}\t{stack}\n"
+                for stack, cnt in c.most_common(300)
+            )
     t_ref = sampler.t0
     lat_bins = {}
     for t, lat, dur, n_ in LAT:
@@ -595,7 +720,19 @@ def main():
         e = dfb.setdefault(b, [0, 0.0])
         e[0] += 1
         e[1] += d * 1000
+    phb = {}
+    for t, u, lay, pa in PHASES:
+        b = int((t - sampler.t0) // 5) * 5
+        e = phb.setdefault(b, [0, 0.0, 0.0, 0.0])
+        e[0] += 1
+        e[1] += u
+        e[2] += lay
+        e[3] += pa
     rec = {
+        "phases_5s": {
+            k: [v[0]] + [round(x) for x in v[1:]]
+            for k, v in sorted(phb.items())
+        },
         "probe": probe,
         "draw_frame_5s": {
             k: [v[0], round(v[1])] for k, v in sorted(dfb.items())
@@ -631,6 +768,28 @@ def main():
         "log_sites": LOGSITES.most_common(20),
         "bins": sampler.dump(),
     }
+    if os.environ.get("PERF_SHOT"):
+        import subprocess
+
+        if os.environ.get("PERF_SHOT_LAYERS"):
+            from swiftcut.ui_gtk.shared.dock_area import DockArea
+
+            def show_layers():
+                def walk(w):
+                    if isinstance(w, DockArea) and w.has_item("layers"):
+                        w.set_active_item("layers")
+                    c = w.get_first_child()
+                    while c:
+                        walk(c)
+                        c = c.get_next_sibling()
+
+                walk(win.bottom_panel)
+
+            on_main(show_layers)
+        time.sleep(2.5)
+        subprocess.run(
+            ["import", "-window", "root", os.environ["PERF_SHOT"]], check=False
+        )
     OUT.write_text(json.dumps(rec), encoding="utf-8")
     print("R2 done", N, rec["wall_s"], rec["counts"], flush=True)
 
