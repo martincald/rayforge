@@ -18,6 +18,7 @@ import numpy as np
 from .engine import (
     Edge,
     Flush,
+    Obstacles,
     Point,
     Polygon,
     Rect,
@@ -124,7 +125,7 @@ def arrange(
         placed: dict[Hashable, tuple[float, float, float, bool]] = {
             piece.id: (0.0, 0.0, 0.0, False) for piece in stay
         }
-        fixed = list(obstacles)
+        fixed = Obstacles(obstacles)
         for piece in stay:
             fixed.extend(piece.outlines)
         flush = None
@@ -178,7 +179,7 @@ def _too_large(frame: Rect, boundary: Rect) -> bool:
 
 def _best_turn(
     piece: Piece,
-    obstacles: Sequence[Polygon],
+    obstacles: Obstacles,
     boundary: Rect,
     target: Point,
     clearance: float,
@@ -316,7 +317,7 @@ def _distance(points: np.ndarray, outlines: list[np.ndarray]) -> float:
 def _place(
     outlines: list[np.ndarray],
     frame: Rect,
-    obstacles: Sequence[Polygon],
+    obstacles: Obstacles,
     boundary: Rect,
     target: Point,
     clearance: float,
