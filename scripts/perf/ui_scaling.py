@@ -123,7 +123,36 @@ class Watchdog:
         return max(b - a for a, b in itertools.pairwise(inside)) * 1000
 
 
+class PaintMeter:
+    """Every frame the canvas paints: (end time, before-paint to after-paint ms)."""
+
+    def __init__(self):
+        self.frames = []
+        self._t0 = None
+
+        def connect():
+            clock = surface.get_frame_clock()
+            clock.connect("before-paint", self._before)
+            clock.connect("after-paint", self._after)
+
+        on_main(connect)
+
+    def _before(self, _clock):
+        self._t0 = time.perf_counter()
+
+    def _after(self, _clock):
+        if self._t0 is not None:
+            now = time.perf_counter()
+            self.frames.append((now, (now - self._t0) * 1000))
+            self._t0 = None
+
+    def between(self, start, end):
+        inside = [ms for t, ms in self.frames if start <= t <= end]
+        return len(inside), sum(inside)
+
+
 watchdog = None
+paint = None
 
 
 def read_status(field):
@@ -247,6 +276,7 @@ def action(name, fn, always=False):
         end = max(quiet, call_end)
         record["settled_ms"] = (quiet - t0) * 1000
         record["stall_ms"] = watchdog.longest(t0, end + 0.25)
+        record["paint_frames"], record["paint_ms"] = paint.between(t0, end)
         record.update(extra or {})
     except TimeoutError as e:
         # A wait inside the action ran out: recorded as a timeout.
@@ -880,7 +910,7 @@ def auto_layout():
 
 
 def main():
-    global watchdog
+    global watchdog, paint
     stacks = os.environ.get("PERF_STACKS")
     if stacks:
         # kill -USR1 <pid>: every thread's stack, to that file, for a
@@ -893,6 +923,7 @@ def main():
         )
     uiperf.settle(extra_s=1.0)
     watchdog = Watchdog()
+    paint = PaintMeter()
     setup_machine()
     uiperf.settle(extra_s=0.5)
     results["renderer"] = uiperf.renderer_name()
