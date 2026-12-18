@@ -165,9 +165,7 @@ class GcodeEditor(Gtk.Box):
         buffer.set_text(text, -1)
         if was_live:
             self.highlighter.start()
-        self.highlighter.highlight(
-            buffer.get_start_iter(), buffer.get_end_iter()
-        )
+        self.highlighter.highlight_deferred()
         self.search_bar.set_search_mode(False)
 
     def highlight_line(self, line_number: int, use_align: bool = True):

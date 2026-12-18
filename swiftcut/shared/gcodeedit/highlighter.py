@@ -1,10 +1,17 @@
 from __future__ import annotations
 
 import logging
+import time
 
-from gi.repository import Gtk
+from gi.repository import GLib, Gtk
 
 logger = logging.getLogger(__name__)
+
+
+#: One slice of a deferred highlight keeps the main loop this long.
+SLICE_BUDGET_S = 0.008
+#: Lines between two looks at the clock.
+SLICE_CHECK_LINES = 16
 
 
 class GcodeHighlighter:
@@ -20,6 +27,8 @@ class GcodeHighlighter:
         self.text_view = text_view
         self.buffer = self.text_view.get_buffer()
         self._changed_handler_id: int | None = None
+        self._deferred_id: int | None = None
+        self._deferred_line = 0
 
         tag_table = self.buffer.get_tag_table()
         style_context = self.text_view.get_style_context()
@@ -93,9 +102,73 @@ class GcodeHighlighter:
 
     def stop(self):
         """Disconnects from buffer signals to disable live highlighting."""
+        self.cancel_deferred()
         if self._changed_handler_id is not None:
             self.buffer.disconnect(self._changed_handler_id)
             self._changed_handler_id = None
+
+    def highlight_deferred(self) -> None:
+        """
+        Highlights the whole buffer in slices of a few milliseconds, one
+        idle callback each, so a big buffer never holds the main loop for
+        the whole pass (a 20,000-line job took a quarter of a second).
+
+        The buffer's tags are cleared at once and filled in from the top;
+        a change of the buffer, ``stop`` or another call ends the pass
+        that is running. When it has run its course the tags are exactly
+        those ``highlight`` over the whole buffer sets.
+        """
+        self.cancel_deferred()
+        if self._changed_handler_id is None:
+            return
+        self.buffer.remove_all_tags(
+            self.buffer.get_start_iter(), self.buffer.get_end_iter()
+        )
+        self._deferred_line = 0
+        self._deferred_id = GLib.idle_add(
+            self._deferred_slice, priority=GLib.PRIORITY_DEFAULT_IDLE
+        )
+
+    def cancel_deferred(self) -> None:
+        if self._deferred_id is not None:
+            GLib.source_remove(self._deferred_id)
+            self._deferred_id = None
+
+    @property
+    def deferred_pending(self) -> bool:
+        return self._deferred_id is not None
+
+    def _deferred_slice(self) -> bool:
+        if self._changed_handler_id is None:
+            self._deferred_id = None
+            return GLib.SOURCE_REMOVE
+        found, current = self.buffer.get_iter_at_line(self._deferred_line)
+        if not found:
+            self._deferred_id = None
+            return GLib.SOURCE_REMOVE
+        deadline = time.perf_counter() + SLICE_BUDGET_S
+        self.buffer.handler_block(self._changed_handler_id)
+        try:
+            lines = 0
+            while True:
+                line_end = current.copy()
+                if not line_end.ends_line():
+                    line_end.forward_to_line_end()
+                self._highlight_line(
+                    current, self.buffer.get_text(current, line_end, True)
+                )
+                self._deferred_line += 1
+                lines += 1
+                if not current.forward_line():
+                    self._deferred_id = None
+                    return GLib.SOURCE_REMOVE
+                if (
+                    lines % SLICE_CHECK_LINES == 0
+                    and time.perf_counter() > deadline
+                ):
+                    return GLib.SOURCE_CONTINUE
+        finally:
+            self.buffer.handler_unblock(self._changed_handler_id)
 
     def highlight(
         self, start_iter: Gtk.TextIter, end_iter: Gtk.TextIter
@@ -195,6 +268,7 @@ class GcodeHighlighter:
         Called when the buffer content changes. To keep things simple and
         performant enough, we just re-highlight the entire buffer.
         """
+        self.cancel_deferred()
         start_iter = buffer.get_start_iter()
         end_iter = buffer.get_end_iter()
         self.highlight(start_iter, end_iter)

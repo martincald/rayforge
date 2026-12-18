@@ -35,17 +35,83 @@ def _shown_viewer():
     return viewer, window
 
 
+def _drain(highlighter):
+    context = GLib.MainContext.default()
+    for _ in range(100000):
+        context.iteration(False)
+        if not highlighter.deferred_pending:
+            return
+    raise AssertionError("highlight never finished")
+
+
+def _tags(viewer):
+    buffer = viewer.editor.text_view.get_buffer()
+    out = []
+    it = buffer.get_start_iter()
+    while not it.is_end():
+        out.append(tuple(sorted(t.props.name for t in it.get_tags())))
+        it.forward_char()
+    return out
+
+
+BIG = "G0 X1 Y2 ; move\nM3 S100\nG1 X5 F300 (c)\n" * 4000
+
+
+def test_big_text_is_highlighted_in_slices_with_the_same_result():
+    viewer, window = _shown_viewer()
+    try:
+        highlighter = viewer.editor.highlighter
+        viewer.set_gcode(BIG)
+        # Not done inside the call: the main loop was given back.
+        assert highlighter.deferred_pending
+        slices = 0
+        context = GLib.MainContext.default()
+        while highlighter.deferred_pending:
+            context.iteration(False)
+            slices += 1
+        assert slices > 3
+        sliced = _tags(viewer)
+        # The one-shot highlight of the whole buffer is the oracle.
+        buffer = viewer.editor.text_view.get_buffer()
+        buffer.remove_all_tags(buffer.get_start_iter(), buffer.get_end_iter())
+        highlighter.highlight(buffer.get_start_iter(), buffer.get_end_iter())
+        assert sliced == _tags(viewer)
+        assert any(sliced)
+    finally:
+        window.destroy()
+
+
+def test_a_new_text_ends_the_running_pass_and_unmapping_stops_it():
+    viewer, window = _shown_viewer()
+    try:
+        highlighter = viewer.editor.highlighter
+        viewer.set_gcode(BIG)
+        assert highlighter.deferred_pending
+        viewer.set_gcode(GCODE)
+        _drain(highlighter)
+        reference = _tags(viewer)
+        assert viewer.editor.text == GCODE
+        assert any(reference)
+        viewer.set_gcode(BIG)
+        assert highlighter.deferred_pending
+        highlighter.stop()
+        assert not highlighter.deferred_pending
+        highlighter.start()
+    finally:
+        window.destroy()
+
+
 def test_one_highlight_per_set_and_none_for_unchanged_text():
     viewer, window = _shown_viewer()
     try:
         calls = []
-        real = GcodeHighlighter.highlight
+        real = GcodeHighlighter.highlight_deferred
 
-        def counted(self, start, end):
+        def counted(self):
             calls.append(1)
-            return real(self, start, end)
+            return real(self)
 
-        with patch.object(GcodeHighlighter, "highlight", counted):
+        with patch.object(GcodeHighlighter, "highlight_deferred", counted):
             viewer.set_gcode(GCODE)
             assert len(calls) == 1
             viewer.set_gcode(GCODE)
@@ -53,6 +119,7 @@ def test_one_highlight_per_set_and_none_for_unchanged_text():
             viewer.set_gcode(GCODE + "G0 X9\n")
             assert len(calls) == 2
         assert viewer.editor.text == GCODE + "G0 X9\n"
+        _drain(viewer.editor.highlighter)
         # The live handler is back: typing still highlights.
         assert viewer.editor.highlighter.is_live
         buffer = viewer.editor.text_view.get_buffer()

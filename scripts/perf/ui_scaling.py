@@ -164,6 +164,7 @@ class Watchdog:
 
     def __init__(self):
         self.ticks = []
+        self.last_gap = (0.0, 0.0)
         on_main(lambda: GLib.timeout_add(5, self._tick))
 
     def _tick(self):
@@ -179,7 +180,10 @@ class Watchdog:
             inside.insert(0, before[-1])
         if len(inside) < 2:
             return 0.0
-        return max(b - a for a, b in itertools.pairwise(inside)) * 1000
+        a, b = max(itertools.pairwise(inside), key=lambda p: p[1] - p[0])
+        # perf_counter bounds of that gap (the sampler's "t" clock).
+        self.last_gap = (a, b)
+        return (b - a) * 1000
 
 
 class Sampler:
@@ -199,7 +203,22 @@ class Sampler:
     def _run(self):
         while True:
             time.sleep(0.01)
-            fr = sys._current_frames().get(self.main_id)
+            frames = sys._current_frames()
+            fr = frames.get(self.main_id)
+            others = {}
+            me = threading.get_ident()
+            names = {t.ident: t.name for t in threading.enumerate()}
+            for tid, f in frames.items():
+                if tid in (self.main_id, me):
+                    continue
+                st = []
+                while f is not None and len(st) < 4:
+                    st.append(
+                        f"{Path(f.f_code.co_filename).name}:{f.f_lineno} "
+                        f"{f.f_code.co_name}"
+                    )
+                    f = f.f_back
+                others[names.get(tid, str(tid))] = st
             stack = []
             while fr is not None:
                 co = fr.f_code
@@ -215,6 +234,7 @@ class Sampler:
                         "n": N,
                         "action": self.current,
                         "stack": stack[-14:],
+                        "others": others,
                     }
                 )
                 + "\n"
@@ -230,12 +250,21 @@ class PaintMeter:
 
     def __init__(self):
         self.frames = []
+        self.slow = []  # (end, ms, update_ms, layout_ms, paint_ms)
+        self._phase = {}
         self._t0 = None
 
         def connect():
             clock = surface.get_frame_clock()
             clock.connect("before-paint", self._before)
             clock.connect("after-paint", self._after)
+            for phase in ("update", "layout", "paint"):
+                clock.connect(
+                    phase,
+                    lambda _c, ph=phase: self._phase.__setitem__(
+                        ph, time.perf_counter()
+                    ),
+                )
 
         on_main(connect)
 
@@ -246,6 +275,22 @@ class PaintMeter:
         if self._t0 is not None:
             now = time.perf_counter()
             self.frames.append((now, (now - self._t0) * 1000))
+            ph = self._phase
+            if (now - self._t0) > 0.03 and {
+                "update",
+                "layout",
+                "paint",
+            } <= set(ph):
+                self.slow.append(
+                    (
+                        now,
+                        (now - self._t0) * 1000,
+                        (ph["layout"] - ph["update"]) * 1000,
+                        (ph["paint"] - ph["layout"]) * 1000,
+                        (now - ph["paint"]) * 1000,
+                    )
+                )
+            self._phase = {}
             self._t0 = None
 
     def between(self, start, end):
@@ -491,7 +536,14 @@ def action(name, fn, always=False):
         end = max(quiet, call_end)
         record["settled_ms"] = (quiet - t0) * 1000
         record["stall_ms"] = watchdog.longest(t0, end + 0.25)
+        if sampler:
+            record["stall_window"] = list(watchdog.last_gap)
         record["paint_frames"], record["paint_ms"] = paint.between(t0, end)
+        record["slow_frames"] = [
+            [round(x, 1) for x in f[1:]] + [round(f[0], 3)]
+            for f in paint.slow
+            if t0 <= f[0] <= end + 0.25
+        ][:12]
         record.update(extra or {})
     except TimeoutError as e:
         # A wait inside the action ran out: recorded as a timeout.
