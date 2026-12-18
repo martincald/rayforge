@@ -35,6 +35,10 @@ def compare(reference, others):
     return out
 
 
+def table_names(table):
+    return [row[0] for row in table]
+
+
 def _cell(median, outside, ref):
     if median is None:
         return "-"
@@ -61,6 +65,10 @@ def main(argv):
         print(f"| {name} | {unit} | {spread_text} | {values} |")
     outside = [n for n, _, _, cells in table if any(o for _, o in cells)]
     print(f"\n{len(outside)} of {len(table)} metrics outside the spread.")
+    for path, other in zip(argv[2:], others):
+        missing = sorted(set(table_names(table)) - set(other))
+        if missing:
+            print(f"Missing from {Path(path).stem}: {', '.join(missing)}")
     return 0
 
 

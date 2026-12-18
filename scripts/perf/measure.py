@@ -29,6 +29,7 @@ import json
 import math
 import os
 import shutil
+import signal
 import socket
 import statistics
 import struct
@@ -253,8 +254,8 @@ def cold_start(scratch):
         for stamp in (mark, splash_mark):
             if stamp.exists():
                 stamp.unlink()
-        config = _fresh_config(scratch)
         started = time.time()
+        config = _fresh_config(scratch)
         proc = subprocess.run(
             _app_cmd(config, SCRIPTS / "mark_mapped.py"),
             cwd=ROOT,
@@ -785,6 +786,10 @@ class _App:
             time.sleep(0.2)
         return json.loads(self.out.read_text(encoding="utf-8"))
 
+    def check_alive(self):
+        if self.proc.poll() is not None:
+            raise RuntimeError(f"the app exited ({self.proc.returncode})")
+
     def close(self):
         self.proc.terminate()
         try:
@@ -876,12 +881,16 @@ def idle(scratch):
         try:
             ready = app.wait_ready()
             time.sleep(5.0)
-            return _window(app.proc.pid, IDLE_S) | ready
+            window = _window(app.proc.pid, IDLE_S)
+            app.check_alive()
+            return window | ready
         finally:
             app.close()
             if sim:
                 sim.close()
 
+    if _POOL is None and not _port_free(SIM_PORTS[0]):
+        return {"error": f"port {SIM_PORTS[0]} is taken"}
     items = [item for item in IDLE_VARIANTS.items() for _ in range(RUNS)]
     results = _windows("idle", scratch, run, items)
     out = {}
@@ -909,6 +918,7 @@ def soak(scratch):
             series = []
             t0 = time.monotonic()
             while True:
+                app.check_alive()
                 tree = procstat.sample_tree(app.proc.pid)
                 series.append(
                     (
@@ -1253,11 +1263,18 @@ def _run_steps(wanted, scratch, merged, store):
         try:
             result = STEPS[key](scratch)
         except Exception as e:  # the other steps still run
+            # An earlier run's numbers must not stand in for this one.
+            with lock:
+                merged.pop(key, None)
+                failed.append(f"{key}: {e}")
+                store.write_text(
+                    json.dumps(merged, indent=2, default=str),
+                    encoding="utf-8",
+                )
             if _POOL is None:
                 raise
-            with lock:
-                failed.append(f"{key}: {e}")
             return
+        result["mode"] = "serial" if _POOL is None else "parallel"
         result["measured_at"] = time.strftime("%Y-%m-%d %H:%M")
         with lock:
             merged[key] = result
@@ -1270,16 +1287,17 @@ def _run_steps(wanted, scratch, merged, store):
 
     steps = [k for k in wanted if k != "report"]
     alongside = [k for k in steps if k in ALONGSIDE] if _POOL else []
-    threads = [threading.Thread(target=run, args=(k,)) for k in alongside]
+    # Daemon threads: an interrupt must not wait out the soak.
+    threads = [
+        threading.Thread(target=run, args=(k,), daemon=True) for k in alongside
+    ]
     for thread in threads:
         thread.start()
-    try:
-        for key in steps:
-            if key not in alongside:
-                run(key)
-    finally:
-        for thread in threads:
-            thread.join()
+    for key in steps:
+        if key not in alongside:
+            run(key)
+    for thread in threads:
+        thread.join()
     return failed
 
 
@@ -1303,10 +1321,19 @@ def main(argv):
             merged = json.loads(store.read_text(encoding="utf-8"))
         except ValueError:
             merged = {}
-    if "--no-soak" in options:
+    if "--no-soak" in options and "soak" in wanted:
         wanted = [k for k in wanted if k != "soak"]
         # An earlier soak must not read as part of this run.
         merged.pop("soak", None)
+    steps = [k for k in wanted if k != "report"]
+    if not steps:
+        report(scratch, merged)
+        return 0
+    # So that `kill` and `timeout` still close the slots' processes.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    for key in steps:
+        merged.pop(key, None)
+    merged.pop("schedule", None)
     parallel = "--serial" not in options and _parallel_possible()
     started = time.time()
     with _KeepLogs(scratch):
@@ -1333,7 +1360,8 @@ def main(argv):
             schedule = {}
     merged["schedule"] = {
         "mode": "parallel" if parallel else "serial",
-        "steps": [k for k in wanted if k != "report"],
+        "steps": steps,
+        "failed": failed,
         "wall_s": round(time.time() - started, 1),
     } | schedule
     store.write_text(
