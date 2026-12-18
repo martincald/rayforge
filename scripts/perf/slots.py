@@ -174,9 +174,12 @@ class Pool:
         )
         assert bus.stdout is not None
         slot = Slot(name, index, cpus, home)
+        address = bus.stdout.readline().strip()
+        if not address:
+            raise RuntimeError("dbus-daemon did not print an address")
         slot.env = DISPLAY_ENV | {
             "DISPLAY": f":{number}",
-            "DBUS_SESSION_BUS_ADDRESS": bus.stdout.readline().strip(),
+            "DBUS_SESSION_BUS_ADDRESS": address,
             "TMPDIR": str(home / "tmp"),
             "XDG_STATE_HOME": str(home / "state"),
             "PERF_GUARD_PORT": str(slot.guard_port),
@@ -189,7 +192,11 @@ class Pool:
         """Pins this thread to a free slot of the kind for the block."""
         slot = self._queues[kind].get()
         before = os.sched_getaffinity(0)
-        os.sched_setaffinity(0, slot.cpus)
+        try:
+            os.sched_setaffinity(0, slot.cpus)
+        except BaseException:
+            self._queues[kind].put(slot)  # not lost to the others
+            raise
         _local.slot = slot
         started = time.time()
         try:

@@ -25,6 +25,7 @@ the session logs to the newest five, so the owner's logs are copied
 aside before the first launch and put back after the last.
 """
 
+import fcntl
 import json
 import math
 import os
@@ -76,6 +77,8 @@ ALONGSIDE = ("soak", "idle")
 # Their numbers drift when the windows run next to them (validated): they
 # run first, with nothing alongside.
 QUIET_FIRST = ("layout", "canvas")
+# The held lock file of this run.
+_LOCK = None
 # Set for a parallel run.
 _POOL: "slots.Pool | None" = None
 
@@ -880,15 +883,17 @@ def idle(scratch):
         if not _port_free(_sim_ports()[0]):
             raise RuntimeError("the simulator's port is taken")
         sim = _Simulator(scratch) if variant["simulator"] else None
-        app = _App(scratch, **variant)
+        app = None
         try:
+            app = _App(scratch, **variant)
             ready = app.wait_ready()
             time.sleep(5.0)
             window = _window(app.proc.pid, IDLE_S)
             app.check_alive()
             return window | ready
         finally:
-            app.close()
+            if app:
+                app.close()
             if sim:
                 sim.close()
 
@@ -914,8 +919,9 @@ def soak(scratch):
 
     def run(_, scratch):
         sim = _Simulator(scratch)
-        app = _App(scratch, simulator=True, scene="large.dxf")
+        app = None
         try:
+            app = _App(scratch, simulator=True, scene="large.dxf")
             app.wait_ready()
             time.sleep(5.0)
             series = []
@@ -935,7 +941,8 @@ def soak(scratch):
                     break
                 time.sleep(30.0)
         finally:
-            app.close()
+            if app:
+                app.close()
             sim.close()
         first, last = series[0], series[-1]
         return {
@@ -1250,10 +1257,22 @@ STEPS = {
 DEFAULT = [s for s in STEPS if s != "renderers"]
 
 
+def _write_results(store, merged):
+    """results.json is replaced whole: a kill never leaves half of it."""
+    tmp = store.with_name(store.name + ".tmp")
+    tmp.write_text(json.dumps(merged, indent=2, default=str), encoding="utf-8")
+    os.replace(tmp, store)
+
+
 def _parallel_possible():
     if not sys.platform.startswith("linux") or slots.xvfb_path() is None:
         return False
-    return bool(shutil.which("dbus-daemon")) and bool(slots.layout()[1])
+    if not shutil.which("dbus-daemon"):
+        return False
+    try:
+        return bool(slots.layout()[1])
+    except (IndexError, OSError):  # too few cores or no cache topology
+        return False
 
 
 def _run_steps(wanted, scratch, merged, store):
@@ -1270,10 +1289,7 @@ def _run_steps(wanted, scratch, merged, store):
             with lock:
                 merged.pop(key, None)
                 failed.append(f"{key}: {e}")
-                store.write_text(
-                    json.dumps(merged, indent=2, default=str),
-                    encoding="utf-8",
-                )
+                _write_results(store, merged)
             if _POOL is None:
                 raise
             return
@@ -1284,9 +1300,7 @@ def _run_steps(wanted, scratch, merged, store):
             print(key, json.dumps(result, default=str)[:2000], flush=True)
             # Written after every step, so an interrupted run keeps
             # what it measured.
-            store.write_text(
-                json.dumps(merged, indent=2, default=str), encoding="utf-8"
-            )
+            _write_results(store, merged)
 
     steps = [k for k in wanted if k != "report"]
     alongside = [k for k in ALONGSIDE if k in steps] if _POOL else []
@@ -1320,6 +1334,14 @@ def main(argv):
             return 2
     scratch = ROOT / "build" / "perf"
     scratch.mkdir(parents=True, exist_ok=True)
+    # Two runs would share slot directories, ports and results.json.
+    global _LOCK
+    _LOCK = open(scratch / ".bench.lock", "w")  # noqa: SIM115 (kept open)
+    try:
+        fcntl.flock(_LOCK, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("another bench run is using build/perf; wait for it")
+        return 2
     store = scratch / "results.json"
     merged = {}
     if store.exists():
@@ -1340,6 +1362,8 @@ def main(argv):
     for key in steps:
         merged.pop(key, None)
     merged.pop("schedule", None)
+    # Whatever is killed from here on, the old numbers are already gone.
+    _write_results(store, merged)
     parallel = "--serial" not in options and _parallel_possible()
     started = time.time()
     with _KeepLogs(scratch):
@@ -1370,9 +1394,7 @@ def main(argv):
         "failed": failed,
         "wall_s": round(time.time() - started, 1),
     } | schedule
-    store.write_text(
-        json.dumps(merged, indent=2, default=str), encoding="utf-8"
-    )
+    _write_results(store, merged)
     if "report" in wanted:
         report(scratch, merged)
     print(
