@@ -95,3 +95,35 @@ def test_a_redraw_inside_a_view_change_does_not_cancel_the_waiting_one(
     assert surface._coalesce_pending
     _run(100)
     assert surface._content_version == version + 1
+
+
+def test_window_is_unchanged_for_fast_frames(surface):
+    surface.COALESCE_MS = 200
+    surface._last_draw_ms = 5.0
+    assert surface.coalesce_window_ms() == 200
+    surface._last_draw_ms = 0.0
+    assert surface.coalesce_window_ms() == 200
+
+
+def test_window_grows_with_the_frame_time(surface):
+    surface.COALESCE_MS = 200
+    surface._last_draw_ms = 85.0
+    assert surface.coalesce_window_ms() == 340
+
+
+def test_slow_frames_get_a_longer_window_and_the_last_state_draws(surface):
+    surface.COALESCE_MS = 20
+    surface.coalesce_window_ms = lambda: 100  # as if frames took 25 ms
+    start = surface._content_version
+    end = time.monotonic() + 0.45
+    while time.monotonic() < end:
+        surface.queue_draw_coalesced()
+        GLib.MainContext.default().iteration(False)
+        time.sleep(0.001)
+    frames_in_burst = surface._content_version - start
+    # 450 ms at a 100 ms window: the first at once, then one per
+    # window; the fixed 20 ms window would have given about 20.
+    assert frames_in_burst <= 7
+    _run(300)
+    assert not surface._coalesce_pending
+    assert surface._content_version > start + 1

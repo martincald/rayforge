@@ -121,6 +121,9 @@ class Canvas(Gtk.DrawingArea):
         # queue_draw_coalesced): the window is open while a timer runs.
         self._coalesce_source: int | None = None
         self._coalesce_pending = False
+        # Milliseconds the last frame took in do_snapshot (see
+        # coalesce_window_ms).
+        self._last_draw_ms = 0.0
 
         # --- Interaction State ---
         self._hovered_elem: CanvasElement | None = None
@@ -294,6 +297,20 @@ class Canvas(Gtk.DrawingArea):
     #: Shortest time between two redraws asked for by background results.
     #: A frame is O(elements), so more often only costs the burst time.
     COALESCE_MS = 200
+    #: A frame takes at most 1 / (COALESCE_FRAME_SHARE + 1) of the main
+    #: thread's time during a burst: the window is at least this many
+    #: frame times. Frames are O(elements), so at thousands of
+    #: elements a fixed window leaves the main thread to frames alone.
+    COALESCE_FRAME_SHARE = 4
+
+    def coalesce_window_ms(self) -> int:
+        """The window after a frame: COALESCE_MS, or longer for slow frames."""
+        return int(
+            max(
+                self.COALESCE_MS,
+                self.COALESCE_FRAME_SHARE * self._last_draw_ms,
+            )
+        )
 
     def queue_draw_coalesced(self):
         """
@@ -311,14 +328,18 @@ class Canvas(Gtk.DrawingArea):
             return
         self.queue_draw()
         self._coalesce_source = GLib.timeout_add(
-            self.COALESCE_MS, self._on_coalesce_window_end
+            self.coalesce_window_ms(), self._on_coalesce_window_end
         )
 
     def _on_coalesce_window_end(self) -> bool:
         if self._coalesce_pending:
-            # Draws the burst's last state and opens the next window.
+            # Draws the burst's last state and opens the next window,
+            # sized by the frame time seen so far.
             self.queue_draw()
-            return GLib.SOURCE_CONTINUE
+            self._coalesce_source = GLib.timeout_add(
+                self.coalesce_window_ms(), self._on_coalesce_window_end
+            )
+            return GLib.SOURCE_REMOVE
         self._coalesce_source = None
         return GLib.SOURCE_REMOVE
 
@@ -340,6 +361,13 @@ class Canvas(Gtk.DrawingArea):
 
     def do_snapshot(self, snapshot):
         """GTK4 snapshot-based drawing handler."""
+        t0 = time.perf_counter()
+        try:
+            self._snapshot(snapshot)
+        finally:
+            self._last_draw_ms = (time.perf_counter() - t0) * 1000
+
+    def _snapshot(self, snapshot):
         width, height = self.get_width(), self.get_height()
         scale = self.get_scale_factor()
         key = None
