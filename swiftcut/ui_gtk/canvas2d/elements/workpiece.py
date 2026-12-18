@@ -1243,13 +1243,12 @@ class WorkPieceElement(CanvasElement):
         With ``rebuild`` off a stale composite is drawn as it is, and a
         missing one draws nothing.
         """
-        # Draw view artifacts (complete, pre-rendered bitmaps)
-        world_w, world_h = self.data.size
-
-        if world_w < 1e-9 or world_h < 1e-9:
-            return
-
-        if self.data.layer and self.data.layer.workflow:
+        # Draw view artifacts (complete, pre-rendered bitmaps). This runs
+        # for every element on every frame: the layer is looked up once
+        # (it walks the ancestors) and the size, which needs the world
+        # transform, only once there is something to draw.
+        layer = self.data.layer
+        if layer and layer.workflow:
             registry.touch(self.data.uid)
 
             if self._composited_dirty and rebuild:
@@ -1258,6 +1257,10 @@ class WorkPieceElement(CanvasElement):
             comp_surf = self._composited_surface
             comp_bbox = self._composited_bbox_mm
             if comp_surf is None or comp_bbox is None:
+                return
+
+            world_w, world_h = self.data.size
+            if world_w < 1e-9 or world_h < 1e-9:
                 return
 
             try:
