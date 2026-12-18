@@ -5,10 +5,11 @@ D-Bus session, temp and log directories and network ports. A
 measurement leases one; the thread that leases it pins itself, and
 every process it starts inherits that.
 
-There is one "timed" slot, so timed measurements never run side by side
-(tried: it moved them by 20-80 %, see SERVER_SETUP_REPORT.md), and one
-"light" slot of one core per L3 cache for the long idle and soak
-windows, which run alongside it. The first core of each L3 is left to
+There is one "timed" slot, so timed measurements never run side by
+side (tried: it moved them by 20-80 %, see SERVER_SETUP_REPORT.md). The
+long idle and soak windows run alongside, one physical core each, on
+the other L3 cache than the timed slot (on the same one they moved the
+timed frame tails by up to 50 %). The first core of each L3 is left to
 the system. SMT siblings stay together.
 """
 
@@ -86,12 +87,13 @@ def _cores_by_l3():
 
 def layout():
     """(timed, light): the timed slot's CPUs, a CPU list per light one."""
-    timed, light = [], []
-    for cores in _cores_by_l3():
-        if len(cores) < 3:
-            continue
-        light.append(list(cores[-1]))
-        timed.extend(cpu for core in cores[1:-1] for cpu in core)
+    l3s = [cores for cores in _cores_by_l3() if len(cores) >= 3]
+    if len(l3s) >= 2:
+        timed = [cpu for core in l3s[0][1:] for cpu in core]
+        light = [list(c) for cores in l3s[1:] for c in cores[1:]]
+    else:  # one cache: the last core is the light slot
+        timed = [cpu for core in l3s[0][1:-1] for cpu in core]
+        light = [list(l3s[0][-1])]
     return sorted(timed), light
 
 

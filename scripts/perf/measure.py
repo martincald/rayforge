@@ -72,7 +72,7 @@ BED_MM = (1400.0, 900.0)
 GUARD_PORT = 51987
 SIM_PORTS = (50200, 50207)
 # Mostly waiting: run next to the timed steps in a parallel run.
-ALONGSIDE = ("idle", "soak")
+ALONGSIDE = ("soak", "idle")
 # Set for a parallel run.
 _POOL: "slots.Pool | None" = None
 
@@ -1286,7 +1286,7 @@ def _run_steps(wanted, scratch, merged, store):
             )
 
     steps = [k for k in wanted if k != "report"]
-    alongside = [k for k in steps if k in ALONGSIDE] if _POOL else []
+    alongside = [k for k in ALONGSIDE if k in steps] if _POOL else []
     # Daemon threads: an interrupt must not wait out the soak.
     threads = [
         threading.Thread(target=run, args=(k,), daemon=True) for k in alongside
