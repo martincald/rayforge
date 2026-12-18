@@ -17,3 +17,4 @@ Ported from upstream Rayforge (MIT, https://github.com/barebaric/rayforge):
 - Perforation option for Cut steps: dashed cut and skip lengths (Rayforge 1.13.0, commits 260cf5c95, e2e73efa8)
 - SVGZ (gzip-compressed SVG) import with a size cap (Rayforge 1.13.0, commit d376651a7)
 - HPGL .plt/.hpgl import, one layer per pen, real size (Rayforge 1.13.0, commit 1e3163406)
+- GIF, TIFF and WebP image import (Rayforge 1.13.0, commit 27c4bb7de; on our libvips base)

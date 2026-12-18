@@ -13,6 +13,8 @@ from .base_importer import (
     ImporterFeature,
 )
 from .base_renderer import Renderer
+from .bitmap.importer import GifImporter, TiffImporter, WebpImporter
+from .bitmap.renderer import BITMAP_RENDERER
 from .bmp.importer import BmpImporter
 from .bmp.renderer import BMP_RENDERER
 from .dxf.exporter import GeometryDxfExporter
@@ -227,6 +229,7 @@ def import_file(
 
 
 _RENDERERS = [
+    BITMAP_RENDERER,
     BMP_RENDERER,
     DXF_RENDERER,
     HPGL_RENDERER,
@@ -257,6 +260,7 @@ __all__ = [
     "EpsImporter",
     "GeometryDxfExporter",
     "GeometrySvgExporter",
+    "GifImporter",
     "HpglImporter",
     "ImportManifest",
     "ImportPayload",
@@ -270,6 +274,8 @@ __all__ = [
     "PngImporter",
     "RuidaImporter",
     "SvgImporter",
+    "TiffImporter",
+    "WebpImporter",
     "exporter_registry",
     "get_renderer_for_asset",
     "import_file",

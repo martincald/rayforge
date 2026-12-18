@@ -17,6 +17,7 @@ below; nothing reaches the document until you press **Import**.
 | LightBurn | `.lbrn`, `.lbrn2` | Vector paths on layers |
 | Ruida | `.rd` | Vector paths on layers (colors) |
 | PNG, JPEG, BMP | `.png`, `.jpg`, `.jpeg`, `.bmp` | Traced to vectors |
+| GIF, TIFF, WebP | `.gif`, `.tif`, `.tiff`, `.webp` | Traced to vectors; GIF and multi-page TIFF import the first frame or page only |
 
 **SVG is the recommended format** for artwork, especially from
 Illustrator. **DXF** is the right choice for CAD outlines from Fusion,
