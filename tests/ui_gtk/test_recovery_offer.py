@@ -385,3 +385,33 @@ def test_a_damaged_snapshot_does_not_block_startup(win, tmp_path):
     win.doc_editor.edit.add_items([wp])
     assert _names(win) == {"after"}
     store.finish()
+
+
+def test_restore_waits_for_a_project_still_loading(win, tmp_path, monkeypatch):
+    """
+    Codex review of the final diff: a project given at startup loads in
+    the background while the offer is up; restored before it landed, the
+    load then replaced the recovered document (marked saved, so the
+    adopted snapshot went too). Restore waits until the load is in.
+    """
+    directory = tmp_path / "recovery"
+    _dead_session_with(directory, tmp_path / "Lab Sign.ryp")
+    store, candidate = _claim(directory)
+    state = {"loading": True}
+    monkeypatch.setattr(
+        type(win.doc_editor.file),
+        "loading",
+        property(lambda self: state["loading"]),
+    )
+
+    dialog = offer_recovery(win, store, candidate)
+    _iterate(0.6)
+    dialog.emit("response", "restore")
+    dialog.force_close()
+    _iterate(0.5)
+    assert _names(win) != {"rescued"}, "not while a project is loading"
+
+    state["loading"] = False
+    _iterate(0.6)
+    assert _names(win) == {"rescued"}
+    store.finish()

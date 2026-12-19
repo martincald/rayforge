@@ -1,0 +1,64 @@
+## Findings
+
+### 1. High — Coalescing after Undo can falsely mark modified work as saved
+
+**Confirmed by code inspection.**
+
+`swiftcut/core/undo/history.py:112–124`, `swiftcut/doceditor/editor.py:618–621`, `swiftcut/doceditor/recovery.py:780–784`
+
+1. Change layer A’s visibility, then layer B’s visibility.
+2. Save with B’s command as the checkpoint.
+3. Undo B, then toggle A again within the 500 ms coalescing interval.
+4. The new command coalesces into A. The early return bypasses `redo_stack.clear()`.
+5. Redo B. Its command identity still matches the checkpoint, although A now differs from the saved document.
+
+The editor reports the document as saved and the autosaver discards its recovery snapshot. Closing can silently lose A’s change.
+
+The checkpoint guard fixes direct coalescing into the saved command but leaves this adjacent failure intact. A successful coalesce must invalidate the redo branch too.
+
+### 2. High — Recovery can overwrite a project changed after restoration
+
+**Confirmed by code inspection.**
+
+`swiftcut/doceditor/recovery.py:937–947`, `swiftcut/ui_gtk/project_cmd.py:171–176`, `swiftcut/doceditor/file_cmd.py:126–129,1452–1454`
+
+1. Restore a snapshot whose original project still matches its recorded stamp.
+2. Another SwiftCut instance saves changes to that project.
+3. Press Save in the restored session.
+
+The stamp is checked only during restoration. Save subsequently opens the original path in ZIP write mode without rechecking the saved stamp, truncating the other instance’s work.
+
+This is a remaining limitation of the recovery protection. A restored document retaining its original path needs another conflict check before overwriting it.
+
+### 3. Medium — Process submission can race shutdown and lose completion
+
+**Confirmed lock mismatch. The triggering interleaving is plausible.**
+
+`swiftcut/shared/tasker/manager.py:463–486,505–507,1026–1048`, `swiftcut/shared/tasker/pool.py:351–370,676`
+
+1. `shutdown()` snapshots the active tasks and releases `_lock`.
+2. A concurrent `run_process()` registers a new task after that snapshot.
+3. Shutdown acquires `_pool_lock` and closes the existing pool.
+4. The submission accesses the still-published pool under `_lock`, which shutdown does not hold.
+
+The fast submission path neither checks `_closed` nor catches submission failure. A closed multiprocessing queue can raise `ValueError`, leaving the registered task without finalization. If the pool is absent, the startup helper instead returns immediately when `_closed` is true, also without finalization.
+
+The idle-retirement handoff itself accounts for registered tasks. Shutdown does not provide the same exclusion.
+
+### 4. Medium — Startup recovery can be superseded by an outstanding project load
+
+**Plausible. The asynchronous paths are confirmed, but GTK input timing was not reproduced.**
+
+`swiftcut/app.py:528–539,582,695`, `swiftcut/ui_gtk/project_cmd.py:245–259`, `swiftcut/doceditor/file_cmd.py:1481–1484,1511–1526`, `swiftcut/doceditor/recovery.py:936–948`
+
+Startup can initiate a background project load and independently schedule the recovery offer. Synchronous restoration does not invalidate the background load token.
+
+If Restore completes before that load’s completion callback, the callback replaces the recovered document and marks the replacement saved. The autosaver then discards the adopted recovery snapshot.
+
+The window is insensitive during background loading, which may prevent this sequence through ordinary GTK interaction. I would verify that behavior before treating this as a confirmed user-facing defect.
+
+## Review limits
+
+I performed a read-only static review. I did not run GTK, race tests, pixel comparisons, or Ruida byte comparisons. I found no additional defect in the canvas or dialog changes that I could substantiate sufficiently to report. That is not a pixel-equivalence or lifetime guarantee.
+
+No files were modified.
