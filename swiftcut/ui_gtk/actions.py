@@ -782,16 +782,20 @@ class ActionManager:
     def on_layer_move_up(self, action, param):
         """Handler for the 'layer-move-up' action."""
         surface = self.win.surface
+        moved = list(surface.get_selected_items())
         self.editor.layer.move_selected_to_adjacent_layer(
             surface, direction=-1, propagate=surface.editing_group is None
         )
+        self._say_if_moved_to_hidden_layer(moved)
 
     def on_layer_move_down(self, action, param):
         """Handler for the 'layer-move-down' action."""
         surface = self.win.surface
+        moved = list(surface.get_selected_items())
         self.editor.layer.move_selected_to_adjacent_layer(
             surface, direction=1, propagate=surface.editing_group is None
         )
+        self._say_if_moved_to_hidden_layer(moved)
 
     def on_move_to_layer(self, action, param):
         """Handler for the 'move-to-layer' action; param is a layer UID."""
@@ -811,6 +815,24 @@ class ActionManager:
         # The moved elements are rebuilt in their new layer: select the
         # same items again.
         surface.select_items(items)
+        self._say_if_moved_to_hidden_layer(items)
+
+    def _say_if_moved_to_hidden_layer(self, items):
+        """
+        A hidden layer takes its shapes off the canvas: after a move
+        into one, say where they went.
+        """
+        for item in items:
+            layer = getattr(item, "layer", None)
+            if layer is not None and not layer.visible:
+                self.win._on_editor_notification(
+                    self.win,
+                    message=_(
+                        'Moved to the hidden layer "{name}". Show the '
+                        "layer to see it on the canvas."
+                    ).format(name=layer.name),
+                )
+            return
 
     def on_group_action(self, action, param):
         """

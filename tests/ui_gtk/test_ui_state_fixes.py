@@ -8,6 +8,7 @@ named once and its selection is titled a group.
 import os
 import sys
 import time
+from unittest.mock import patch
 
 import pytest
 
@@ -26,6 +27,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib
 from raygeo.geo import Geometry
 
+from swiftcut.core.layer import Layer
 from swiftcut.core.workpiece import WorkPiece
 from swiftcut.ui_gtk.mainwindow import MainWindow
 
@@ -94,3 +96,43 @@ def test_new_project_clears_the_selection(win):
     assert win.surface.get_selected_items() == []
     assert win.item_props_widget.items == []
     assert not win._time_estimate_overlay._label.get_visible()
+
+
+def test_a_move_into_a_hidden_layer_says_so(win):
+    doc = win.doc_editor.doc
+    doc.active_layer.set_name("A")
+    hidden = Layer(name="Back")
+    doc.add_child(hidden)
+    hidden.set_visible(False)
+    _iterate()
+    wp = _square(win, doc.layers[0])
+    win.surface.select_items([wp])
+    _iterate()
+
+    messages = []
+    with patch.object(
+        win,
+        "_on_editor_notification",
+        side_effect=lambda sender, message, **kw: messages.append(message),
+    ):
+        win.action_manager.get_action("layer-move-down").activate(None)
+        _iterate()
+
+    assert wp.layer is hidden
+    assert len(messages) == 1 and '"Back"' in messages[0]
+
+    messages.clear()
+    hidden.set_visible(True)
+    _iterate()
+    win.surface.select_items([wp])
+    _iterate()
+    with patch.object(
+        win,
+        "_on_editor_notification",
+        side_effect=lambda sender, message, **kw: messages.append(message),
+    ):
+        win.action_manager.get_action("layer-move-up").activate(None)
+        _iterate()
+
+    assert wp.layer is doc.layers[0]
+    assert messages == []
