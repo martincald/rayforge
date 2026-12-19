@@ -106,7 +106,10 @@ class HistoryManager:
 
         last_command = self.undo_stack[-1] if self.undo_stack else None
 
-        if last_command:
+        # Never into the saved state: merged into the command the
+        # checkpoint names, a change would look saved and undo would
+        # skip the saved state. The first change after it is its own.
+        if last_command and last_command is not self._checkpoint:
             time_delta = command.timestamp - last_command.timestamp
             # Try to coalesce if the new command is similar and recent.
             if time_delta < COALESCE_THRESHOLD and last_command.coalesce_with(
