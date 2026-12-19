@@ -14,6 +14,7 @@ from ...core.layer import Layer
 from ...core.source_asset import SourceAsset
 from ...core.stock_asset import StockAsset
 from ...core.workpiece import WorkPiece
+from ...shared.util.idle_scheduler import idle_scheduler
 from ..canvas2d.context_menu import build_move_to_layer_menu
 from ..icons import get_icon
 from ..layout import (
@@ -28,7 +29,7 @@ from . import import_handler
 from .group_row import GroupRow
 from .layer_settings_dialog import LayerSettingsDialog
 from .material_picker import MaterialPicker
-from .row_sync import RowSync
+from .row_sync import PANEL_TAG, RowSync
 from .workflow_row import (
     WorkflowRow,
     drop_copies,
@@ -420,13 +421,16 @@ class LayerColumn(Gtk.Box):
         once when few, else in idle slices (see RowSync). The order and
         the selection follow the layer at once, rows or not yet.
         """
-        self._ordered_items = [
+        self._ordered_items = self._content_items()
+        self._rows.sync(self._ordered_items)
+        self._rows_scrolled.fit_rows(len(self._ordered_items))
+
+    def _content_items(self) -> list:
+        return [
             item
             for item in self.layer.get_content_items()
             if isinstance(item, (Group, WorkPiece))
         ]
-        self._rows.sync(self._ordered_items)
-        self._rows_scrolled.fit_rows(len(self._ordered_items))
 
     def _make_row(self, item) -> Gtk.ListBoxRow:
         row = Gtk.ListBoxRow()
@@ -509,9 +513,11 @@ class LayerColumn(Gtk.Box):
         self.layer.descendant_added.connect(self._on_layer_structure_changed)
         self.layer.descendant_removed.connect(self._on_layer_structure_changed)
         self.doc.active_layer_changed.connect(self._on_active_layer_changed)
+        self.doc.history_manager.changed.connect(self._on_history_changed)
 
     def do_destroy(self):
         self._rows.cancel()
+        idle_scheduler.cancel((self, "sync"))
         self.layer.updated.disconnect(self._on_layer_updated)
         self.layer.descendant_added.disconnect(
             self._on_layer_structure_changed
@@ -520,19 +526,48 @@ class LayerColumn(Gtk.Box):
             self._on_layer_structure_changed
         )
         self.doc.active_layer_changed.disconnect(self._on_active_layer_changed)
+        self.doc.history_manager.changed.disconnect(self._on_history_changed)
         self.workflow_row.do_destroy()
 
     def _on_layer_updated(self, sender, **kwargs):
         self._update_ui()
         self.material_picker.sync()
-        self._rebuild_workpiece_list()
+        self._sync_rows()
 
     def _on_layer_structure_changed(self, sender, **kwargs):
         # A step dropped on the card's operations row lands here
         # without the card hearing of the drop.
         self._mark_step_target(False)
         self.workflow_row.refresh()
+        self._sync_rows()
+
+    def _sync_rows(self):
+        """
+        The rows follow the layer at once, or once the document's batch
+        (a command, an undo) is over while one is open: an array of a
+        group sent 26 changes, each a pass over every row. The order
+        follows the layer at once either way.
+        """
+        if self.doc._batch_depth:
+            self._ordered_items = self._content_items()
+            idle_scheduler.submit(
+                (self, "sync"), self._sync_rows_later(), 1, PANEL_TAG
+            )
+            return
+        idle_scheduler.cancel((self, "sync"))
         self._rebuild_workpiece_list()
+
+    def _sync_rows_later(self):
+        self._rebuild_workpiece_list()
+        yield
+
+    def _on_history_changed(self, sender, **kwargs):
+        # A command, an undo or a redo is over: its rows now, not an
+        # idle slice later.
+        key = (self, "sync")
+        if idle_scheduler.pending(key=key) and not self.doc._batch_depth:
+            idle_scheduler.cancel(key)
+            self._rebuild_workpiece_list()
 
     def _on_active_layer_changed(self, sender, **kwargs):
         self._update_style()
@@ -556,6 +591,9 @@ class LayerColumn(Gtk.Box):
         self.editor.layer.set_layer_visibility(self.layer, new_visibility)
 
     def _on_column_clicked(self, gesture, n_press, x, y):
+        # Rows still to come or to go first: the click is on a row of
+        # the layer as it is.
+        idle_scheduler.flush(PANEL_TAG)
         self._pressed_clicked_item = None
         picked = self.pick(x, y, Gtk.PickFlags.DEFAULT)
         if picked is not None:
@@ -661,6 +699,7 @@ class LayerColumn(Gtk.Box):
         self.edit_item_requested.send(self, item=wp, action_name=action_name)
 
     def _on_right_click_pressed(self, gesture, n_press, x, y):
+        idle_scheduler.flush(PANEL_TAG)
         widget = self.pick(x, y, Gtk.PickFlags.DEFAULT)
         clicked_item = None
         while widget and widget is not self:
@@ -711,6 +750,7 @@ class LayerColumn(Gtk.Box):
         self._popup_context_menu(menu, gesture)
 
     def _on_drop(self, drop_target, value, x, y):
+        idle_scheduler.flush(PANEL_TAG)
         if not value:
             logger.debug("Drop: rejected, empty value")
             return False
@@ -874,6 +914,8 @@ class LayerColumn(Gtk.Box):
         return True
 
     def _on_drop_enter(self, drop_target, x, y):
+        # A drop's place is a row index: every row there first.
+        idle_scheduler.flush(PANEL_TAG)
         logger.debug("Enter(%s): x=%d y=%d", self.layer.name, x, y)
         return Gdk.DragAction.MOVE
 

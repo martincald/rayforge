@@ -16,6 +16,7 @@ from ...core.item import DocItem
 from ...core.item_group import ItemGroup
 from ...core.layer import Layer
 from ...core.workpiece import WorkPiece
+from ...shared.util.idle_scheduler import idle_scheduler
 from ..icons import get_icon
 from ..layout import (
     COMPACT_SPACE_CONTROL,
@@ -29,7 +30,7 @@ from ..shared.expander import css as expander_css
 from ..shared.gtk import apply_css
 from .group_row import GroupRow
 from .layer_column import css as layer_column_css
-from .row_sync import RowSync
+from .row_sync import PANEL_TAG, RowSync
 from .workpiece_row import WorkpieceRow
 
 if TYPE_CHECKING:
@@ -192,24 +193,52 @@ class GroupsColumn(Gtk.Box):
         self.doc.descendant_added.connect(self._on_doc_changed)
         self.doc.descendant_removed.connect(self._on_doc_changed)
         self.doc.descendant_updated.connect(self._on_descendant_updated)
+        self.doc.history_manager.changed.connect(self._on_history_changed)
 
     def _disconnect_signals(self):
         self.doc.item_groups.changed.disconnect(self._on_doc_changed)
         self.doc.descendant_added.disconnect(self._on_doc_changed)
         self.doc.descendant_removed.disconnect(self._on_doc_changed)
         self.doc.descendant_updated.disconnect(self._on_descendant_updated)
+        self.doc.history_manager.changed.disconnect(self._on_history_changed)
 
     def do_destroy(self):
         self._rows.cancel()
+        idle_scheduler.cancel((self, "sync"))
         self._disconnect_signals()
 
     def _on_doc_changed(self, sender, **kwargs):
         """A group changed, or an item came, went or changed layers."""
-        self._rebuild()
+        self._sync_rows()
 
     def _on_descendant_updated(self, sender, *, origin, **kwargs):
         # A layer's name and colour are on its members' badges.
         if isinstance(origin, Layer):
+            self._sync_rows()
+
+    def _sync_rows(self):
+        """
+        The rows follow at once, or once the document's batch (a
+        command, an undo) is over while one is open: an array of a
+        group sends a change per group made.
+        """
+        if self.doc._batch_depth:
+            idle_scheduler.submit(
+                (self, "sync"), self._sync_rows_later(), 1, PANEL_TAG
+            )
+            return
+        idle_scheduler.cancel((self, "sync"))
+        self._rebuild()
+
+    def _sync_rows_later(self):
+        self._rebuild()
+        yield
+
+    def _on_history_changed(self, sender, **kwargs):
+        # A command, an undo or a redo is over: its rows now.
+        key = (self, "sync")
+        if idle_scheduler.pending(key=key) and not self.doc._batch_depth:
+            idle_scheduler.cancel(key)
             self._rebuild()
 
     def _rebuild(self):
@@ -369,6 +398,8 @@ class GroupsColumn(Gtk.Box):
         self._rebuild()
 
     def _on_pressed(self, gesture, n_press, x, y):
+        # Rows still to come or to go first (see _sync_rows).
+        idle_scheduler.flush(PANEL_TAG)
         widget = self.pick(x, y, Gtk.PickFlags.DEFAULT)
         while widget is not None and widget is not self:
             if widget in self._arrows:
@@ -390,6 +421,7 @@ class GroupsColumn(Gtk.Box):
         return None
 
     def _on_right_click_pressed(self, gesture, n_press, x, y):
+        idle_scheduler.flush(PANEL_TAG)
         group = self._node_at(x, y)
         if group is None:
             return

@@ -10,8 +10,13 @@ from gi.repository import GLib
 from raygeo.geo import Geometry
 
 from swiftcut.core.workpiece import WorkPiece
+from swiftcut.doceditor.array import (
+    ArrayMode,
+    ArrayParams,
+    GridArrayParams,
+)
 from swiftcut.doceditor.editor import DocEditor
-from swiftcut.ui_gtk.doceditor import groups_column, layer_column
+from swiftcut.ui_gtk.doceditor import groups_column, layer_column, row_sync
 from swiftcut.ui_gtk.doceditor.layers_tab import LayersTab
 
 pytestmark = pytest.mark.ui
@@ -89,4 +94,60 @@ def test_ungroup_into_hundreds_makes_each_row_once(
         shown.append(column._row_items[row])
         row = row.get_next_sibling()
     assert shown == layer.get_content_items()
+    editor.cleanup()
+
+
+@pytest.fixture
+def syncs(monkeypatch):
+    """Every row sync of a card, in either column."""
+    made = []
+    real = row_sync.RowSync.sync
+
+    def counting(self, keys):
+        made.append(len(keys))
+        return real(self, keys)
+
+    monkeypatch.setattr(row_sync.RowSync, "sync", counting)
+    return made
+
+
+def test_a_command_syncs_each_card_once(
+    ui_context_initializer, ui_task_mgr, syncs
+):
+    editor = DocEditor(
+        task_manager=ui_task_mgr, context=ui_context_initializer
+    )
+    LayersTab(editor)
+    layer = editor.doc.active_layer
+    shapes = [_shape(n) for n in range(SHAPES)]
+    layer.add_children(shapes)
+    _settle()
+    # As the array dialog has them: grouped first.
+    editor.group.group_items(shapes[:20])
+    _settle()
+
+    syncs.clear()
+    params = ArrayParams(
+        mode=ArrayMode.GRID,
+        grid=GridArrayParams(
+            rows=5, cols=5, col_spacing_mm=2.0, row_spacing_mm=2.0
+        ),
+    )
+    editor.array.create_array(shapes[:20], params)
+    _settle()
+    array = len(syncs)
+
+    syncs.clear()
+    editor.group.group_items(list(layer.get_content_items()))
+    _settle()
+    group = len(syncs)
+
+    syncs.clear()
+    editor.group.ungroup_items(list(layer.get_content_items()))
+    _settle()
+    ungroup = len(syncs)
+
+    # The layer's card and the Groups card, once each per command:
+    # not once per item or per group touched.
+    assert max(array, group, ungroup) <= 2, (array, group, ungroup)
     editor.cleanup()
