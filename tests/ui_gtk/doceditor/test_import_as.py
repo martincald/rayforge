@@ -432,7 +432,7 @@ class TestBySourceReadsTheFilesLayers:
         assert not dialog.layer_import_mode_row.get_sensitive()
         # A locked row says why it is grey.
         assert "By layers and groups" in dialog.layer_import_mode_row.get_subtitle()
-        assert "By source" in dialog.layer_source_row.get_subtitle()
+        assert "By layers and groups" in dialog.layer_source_row.get_subtitle()
         assert _listed_layers(dialog) == ["L0", "L1"]
         spec = dialog._get_current_spec()
         assert spec.layer_import_mode is LayerImportMode.NEW_LAYERS
