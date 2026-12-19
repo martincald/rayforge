@@ -1,0 +1,8 @@
+# Linux stand-in for the workflow's bundle check (2026-12-19)
+# SwiftCut.macos.spec cut before EXE (Analysis + PYZ only), libvips.42.dylib -> libvips.so.42,
+# PyInstaller 6.22.3 installed with --target and run on the pixi interpreter (Python 3.14.6),
+# SWIFTCUT_VERSION=0.4.0, the same test-only pattern as release-pkg.yml.
+modules in PYZ-00.toc: 1914
+('swiftcut' present: 1
+test-only modules found: 0
+pluggy modules (runtime dependency, swiftcut/addon_mgr): 8

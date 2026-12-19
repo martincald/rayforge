@@ -1,0 +1,4 @@
+# pixi run test (backend suite), summary lines
+baef989ad:            ==== 7895 passed, 12 skipped, 5 xfailed, 393 warnings in 234.80s (0:03:54) =====
+0.4.0 tree (pre-commit): ==== 7895 passed, 12 skipped, 5 xfailed, 393 warnings in 183.80s (0:03:03) =====
+c71cfa323:            ==== 7895 passed, 12 skipped, 5 xfailed, 393 warnings in 202.96s (0:03:22) =====

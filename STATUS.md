@@ -66,8 +66,8 @@ Mac: the Mac checks are listed in order at the end of the report.
 **Release 0.4.0: pushed and versioned, not built**, see
 `RELEASE_0.4.0_REPORT.md`. `fix/ruida-driver` was fast-forwarded to the
 smooth-and-lean head and pushed with the five work branches; VERSION 0.4.0
-and its CHANGELOG entry are the branch head, tagged `v0.4.0` on this server
-only. `release-pkg.yml` is now the one tag-triggered Mac build (tests, PKG,
+and its CHANGELOG entry are `c71cfa323`, one docs commit below the head;
+the head is tagged `v0.4.0` on this server only. `release-pkg.yml` is now the one tag-triggered Mac build (tests, PKG,
 bundle check, install check, artifacts); the other workflows skip `v*` tags.
 No build ran: GitHub refuses runs on this fork until the owner re-enables
 workflows. Then: a dry run on the branch, push the tag, check the

@@ -4,8 +4,9 @@
 
 - **Pushed:** `fix/ruida-driver` (fast-forward) and the five work branches.
   `main` is untouched (`c52fcbc16`).
-- **Versioned:** VERSION is 0.4.0, with a CHANGELOG entry, in one commit at
-  the head of `fix/ruida-driver` (`chore(release): v0.4.0`).
+- **Versioned:** VERSION is 0.4.0, with a CHANGELOG entry, in one commit,
+  `c71cfa323` (`chore(release): v0.4.0`). The head of `fix/ruida-driver`
+  is one docs commit above it, and that head carries the local tag.
 - **Not built.** GitHub has switched off workflows on this fork. The
   repository's Actions page says: "Workflows are not currently being run on
   this fork due to the scale of GitHub Actions usage. A repository
@@ -27,7 +28,7 @@ Fast-forward only, no force, every ref named, no tags.
 
 | Branch | Origin before | Origin now |
 |---|---|---|
-| `fix/ruida-driver` | `5db1e301e` | head of the branch: the version commit (see below) |
+| `fix/ruida-driver` | `5db1e301e` | the head: commit 5 below |
 | `server/linux-setup` | (new) | `9fa03b26e` |
 | `feat/upstream-ports` | (new) | `d38a20a2e` |
 | `perf/many-shapes` | (new) | `08e94f18d` |
@@ -40,10 +41,12 @@ The commits on `fix/ruida-driver` above the release head `2b2ed9555`
 1. `baef989ad` ci(mac): one tag-triggered Mac build, with tests and the
    install check
 2. `f047e4850` ci(website): skip SwiftCut's v* release tags
-3. docs(release): this report, STATUS.md, a pointer in
+3. `9b874db71` docs(release): this report, STATUS.md, a pointer in
    SERVER_SETUP_REPORT.md
-4. chore(release): v0.4.0 (VERSION and CHANGELOG.md), the head, tagged
-   `v0.4.0` locally
+4. `c71cfa323` chore(release): v0.4.0 (VERSION and CHANGELOG.md)
+5. docs(release): safer owner steps, the Linux bundle probe and the saved
+   results (`docs/release/0.4.0/`). This is the head, tagged `v0.4.0` on
+   this server only. Its tree differs from `c71cfa323` in docs only.
 
 Tags on origin: `v0.1.0` only, as before.
 
@@ -75,10 +78,11 @@ through. No git configuration was changed.
 
 **Tests.**
 
-- `pixi run test`: 7895 passed, 12 skipped, 5 xfailed, exit 0. Run on
-  `baef989ad`, and again on the tree of the version commit (VERSION 0.4.0
-  and the changelog). The numbers are the same as the smooth-and-lean
-  report's final head.
+- `pixi run test`: 7895 passed, 12 skipped, 5 xfailed, exit 0. It ran
+  three times with the same result: on `baef989ad`, on the tree of the
+  version commit before committing it, and on `c71cfa323` itself. The
+  numbers are the same as the smooth-and-lean report's final head. The
+  summaries are in `docs/release/0.4.0/`.
 - UI files, on `baef989ad` (no code changed after it):
   - Every `tests/ui_gtk` file ran alone on its own Xvfb display, 6 at a
     time. Then `perf/test_memory_gates.py` ran alone with the report's
@@ -112,9 +116,13 @@ through. No git configuration was changed.
 - No GitHub, AWS, OpenAI-style, Slack or Google tokens, no private keys,
   no password or key assignments, no gmail address. The owner's personal
   email appears nowhere.
-- All 388 commits are authored and committed as
-  `Martin <martin_calderon@avenues-sp.org>`. That identity already has 169
-  commits on origin.
+- All 388 commits carry one author and committer identity (name "Martin",
+  the school work address). It is already on 169 commits on origin. The
+  address appears in no file content of the range.
+- Disclosure: the first pushed version of this report (`9b874db71`) quoted
+  that work address once in its text. It is reworded here, but the old text
+  stays in the branch history. The address was already public in commit
+  metadata.
 - Images and clips: no paths or emails in their embedded strings.
 - The file chooser and About screenshots were looked at by eye. They show
   test fixtures, scratch and worktree paths, and the lab machine names
@@ -138,8 +146,10 @@ before.
 - `scripts/version.py bump` only steps one level (`minor` gives 0.3.0), so
   VERSION was written as 0.4.0 directly.
 - It was committed with CHANGELOG.md under bump's subject,
-  `chore(release): v0.4.0`, and tagged `v0.4.0`, annotated
-  "SwiftCut 0.4.0", as bump does.
+  `chore(release): v0.4.0` (`c71cfa323`).
+- The tag `v0.4.0` is annotated "SwiftCut 0.4.0", as bump makes it. It
+  sits on the branch head, one docs-only commit above `c71cfa323`, so the
+  dry run on the branch builds exactly the tagged commit.
 - There is no v0.2.0 or v0.3.0 tag.
 - `version.py check` prints 0.4.0.
 - The CHANGELOG entry is written for students and Tech:
@@ -193,6 +203,17 @@ before.
   only, as asked; the repository is public.
 - **Checked:** the PYZ table-of-contents format with PyInstaller 6.22.3
   (the build's pin) on this server.
+- **Predicted on Linux:** the spec's Analysis and PYZ ran here with the
+  same PyInstaller, on the pixi interpreter, which has the test feature
+  installed as on the runner. The spec's entry script, hidden imports,
+  hooks and excludes were used, with only the libvips path changed for
+  Linux.
+  - Result: 1914 modules, `swiftcut` present, no test-only module.
+  - `pluggy` is in it, but it is a runtime dependency (the addon
+    manager), not test-only.
+  - So the bundle check should pass on the Mac. The Mac's own package
+    set (PyObjC and others) is not covered by this probe.
+  - Details: `docs/release/0.4.0/pyz-probe.txt`.
 
 **`build-mac.yml`:** manual trigger only.
 
@@ -217,7 +238,7 @@ there before the change.
 |---|---|---|
 | 1 | `gh workflow run release-pkg.yml --ref fix/ruida-driver` (dry run on `baef989ad`, VERSION still 0.2.0) | Refused: HTTP 422 "Actions has been disabled for this repository". No run created. |
 | - | Diagnostic: `gh workflow run website.yml --ref main` (its deploy steps run only in the upstream repository) | The same 422: workflows are off for the whole repository, not only off the default branch. No run created. |
-| - | The same dispatch of `release-pkg.yml` on the final head, just before this report was finished | The same 422. No run created. |
+| - | The same dispatch of `release-pkg.yml` after `c71cfa323` was pushed | The same 422. No run created. |
 
 - The Actions API still reports `enabled: true` and every workflow
   `active`. The block shows only on the Actions page (quoted above).
@@ -236,12 +257,21 @@ there before the change.
    - To keep the first two off:
      `gh workflow disable pixi-dependabot.yml -R martincald/rayforge`
      and `gh workflow disable stale.yml -R martincald/rayforge`.
-2. **Dry run.** It builds the branch head, which is the version commit, as
-   0.4.0:
+   - Untested: neither workflow is in `gh workflow list --all` today. If
+     the commands are refused, disable them on the Actions tab.
+2. **Dry run, never with the real tag.** It builds the branch head, the
+   commit the tag names, as 0.4.0:
    `gh workflow run release-pkg.yml -R martincald/rayforge --ref fix/ruida-driver`,
    then `gh run watch -R martincald/rayforge` (pick the run).
-   - If GitHub refuses because the file is not on `main`, go to step 3.
-3. **When it is green, push the tag, from this server:**
+   - If GitHub refuses the dispatch (the file is not on `main`), push a
+     release-candidate tag on the same commit instead. It triggers the
+     same workflow, and `version.py` ignores tags that are not plain
+     `vX.Y.Z`:
+     `git -C ~/projects/swiftcut tag -a v0.4.0-rc1 fix/ruida-driver -m "SwiftCut 0.4.0 rc1" && git -C ~/projects/swiftcut push origin v0.4.0-rc1`.
+   - If it fails: fix on `fix/ruida-driver`, and dry-run again (`-rc2`,
+     ...). Its artifacts are a dry run; the release artifacts come from
+     the `v0.4.0` run.
+3. **When the dry run is green, push the tag, from this server:**
    `git -C ~/projects/swiftcut push origin v0.4.0`. It triggers
    `release-pkg.yml` on the tag.
    - Watch with `gh run watch -R martincald/rayforge`; on a failure,
@@ -249,11 +279,12 @@ there before the change.
    - From another machine:
      `git fetch origin && git tag -a v0.4.0 origin/fix/ruida-driver -m "SwiftCut 0.4.0" && git push origin v0.4.0`.
      Do this only while the head of `fix/ruida-driver` is still the
-     `chore(release): v0.4.0` commit.
-   - If the dry run needs a fix: commit it on `fix/ruida-driver`, then
-     move the local tag to the new head with
-     `git tag -f -a v0.4.0 -m "SwiftCut 0.4.0"` before pushing it. It
-     was never on origin, so that is not retagging.
+     commit the dry run built.
+   - If the dry run needed a fix: move the local tag to the new head
+     before pushing it, naming the branch, because the main clone is on
+     another branch:
+     `git -C ~/projects/swiftcut tag -f -a v0.4.0 fix/ruida-driver -m "SwiftCut 0.4.0"`.
+     It was never on origin, so that is not retagging.
    - Once `v0.4.0` is pushed it never moves. A fix after that is 0.4.1:
      `version.py check` refuses to build 0.4.0 from any other commit.
 4. **After a green tag run:**

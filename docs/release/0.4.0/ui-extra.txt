@@ -1,0 +1,16 @@
+# UI files on baef989ad: each tests/ui_gtk file alone on its own Xvfb display, 6 at a time
+# (DBUS_SESSION_BUS_ADDRESS=disabled: scripts/with_xvfb.sh pixi run uitest <file> -rxXfE),
+# then perf/test_memory_gates.py alone with -m "ui or not ui" -n 0 -rxX.
+# exit 5 = no test in the file is marked ui (nothing selected).
+
+## XFAIL reasons
+XFAIL tests/ui_gtk/canvas/test_view_tiles.py::test_a_panned_frame_draws_text_as_a_direct_frame - pan and zoom tiles draw straight onto device pixels, so text is laid out at twice the widget's size and sits a pixel or two off a direct frame (as before the drag work; recorded tiles, as the drag and band frames use, would fix it but change the shots)
+XFAIL tests/ui_gtk/perf/test_memory_gates.py::test_memory_gates[300] - N=300: owner's gate missed: after File > New 379 MB, fresh 303 MB: 1.25 x, gate 1.10 x
+XFAIL tests/ui_gtk/perf/test_memory_gates.py::test_memory_gates[3000] - N=3000: owner's gate missed: after File > New 535 MB, fresh 303 MB: 1.77 x, gate 1.10 x
+XFAIL tests/ui_gtk/perf/test_memory_gates.py::test_no_growth_from_document_to_document - 3000 shapes, 4 x import and New: owner's gate missed: resident set after each New [499.74609375, 529.703125, 541.5, 546.140625] MB: +46 MB, gate 12 MB; glibc heap in use after each New [86.7, 94.3, 101.6, 108.8] MB: +22.1 MB, gate 4 MB
+
+## The 20 files with no ui-marked test, run with -m "ui or not ui"
+======================= 460 passed, 3 warnings in 1.76s ========================
+
+## Every test in tests/ui_gtk not marked ui (uitest tests/ui_gtk -m "not ui")
+=============== 570 passed, 1399 deselected, 3 warnings in 4.46s ===============
