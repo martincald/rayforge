@@ -77,6 +77,7 @@ FOUR_WAY = [
 ]
 FALLBACK = "No layers or groups in this file; grouping by pieces"
 NAMED = FIXTURES / "layer_names.svg"
+MULTICOLOR = TESTS_DIR / "image" / "svg" / "multicolor.svg"
 MDF_3_MM = "MDF (Medium-Density Fiberboard) 3.00 mm"
 # Read at import, before the autouse no_builtin_recipe_sync fixture
 # clears it for each test.
@@ -1270,3 +1271,54 @@ class TestTheOptionsThatApply:
         assert not dialog.trace_group.get_visible()
         dialog.use_vectors_switch.set_active(False)
         assert dialog.trace_group.get_visible()
+
+
+def _shown_choice(row: Adw.ComboRow) -> Gtk.Label:
+    """The label beside the row's title that shows its choice."""
+    text = row.get_selected_item().get_string()
+    return next(
+        widget
+        for widget in _descendants(row)
+        if isinstance(widget, Gtk.Label)
+        and widget.get_label() == text
+        and widget.get_ancestor(Gtk.Popover) is None
+    )
+
+
+class TestTheChoicesAreNotCut:
+    def test_a_long_subtitle_does_not_cut_any_choice(self, win):
+        """
+        Beside a subtitle as long as the fallback's, every choice of
+        the rows shows in full; the subtitle wraps instead. The
+        playtest's file, from the main window as an import opens it:
+        its color layers make the page scroll and the rows narrower.
+        """
+        dialog = ImportDialog(
+            parent=win,
+            editor=win.doc_editor,
+            file_path=MULTICOLOR,
+            mime_type=SvgImporter.mime_types[0],
+            features=SvgImporter.features,
+        )
+        dialog.present(win)
+        _wait_for_preview(dialog)
+        assert dialog.import_as_row.get_subtitle() == FALLBACK
+
+        cut = []
+        for row in (
+            dialog.layer_import_mode_row,
+            dialog.layer_source_row,
+            dialog.import_as_row,
+        ):
+            for index in range(row.get_model().get_n_items()):
+                row.set_selected(index)
+                _wait_for_preview(dialog)
+                _iterate()
+                label = _shown_choice(row)
+                assert label.get_mapped()
+                if label.get_layout().is_ellipsized():
+                    cut.append(label.get_label())
+        dialog.force_close()
+        _iterate_until_idle()
+
+        assert cut == []
