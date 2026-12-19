@@ -45,15 +45,23 @@ def remove_children(element: "CanvasElement", late: bool = False) -> None:
 
 
 def of_another_document(element: "CanvasElement") -> bool:
-    """Whether the element's model is in a document other than the
-    one its canvas shows (the canvas after a document swap)."""
-    doc = getattr(getattr(element, "data", None), "doc", None)
+    """
+    Whether the element's model is in a document other than the one its
+    canvas shows (the canvas after a document swap), with no workpiece
+    of the new one: a project opened again brings its workpiece uids
+    back, and a late teardown would unregister the new copy's ops-cache
+    entries (keyed by uid). Those go now.
+    """
+    model = getattr(element, "data", None)
+    doc = getattr(model, "doc", None)
     canvas = element.canvas
-    return (
-        doc is not None
-        and canvas is not None
-        and doc is not getattr(canvas, "doc", None)
-    )
+    new_doc = getattr(canvas, "doc", None)
+    if doc is None or canvas is None or doc is new_doc:
+        return False
+    if new_doc is None or not hasattr(model, "all_workpieces"):
+        return True
+    mine = {wp.uid for wp in model.all_workpieces}
+    return not any(wp.uid in mine for wp in new_doc.all_workpieces)
 
 
 def _remove_each(children: list) -> Iterator[None]:

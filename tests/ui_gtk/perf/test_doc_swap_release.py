@@ -271,8 +271,37 @@ def test_a_layer_deleted_and_undone_keeps_its_registry_entries(win, tmp_path):
     editor.layer.delete_layer(layer)
     editor.history_manager.undo()
     settle(win)
-    elements = win.surface.find_by_type(WorkPieceElement)
+    elements = list(win.surface.find_by_type(WorkPieceElement))
     assert elements
+    missing = [
+        e.data.name
+        for e in elements
+        if registry._wp_elements.get(e.data.uid) is not e
+    ]
+    assert not missing, f"{len(missing)} shapes lost their registry entry"
+
+
+@pytest.mark.ui
+def test_the_same_project_opened_twice_keeps_its_registry_entries(win):
+    # Opened again, a project brings its workpiece uids back while the
+    # first copy's shapes are still being taken apart in idle slices:
+    # their late teardown may not unregister the new copy's entries.
+    from swiftcut.shared.util import memory
+    from swiftcut.ui_gtk.canvas2d.elements.workpiece import WorkPieceElement
+    from swiftcut.ui_gtk.canvas2d.ops_cache_registry import registry
+
+    win.project_cmd.load_project(PROJECT)
+    settle(win)
+    first = {wp.uid for wp in win.doc_editor.doc.all_workpieces}
+    win.project_cmd.load_project(PROJECT)
+    settle(win)
+    end = time.monotonic() + 20.0
+    while memory._queue and time.monotonic() < end:
+        pump(0.1)
+    assert not memory._queue
+    elements = list(win.surface.find_by_type(WorkPieceElement))
+    assert elements
+    assert {e.data.uid for e in elements} == first, "uids not reused"
     missing = [
         e.data.name
         for e in elements
