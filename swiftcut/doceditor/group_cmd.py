@@ -252,7 +252,11 @@ class GroupCmd:
         if len(units) < 2:
             return None
         if name is None:
-            name = _("Group {number}").format(number=len(groups) + 1)
+            used = {g.name for g in groups}
+            number = len(groups) + 1
+            while _("Group {number}").format(number=number) in used:
+                number += 1
+            name = _("Group {number}").format(number=number)
         group = ItemGroup([unit.uid for unit in units], name=name)
         with self._editor.history_manager.transaction(_("Group")) as t:
             t.execute(AddItemGroupCommand(groups, group))
