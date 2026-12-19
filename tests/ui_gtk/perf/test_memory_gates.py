@@ -15,7 +15,9 @@ Gates, per number of shapes:
   start's, at 300 and 3000;
 - import and File > New four times at 3000 (new_cycles): the resident
   set and glibc's heap in use after the last New within a few MB of
-  after the first (what each document leaves behind adds up).
+  after the first (what each document leaves behind adds up);
+- Auto Layout at 3000: the peak of the app and its worker processes
+  under 1500 MB.
 
 The File > New and document-to-document gates are not met yet (see
 SMOOTH_AND_LEAN_REPORT.md: allocator fragmentation and a native leak in
@@ -210,3 +212,16 @@ def test_no_growth_from_document_to_document(tmp_path):
     assert not over_ceiling, head + "; ".join(over_ceiling)
     if misses:
         pytest.xfail(head + "owner's gate missed: " + "; ".join(misses))
+
+
+def test_auto_layout_tree_peak(tmp_path):
+    """Auto Layout on 3000 shapes: the app and its worker processes
+    under the 1500 MB gate (P1-L: 1564 MB with one worker per core)."""
+    run = _run(3000, tmp_path, actions="auto_layout", port=_PORT + 4)
+    layout = run["actions"]["auto_layout"]
+    assert "cancelled_at_s" not in layout, layout
+    peak = max(layout["rss_peak_mb"], layout.get("rss_tree_peak_mb") or 0)
+    assert peak < GATES[3000][0], (
+        f"auto_layout at 3000: tree peak {peak:.0f} MB, gate "
+        f"{GATES[3000][0]} MB"
+    )

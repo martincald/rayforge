@@ -33,6 +33,19 @@ class CancelHandle(Protocol):
     def cancel(self) -> None: ...
 
 
+def _stop_pool(pool: WorkerPoolManager, manager: Any) -> None:
+    """Stops a pool that was let go, then its manager process."""
+    try:
+        pool.shutdown()
+    except Exception:  # nothing waits on this thread to see it
+        logger.exception("Stopping an idle worker pool failed.")
+    if manager is not None:
+        try:
+            manager.shutdown()
+        except (OSError, EOFError, ValueError):
+            logger.debug("The idle pool's manager was gone already.")
+
+
 class TaskManager:
     def __init__(
         self,
@@ -67,7 +80,8 @@ class TaskManager:
         register_thread_pool(self.recycle_threads)
 
         # Multiprocessing pool is created lazily on first run_process call.
-        # This avoids spawning worker processes at app startup.
+        # This avoids spawning worker processes at app startup. It is let
+        # go again once no task needs it (see _retire_idle_pool).
         self._manager: Any = None
         self._shared_state: Any = None
         self._pool: Any = None
@@ -104,11 +118,12 @@ class TaskManager:
         to worker processes. The shared_state is preserved.
         No-op if the pool has never been started (lazy init).
         """
-        if self._pool is None:
-            logger.info("Worker pool not started yet; restart is a no-op.")
-            return
-        logger.info("Restarting worker pool to apply configuration changes...")
         with self._lock:
+            # Checked under the lock: an idle pool is let go under it.
+            if self._pool is None:
+                logger.info("Worker pool not running; restart is a no-op.")
+                return
+            logger.info("Restarting worker pool to apply configuration...")
             self._pool.shutdown()
             self._pool = WorkerPoolManager(**self._pool_kwargs)
             self._connect_pool_signals(self._pool)
@@ -460,10 +475,13 @@ class TaskManager:
         # Submit the actual work to the pool. Starting the pool spawns
         # its processes and waits for them (about 0.2 s), so the first
         # submission starts it on a helper thread rather than block the
-        # caller, usually the main thread.
-        if self._pool is not None:
-            self._pool.submit(task.key, task.id, func, *args, **kwargs)
-        else:
+        # caller, usually the main thread. Under the lock, so that an
+        # idle pool is not let go in between (see _retire_idle_pool).
+        with self._lock:
+            pool = self._pool
+            if pool is not None:
+                pool.submit(task.key, task.id, func, *args, **kwargs)
+        if pool is None:
             threading.Thread(
                 target=self._start_pool_and_submit,
                 args=(task, func, args, kwargs),
@@ -862,21 +880,61 @@ class TaskManager:
 
         # Call the user's callback if it was stored on the task.
         when_done = task.when_done_callback
-        if when_done:
-            logger.debug(
-                f"Invoking when_done callback for task '{key}' "
-                f"(id: {task.id})."
-            )
-            when_done(task)
-        else:
-            logger.debug(
-                f"No when_done callback to invoke for task '{key}' "
-                f"(id: {task.id})."
-            )
+        try:
+            if when_done:
+                logger.debug(
+                    f"Invoking when_done callback for task '{key}' "
+                    f"(id: {task.id})."
+                )
+                when_done(task)
+            else:
+                logger.debug(
+                    f"No when_done callback to invoke for task '{key}' "
+                    f"(id: {task.id})."
+                )
 
-        with self._lock:
-            if task._visible:
-                self._emit_tasks_updated_unsafe()
+            with self._lock:
+                if task._visible:
+                    self._emit_tasks_updated_unsafe()
+        finally:
+            # A when_done that raised still lets an idle pool go.
+            self._retire_idle_pool()
+
+    def _retire_idle_pool(self) -> None:
+        """
+        Lets the worker processes go once no task needs them: Auto
+        Layout is the only task that runs there, and the worker that
+        laid out 3000 shapes kept its 144 MB after, with the two manager
+        processes (49 MB). The next run_process starts a new pool.
+        Checked and let go under the lock run_process submits under, so
+        no task is handed to a pool that is going; stopped on a helper
+        thread, as joining the workers takes a while and this can run
+        on the pool's own listener thread.
+        """
+        if not self._pool_lock.acquire(blocking=False):
+            # A pool starting (a task needs it) or the manager shutting
+            # down (it stops the pool itself).
+            return
+        try:
+            with self._lock:
+                if self._pool is None or self._closed:
+                    return
+                if self._zombie_tasks or self._invisible_tasks:
+                    return
+                if any(t.task_type == "process" for t in self._tasks.values()):
+                    return
+                pool, manager = self._pool, self._manager
+                self._pool = None
+                self._manager = None
+                self._shared_state = None
+        finally:
+            self._pool_lock.release()
+        threading.Thread(
+            target=_stop_pool,
+            args=(pool, manager),
+            daemon=True,
+            name="worker-pool-retire",
+        ).start()
 
     def _cleanup_task(self, task: Task) -> None:
         """

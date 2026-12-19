@@ -22,6 +22,42 @@ logger = logging.getLogger(__name__)
 
 #: Per canvas, the frame its accent colours were looked up in, and them.
 _colors: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+#: Per canvas, the frame and view its view scale was read in, and it.
+_scales: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+
+#: The handle's size on screen, in pixels, whatever the zoom.
+TARGET_WIDTH_PX = 10.0
+TARGET_LENGTH_PX = 22.0
+#: From its centre, how far a handle reaches on screen, outline
+#: included, in pixels: one whose centre is farther than this outside
+#: the area being drawn draws nothing there.
+_REACH_PX = math.hypot(TARGET_WIDTH_PX, TARGET_LENGTH_PX) / 2.0 + 2.0
+
+
+def _frame_view_scale(canvas) -> tuple[float, float]:
+    """
+    The canvas's view scale, read once per frame and view: a frame
+    draws every handle, and reading the scale lays the axes out again
+    (it was a third of a handle's cost, 4000 times a frame after Add
+    Cardinal Tabs on 1000 shapes). Read again for every view a frame
+    draws through (view tiles each have their own), and after every
+    zoom, pan or resize, which set a new view_transform.
+    """
+    clock = canvas.get_frame_clock()
+    frame = clock.get_frame_counter() if clock is not None else None
+    view = getattr(canvas, "view_transform", None)
+    cached = _scales.get(canvas)
+    if (
+        frame is not None
+        and cached is not None
+        and cached[0] == frame
+        and cached[1] is view
+    ):
+        return cached[2]
+    scale = canvas.get_view_scale()
+    if frame is not None:
+        _scales[canvas] = (frame, view, scale)
+    return scale
 
 
 def _accent_colors(canvas) -> tuple[Gdk.RGBA, Gdk.RGBA, Gdk.RGBA]:
@@ -79,6 +115,12 @@ class TabHandleElement(CanvasElement):
 
         # Holds the transient state during a drag
         self._dragged_tab_state: Tab | None = None
+        # What the transform was last worked out from (see
+        # _update_transform), the transform set then, and the handle's
+        # centre in world mm.
+        self._transform_key: tuple | None = None
+        self._transform_set: Matrix | None = None
+        self._world_pos: tuple[float, float] = (0.0, 0.0)
 
     def on_attached(self):
         """Lifecycle hook called when added to the canvas."""
@@ -223,10 +265,33 @@ class TabHandleElement(CanvasElement):
 
     def render(self, ctx: cairo.Context):
         """
-        Overrides render to ensure transform is always up-to-date before
-        drawing.
+        Brings the transform up to date before drawing (worked out again
+        only if what it depends on changed), and draws nothing when
+        hidden or when outside the area being drawn (the canvas's
+        cull_box).
         """
-        self.update_transform()
+        if not self.visible:
+            return
+        canvas = self.canvas
+        if canvas is not None and self.parent is not None:
+            scale = _frame_view_scale(canvas)
+            if not self._update_transform(scale):
+                # The parent's transform cannot be inverted: as before,
+                # drawn with the last transform.
+                super().render(ctx)
+                return
+            box = getattr(canvas, "cull_box", None)
+            if box is not None:
+                x, y = self._world_pos
+                zoom = min(scale)
+                reach = _REACH_PX / zoom if zoom > 1e-12 else math.inf
+                if (
+                    x + reach < box[0]
+                    or x - reach > box[2]
+                    or y + reach < box[1]
+                    or y - reach > box[3]
+                ):
+                    return
         super().render(ctx)
 
     def update_base_geometry(self):
@@ -264,13 +329,37 @@ class TabHandleElement(CanvasElement):
         """
         if not self.canvas or not self.parent:
             return
+        # A zoom works every handle out (WorkSurface), after it set a new
+        # view_transform: the scale is read once for them all.
+        self._update_transform(_frame_view_scale(self.canvas))
 
+    def _update_transform(self, scale: tuple[float, float]) -> bool:
+        """
+        update_transform for the view scale `scale`, unless nothing the
+        transform depends on changed since it was last worked out: the
+        parent's world transform, compared by value (a handle's
+        set_transform marks its parent dirty, and the parent's world
+        transform comes back as a new, equal matrix), the scale, and
+        the handle's place and tangent on the path. A frame used to
+        work every handle out again, a matrix inversion each, and to
+        mark every parent dirty doing so. False if the parent's
+        transform cannot be inverted.
+        """
         parent_element = cast(CanvasElement, self.parent)
-        work_surface = cast("WorkSurface", self.canvas)
 
         # 1. Get transforms and scales
         parent_world_transform = parent_element.get_world_transform()
-        zoom_x, zoom_y = work_surface.get_view_scale()
+        key = (
+            parent_world_transform.for_cairo(),
+            scale,
+            self._local_pos_norm,
+            self._local_tangent_norm,
+        )
+        if key == self._transform_key and self.transform is (
+            self._transform_set
+        ):
+            return True
+        zoom_x, zoom_y = scale
 
         # 2. Transform local normalized pos/tangent into world space
         world_pos = parent_world_transform.transform_point(
@@ -283,9 +372,7 @@ class TabHandleElement(CanvasElement):
         # 3. Calculate visually correct angle from the world-space tangent
         world_angle_rad = math.atan2(world_tangent[1], world_tangent[0])
 
-        # 4. Define handle size in pixels and convert to world units
-        TARGET_WIDTH_PX = 10.0
-        TARGET_LENGTH_PX = 22.0
+        # 4. Convert the handle's size in pixels to world units
         handle_width_world = TARGET_WIDTH_PX / zoom_x
         handle_length_world = TARGET_LENGTH_PX / zoom_y
 
@@ -302,10 +389,14 @@ class TabHandleElement(CanvasElement):
         try:
             inv_parent_world = parent_world_transform.invert()
             local_transform = inv_parent_world @ desired_world_transform
-            self.set_transform(local_transform)
         except np.linalg.LinAlgError:
             # Invert can fail if parent is scaled to zero
-            pass
+            return False
+        self._transform_key = key
+        self._transform_set = local_transform
+        self._world_pos = (world_pos[0], world_pos[1])
+        self.set_transform(local_transform)
+        return True
 
     def draw(self, ctx: cairo.Context):
         """Draws the tab handle as a themed slot shape with a grip."""
