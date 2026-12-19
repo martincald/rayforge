@@ -284,3 +284,25 @@ class TestSelectAllOnThisLayer:
         assert not _enabled(win, "select-all-on-layer")
         _activate(win, "select-all-on-layer")
         assert _selected(win) == set()
+
+
+class TestTheActionRegistry:
+    def test_a_closed_window_stops_listening_to_it(self, win):
+        """The registry is global: every window kept for good rebuilt its
+        shortcuts on each change, so a run of many windows (the UI
+        tests) slowed until it looked hung."""
+        from swiftcut.ui_gtk.action_registry import action_registry
+
+        manager = win.action_manager
+        connected = any(
+            getattr(ref(), "__self__", None) is manager
+            for ref in action_registry.changed.receivers.values()
+        )
+        assert connected
+
+        win.destroy()
+
+        assert not any(
+            getattr(ref(), "__self__", None) is manager
+            for ref in action_registry.changed.receivers.values()
+        )
