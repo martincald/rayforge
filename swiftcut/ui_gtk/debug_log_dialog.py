@@ -8,6 +8,7 @@ from gi.repository import Adw, Gio, GLib, Gtk
 
 from ..context import get_context
 from ..debug import DebugDumpManager
+from .doceditor.file_dialogs import run_chooser
 from .layout import SPACE_GROUP
 
 if TYPE_CHECKING:
@@ -97,7 +98,7 @@ class DebugLogDialog(Adw.MessageDialog):
         file_dialog.set_title(_("Save Debug Log"))
         file_dialog.set_initial_name(archive_path.name)
 
-        def save_callback(file_dialog, result):
+        def save_callback(file_dialog, result, data):
             try:
                 destination_file = file_dialog.save_finish(result)
                 if destination_file:
@@ -130,4 +131,4 @@ class DebugLogDialog(Adw.MessageDialog):
                 if archive_path.exists():
                     archive_path.unlink()
 
-        file_dialog.save(self._parent, None, save_callback)
+        run_chooser(file_dialog, "save", self._parent, save_callback)

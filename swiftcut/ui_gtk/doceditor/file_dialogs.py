@@ -24,8 +24,13 @@ logger = logging.getLogger(__name__)
 chooser_open = Signal()
 
 
-def _run(dialog: Gtk.FileDialog, method: str, win, callback, user_data):
-    """Opens the chooser with its open or save method, and says so."""
+def run_chooser(
+    dialog: Gtk.FileDialog, method: str, win, callback, user_data=None
+):
+    """
+    Opens the chooser with its open or save method, and says so
+    (chooser_open). Every file chooser of the app opens this way.
+    """
     chooser_open.send(win, open=True)
 
     def answered(source, result, data):
@@ -99,7 +104,7 @@ def show_import_dialog(
     dialog.set_filters(filter_list)
     dialog.set_default_filter(all_supported)
 
-    _run(dialog, "open", win, callback, user_data)
+    run_chooser(dialog, "open", win, callback, user_data)
 
 
 def show_export_rd_dialog(
@@ -131,7 +136,7 @@ def show_export_rd_dialog(
     dialog.set_filters(filter_list)
     dialog.set_default_filter(rd_filter)
 
-    _run(dialog, "save", win, callback, win)
+    run_chooser(dialog, "save", win, callback, win)
 
 
 def show_export_object_dialog(
@@ -182,7 +187,7 @@ def show_export_object_dialog(
         if default_filter:
             dialog.set_default_filter(cast(Gtk.FileFilter, default_filter))
 
-    _run(dialog, "save", win, callback, win)
+    run_chooser(dialog, "save", win, callback, win)
 
 
 def show_export_document_dialog(
@@ -226,7 +231,7 @@ def show_export_document_dialog(
     dialog.set_filters(filter_list)
     dialog.set_default_filter(svg_filter)
 
-    _run(dialog, "save", win, callback, win)
+    run_chooser(dialog, "save", win, callback, win)
 
 
 def show_open_project_dialog(win: "MainWindow", callback: Callable):
@@ -254,7 +259,7 @@ def show_open_project_dialog(win: "MainWindow", callback: Callable):
     dialog.set_filters(filter_list)
     dialog.set_default_filter(project_filter)
 
-    _run(dialog, "open", win, callback, win)
+    run_chooser(dialog, "open", win, callback, win)
 
 
 def show_save_project_dialog(
@@ -292,4 +297,4 @@ def show_save_project_dialog(
     dialog.set_filters(filter_list)
     dialog.set_default_filter(project_filter)
 
-    _run(dialog, "save", win, callback, win)
+    run_chooser(dialog, "save", win, callback, win)

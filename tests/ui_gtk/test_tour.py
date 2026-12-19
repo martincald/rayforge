@@ -966,13 +966,16 @@ def test_a_dialog_over_the_window_hides_the_tour_until_it_closes(
 
 
 @pytest.mark.ui
-@pytest.mark.parametrize("which", ["import", "open project"])
-def test_a_file_chooser_hides_the_tour_until_it_answers(main_window, which):
+@pytest.mark.parametrize("which", ["import", "open project", "debug log"])
+def test_a_file_chooser_hides_the_tour_until_it_answers(
+    main_window, which, tmp_path
+):
     """
     The chooser may be no window of this process (a portal, or the
     Mac's own panel): the tour hides from the moment it is asked for
     until it answers, and the answer reaches its callback unchanged.
     """
+    from swiftcut.ui_gtk.debug_log_dialog import DebugLogDialog
     from swiftcut.ui_gtk.doceditor import file_dialogs
 
     win = main_window
@@ -982,22 +985,39 @@ def test_a_file_chooser_hides_the_tour_until_it_answers(main_window, which):
     def answer(*args):
         answers.append(args)
 
+    archive = tmp_path / "debug.zip"
+    archive.write_bytes(b"")
     with patch.object(Gtk, "FileDialog") as file_dialog:
+        chooser = file_dialog.new.return_value
+        asked = chooser.open
         if which == "import":
             file_dialogs.show_import_dialog(win, None, answer, "data")
-        else:
+        elif which == "open project":
             file_dialogs.show_open_project_dialog(win, answer)
+        else:
+            asked = chooser.save
+            # The chooser was cancelled: nothing saved.
+            chooser.save_finish.return_value = None
+            dialog = DebugLogDialog(win, on_saved=answer, on_error=answer)
+            with patch.object(
+                DebugLogDialog, "_create_archive", return_value=archive
+            ):
+                dialog._on_response(dialog, "save")
         _pump(0.3)
         assert _shown(runner) == [False, False, False]
 
-        chooser = file_dialog.new.return_value
-        (parent, _cancellable, done, data), _kw = chooser.open.call_args
+        (parent, _cancellable, done, data), _kw = asked.call_args
         assert parent is win
         done(chooser, "result", data)
         _pump(0.3)
 
-    expected = "data" if which == "import" else win
-    assert answers == [(chooser, "result", expected)]
+    if which == "debug log":
+        chooser.save_finish.assert_called_once_with("result")
+        assert answers == []
+        assert not archive.exists()
+    else:
+        expected = "data" if which == "import" else win
+        assert answers == [(chooser, "result", expected)]
     assert _shown(runner) == [True, True, True]
 
 
