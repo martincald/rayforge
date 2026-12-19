@@ -1193,3 +1193,39 @@ class TestTheLayerSourceIsRemembered:
 
         assert spec.layer_source is LayerSource.COLORS
         assert _listed_layers(dialog) == ["#0000ff", "#ff0000"]
+
+
+class TestAFileThatCannotBeRead:
+    """
+    A damaged file ends in one calm message, the spinner stops, Import
+    is off, and the parser's own text is only a tooltip.
+    """
+
+    @pytest.mark.parametrize(
+        "name, content, importer",
+        [
+            (
+                "broken.svg",
+                b"<svg xmlns='http://www.w3.org/2000/svg'>\n<g",
+                SvgImporter,
+            ),
+            ("empty.dxf", b"", DxfImporter),
+        ],
+        ids=["svg", "dxf"],
+    )
+    def test_calm_message_and_no_spinner(
+        self, open_dialog, tmp_path, name, content, importer
+    ):
+        path = tmp_path / name
+        path.write_bytes(content)
+        dialog, _responses = open_dialog(path, importer)
+        _iterate(0.5)
+        assert not dialog.status_spinner.get_spinning()
+        assert not dialog.import_button.get_sensitive()
+        banner = dialog.error_banner
+        assert banner.get_revealed()
+        assert "could not be read" in banner.get_title()
+        for technical in ("XML", "Parse", "DXFStructureError", "EOF"):
+            assert technical not in banner.get_title()
+        assert banner.get_tooltip_text()
+        assert not dialog.warning_banner.get_revealed()

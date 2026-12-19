@@ -406,6 +406,7 @@ class ImportDialog(PatchedDialogWindow):
         preview_frame.set_child(self.preview_area)
 
         # Initial Load & State
+        self._scan_failed = False
         self._load_initial_data()
         if initial_spec:
             self._apply_spec_to_widgets(initial_spec)
@@ -605,9 +606,25 @@ class ImportDialog(PatchedDialogWindow):
                     )
             # Display any errors from the scan
             if self._manifest and self._manifest.errors:
-                error_text = "\n".join(self._manifest.errors)
-                self.error_banner.set_title(error_text)
+                # One calm message; the parser's own text is a tooltip
+                # and in the log.
+                self._scan_failed = True
+                self.error_banner.set_title(
+                    _(
+                        "This file could not be read. It may be damaged or "
+                        "not a valid {kind} file. Close this window and "
+                        "choose another file."
+                    ).format(
+                        kind=self.file_path.suffix.lstrip(".").upper()
+                        or _("image")
+                    )
+                )
+                self.error_banner.set_tooltip_text(
+                    "\n".join(self._manifest.errors)
+                )
                 self.error_banner.set_revealed(True)
+                self.status_spinner.stop()
+                self.import_button.set_sensitive(False)
                 for error in self._manifest.errors:
                     logger.error(
                         f"Scan error for {self.file_path.name}: {error}"
@@ -943,7 +960,7 @@ class ImportDialog(PatchedDialogWindow):
         self.units_row.set_selected(self._units_choices.index(ppi))
 
     def _schedule_preview_update(self, *args):
-        if self._in_update:
+        if self._in_update or self._scan_failed:
             return
         logger.debug("Scheduling preview update")
         self.status_spinner.start()
