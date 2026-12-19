@@ -983,6 +983,13 @@ class WorkSurface(WorldSurface):
             and not self._job_preview_element.visible
         )
 
+    def layered_frames_allowed(self) -> bool:
+        # Inside a group, its box is drawn around its members as they
+        # move: the overlays would not stay as the layers hold them.
+        return (
+            super().layered_frames_allowed() and self._editing_group is None
+        )
+
     def draw_frame(self, ctx: cairo.Context, width: int, height: int):
         # Get offset for axis labels (where 0,0 should appear)
         if self.machine:
