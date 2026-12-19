@@ -228,3 +228,21 @@ def test_open_releases_the_old_document(win, tmp_path):
     win.project_cmd.load_project(PROJECT)
 
     _assert_released(win, doc_ref, wp_refs, keys)
+
+
+@pytest.mark.ui
+def test_the_app_frees_the_old_document_by_itself(win, tmp_path):
+    # No collection here: the app's own release after the swap (the
+    # old document taken apart in idle slices, then collected) must
+    # free it, with the automatic collector off.
+    doc_ref, wp_refs, _keys = _import_and_select(win, tmp_path)
+    gc.disable()
+    try:
+        win.project_cmd._do_create_new_project()
+        end = time.monotonic() + 20.0
+        while doc_ref() is not None and time.monotonic() < end:
+            pump(0.1)
+        assert doc_ref() is None
+        assert all(ref() is None for ref in wp_refs)
+    finally:
+        gc.enable()

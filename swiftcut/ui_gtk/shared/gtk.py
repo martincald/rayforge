@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Iterator
 from gettext import gettext as _
 from typing import cast
 
@@ -93,11 +94,13 @@ def _forward_scroll_to_ancestor(
         adj.set_value(max(lower, min(adj.get_value() + delta * step, upper)))
 
 
-def release_tree(widget: Gtk.Widget) -> None:
+def release_tree_steps(widget: Gtk.Widget) -> Iterator[None]:
     """
     Lets go of a widget subtree dropped for good, as GTK 3's destroy
     did: every widget of it loses its event controllers and its signal
-    handlers.
+    handlers. Yields every few widgets (memory.defer runs it in idle
+    slices: a layer column of thousands of rows is tens of thousands
+    of widgets).
 
     A handler that is a method of a widget of the subtree, connected
     on a child or on a controller, is a cycle through C that Python's
@@ -106,6 +109,8 @@ def release_tree(widget: Gtk.Widget) -> None:
     Unlike disposing, this leaves the widgets parented and whole.
     """
     stack = [widget]
+    del widget
+    n = 0
     while stack:
         w = stack.pop()
         controllers = w.observe_controllers()
@@ -118,6 +123,16 @@ def release_tree(widget: Gtk.Widget) -> None:
         while child is not None:
             stack.append(child)
             child = child.get_next_sibling()
+        del w, controllers, child
+        n += 1
+        if n % 200 == 0:
+            yield
+
+
+def release_tree(widget: Gtk.Widget) -> None:
+    """release_tree_steps, at once."""
+    for _step in release_tree_steps(widget):
+        pass
 
 
 def get_active_monitor() -> Gdk.Monitor | None:

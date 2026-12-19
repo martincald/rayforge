@@ -39,7 +39,7 @@ from ..pipeline.encoder import MachineCodeOpMap
 from ..pipeline.job_preview import JobPreviewModel
 from ..pipeline.pipeline import NoVisibleStepsError
 from ..shared.tasker import task_mgr
-from ..shared.util.memory import release_memory
+from ..shared.util.memory import release_document
 from ..shared.util.time_format import format_hours_to_hm
 from . import window_geometry
 from .about import AboutDialog
@@ -99,11 +99,6 @@ from .tour.dialog import ToursWindow
 from .tour.runner import TourRunner
 
 logger = logging.getLogger(__name__)
-
-
-def _release_memory_once() -> bool:
-    release_memory()
-    return GLib.SOURCE_REMOVE
 
 
 # Canvas width, in px, at and below which the right sidebar collapses:
@@ -1323,6 +1318,7 @@ class MainWindow(Adw.ApplicationWindow):
         Handles when a new document is set on the DocEditor.
         Reconnects signal handlers to the new document and updates the UI.
         """
+        old_doc = self._old_doc
         self._exit_job_preview()
         # The old document's estimate; the new one sends its own.
         self._time_estimate_overlay.set_estimated_time(None)
@@ -1386,9 +1382,9 @@ class MainWindow(Adw.ApplicationWindow):
                 active_element=None,
             )
 
-        # The old document is garbage now, in cycles: freed, and its
-        # pages handed back, once the new one is on screen.
-        GLib.idle_add(_release_memory_once, priority=GLib.PRIORITY_LOW)
+        # Nothing holds the old document now: taken apart, freed and
+        # its pages handed back, once the new one is on screen.
+        release_document(old_doc if old_doc is not new_doc else None)
 
     def _on_editor_notification(
         self,

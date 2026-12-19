@@ -9,7 +9,9 @@ import os
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections import deque
+from collections.abc import Callable, Iterator
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +78,108 @@ def trim_allocator(wait: bool = False) -> None:
     threading.Thread(target=_trim, name="trim-allocator", daemon=True).start()
 
 
+#: Items taken apart between two looks at the clock.
+TAKE_APART_STEP = 25
+#: Main-loop time a slice of the take-apart may use, in seconds.
+SLICE_S = 0.008
+
+
+def take_apart(root: Any) -> Iterator[None]:
+    """
+    Takes a dropped document apart, leaves first, yielding every
+    TAKE_APART_STEP items. Each item leaves its parent (children and
+    extents), its signals lose their receivers and it loses its parent:
+    nothing else holds it, and refcounting frees it there and then.
+    Left whole, the document is one web of cycles (parent links,
+    blinker's weak receivers) that a single full collection frees all
+    at once: 0.5 s at 3000 shapes.
+    """
+    from blinker import Signal
+
+    items = [root, *root.get_descendants()]
+    for n, i in enumerate(range(len(items) - 1, -1, -1), 1):
+        item = items[i]
+        items[i] = None
+        for value in list(vars(item).values()):
+            if isinstance(value, Signal):
+                # blinker's own reset; the document is gone.
+                value._clear_state()
+        parent = item._parent
+        if parent is not None:
+            kids = parent.children
+            if kids and kids[-1] is item:
+                kids.pop()
+            elif item in kids:
+                kids.remove(item)
+            extents = getattr(parent, "_ns_extents", None)
+            if extents:
+                extents.pop(item, None)
+        item._parent = None
+        del item, parent
+        if n % TAKE_APART_STEP == 0:
+            yield
+
+
+_queue: deque[Iterator[None]] = deque()
+_queue_source = 0
+
+
+def defer(steps: Iterator[None]) -> None:
+    """
+    Runs steps (a generator that yields between pieces of work) in
+    low-priority idle slices of SLICE_S, after the ones queued before:
+    the tearing down of what a document swap or a removal dropped,
+    without holding the main loop.
+    """
+    global _queue_source
+    _queue.append(steps)
+    if not _queue_source:
+        from gi.repository import GLib
+
+        _queue_source = GLib.idle_add(_run_queue, priority=GLib.PRIORITY_LOW)
+
+
+def drain() -> None:
+    """Runs whatever is queued to the end, at once (shutdown, tests)."""
+    while _queue:
+        for _ in _queue.popleft():
+            pass
+
+
+def _run_queue() -> bool:
+    global _queue_source
+    end = time.perf_counter() + SLICE_S
+    while _queue:
+        for _ in _queue[0]:
+            if time.perf_counter() >= end:
+                return True
+        _queue.popleft()
+    _queue_source = 0
+    return False
+
+
+def release_document(doc: Any) -> None:
+    """
+    After File > New or Open, once the new document is on screen: the
+    old one is taken apart in idle slices, after the teardown of its
+    views queued before it; then what is left is collected and the
+    allocator trimmed (release_memory).
+    """
+    if doc is not None:
+        defer(take_apart(doc))
+    del doc
+    defer(_release_memory_step())
+
+
+def _release_memory_step() -> Iterator[None]:
+    release_memory()
+    yield
+
+
+#: What the last release_memory found and took: for the benches.
+last_release: dict[str, float] = {}
+
+
 def release_memory() -> None:
     """
     After a document is dropped (File > New, Open): its objects hold
@@ -84,8 +188,6 @@ def release_memory() -> None:
     """
     t = time.perf_counter()
     found = gc.collect()
-    logger.debug(
-        f"Released {found} objects in "
-        f"{(time.perf_counter() - t) * 1000:.0f} ms"
-    )
+    last_release.update(found=found, gc_ms=(time.perf_counter() - t) * 1000.0)
+    logger.debug(f"Released {found} objects in {last_release['gc_ms']:.0f} ms")
     trim_allocator()

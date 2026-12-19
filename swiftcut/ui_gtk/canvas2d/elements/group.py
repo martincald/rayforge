@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Iterator
 from typing import TYPE_CHECKING, Optional, cast
 
 from gi.repository import GLib
@@ -6,6 +7,7 @@ from raygeo.geo import Matrix
 
 from ....core.group import Group
 from ....core.workpiece import WorkPiece
+from ....shared.util.memory import defer
 from ...canvas import ShrinkWrapGroup
 from .workpiece import WorkPieceElement
 
@@ -23,12 +25,20 @@ def remove_children(element: "CanvasElement") -> None:
     good. Each child holds signal connections of its own, and a
     WorkPieceElement an ops-cache registry entry: left in place, they
     kept the shapes of a removed layer or group, their models and
-    their buffers alive for the rest of the session.
+    their buffers alive for the rest of the session. They leave the
+    element now and are torn down in idle slices (thousands of them
+    held File > New for a quarter of a second).
     """
     children = element.children[:]
     element.children.clear()
-    for child in children:
-        child.remove()
+    defer(_remove_each(children))
+
+
+def _remove_each(children: list) -> Iterator[None]:
+    while children:
+        children.pop().remove()
+        if len(children) % 100 == 0:
+            yield
 
 
 class GroupElement(ShrinkWrapGroup):
