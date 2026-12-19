@@ -32,12 +32,12 @@ FILES = [
 KINDS = ["empty", "garbage", "truncated", "wrongtypes", "list", "delete"]
 
 
-def case(args, rel, kind):
+def case(args, rel, kind, seed):
     out = Path(args.out) / f"{Path(rel).stem[:16]}-{kind}"
     cmd = [
         sys.executable,
         str(HERE / "run"),
-        "--seed", "1",
+        "--seed", str(seed),
         "--steps", "4",
         "--only", "wait",
         "--max-minutes", "3",
@@ -61,9 +61,10 @@ def main():
     bad = 0
     with ThreadPoolExecutor(args.jobs) as pool:
         futures = [
-            pool.submit(case, args, rel, kind)
-            for rel in FILES
-            for kind in KINDS
+            pool.submit(case, args, rel, kind, 100 + i)
+            for i, (rel, kind) in enumerate(
+                (r, k) for r in FILES for k in KINDS
+            )
         ]
         for f in futures:
             rel, kind, r = f.result()

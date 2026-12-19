@@ -147,7 +147,10 @@ class _RowsScroller(Gtk.ScrolledWindow):
         minimum, natural, min_bl, nat_bl = Gtk.ScrolledWindow.do_measure(
             self, orientation, for_size
         )
-        if self._fill and orientation == Gtk.Orientation.VERTICAL:
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            # GTK warns about any baseline reported for a width.
+            min_bl = nat_bl = -1
+        elif self._fill:
             natural = max(natural, minimum, self.FILL_PX)
         return minimum, natural, min_bl, nat_bl
 
