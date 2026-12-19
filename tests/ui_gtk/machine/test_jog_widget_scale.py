@@ -213,6 +213,16 @@ def test_settled_document_refreshes_the_buttons(ui_context_initializer):
 
 
 @pytest.mark.ui
+def test_cut_scale_dialog_shows_the_power_unit(ui_context_initializer):
+    from swiftcut.ui_gtk.machine.cut_scale_dialog import CutScaleDialog
+
+    dialog = CutScaleDialog(80.0, lambda s, p: None)
+
+    assert dialog.power_unit_label.get_label() == "%"
+    assert dialog.power_unit_label.get_parent() is not None
+
+
+@pytest.mark.ui
 def test_cut_scale_dialog_defaults_to_the_first_layer_power(
     ui_context_initializer,
 ):

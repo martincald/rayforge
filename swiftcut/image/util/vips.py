@@ -181,6 +181,10 @@ def normalize_to_rgba(image: pyvips.Image) -> pyvips.Image | None:
     Normalizes a pyvips image to a 4-band, 8-bit sRGB format (uchar RGBA).
     """
     try:
+        if image.interpretation == "multiband" and image.bands == 4:
+            # An untagged 4-band image is RGBA (as it was cropped to
+            # before). Converting it would add a fifth, empty band.
+            image = image.copy(interpretation="srgb")
         if image.interpretation != "srgb":
             image = image.colourspace("srgb")
         if not image.hasalpha():

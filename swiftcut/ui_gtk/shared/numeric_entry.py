@@ -175,6 +175,9 @@ class NumericEntry:
         """Commit the typed text; a bad entry restores the last value."""
         value = self._typed()
         if value is None:
+            # Said, not only undone: the text would else just jump
+            # back.
+            self._show_note(_("Enter a number"))
             self._show_committed()
             return
         self._set(value)

@@ -1564,6 +1564,10 @@ class MainWindow(Adw.ApplicationWindow):
         machine_changed = config.machine is not previous_machine
 
         if machine_changed:
+            # Notices on screen were about the machine just left: the
+            # ones that still apply are sent again below.
+            for toast in list(self._active_toasts):
+                toast.dismiss()
             self._exit_job_preview()
             self._on_machine_signals_changed(config)
 
@@ -2176,7 +2180,7 @@ class MainWindow(Adw.ApplicationWindow):
                 return
             file_path = Path(file.get_path())
         except GLib.Error as e:
-            logger.error(f"Error saving file: {e.message}")
+            file_dialogs.log_dialog_error(e, "Error saving file")
             return
 
         # This is a non-blocking call.
@@ -2215,7 +2219,7 @@ class MainWindow(Adw.ApplicationWindow):
             self.doc_editor.file.export_object_to_path(file_path, selected[0])
 
         except GLib.Error as e:
-            logger.error(f"Error exporting object: {e.message}")
+            file_dialogs.log_dialog_error(e, "Error exporting object")
 
     def _on_export_document_response(self, dialog, result, user_data):
         try:
@@ -2224,7 +2228,7 @@ class MainWindow(Adw.ApplicationWindow):
                 return
             file_path = Path(file.get_path())
         except GLib.Error as e:
-            logger.error(f"Error exporting document: {e.message}")
+            file_dialogs.log_dialog_error(e, "Error exporting document")
             return
 
         self.doc_editor.file.export_document_to_path(file_path)

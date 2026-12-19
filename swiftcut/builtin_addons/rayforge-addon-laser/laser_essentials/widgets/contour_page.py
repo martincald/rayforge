@@ -109,7 +109,8 @@ class ContourStepSettingsPage(LaserStepSettingsPage):
 
     def _add_step_sections(self):
         self.add_section(
-            _("Cut Settings"),
+            # A Scan shares this page: its title names the step type.
+            _("{type} Settings").format(type=self.step.typelabel),
             CutSideRow,
             OffsetRow,
             CutOrderRow,

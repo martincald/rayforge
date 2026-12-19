@@ -102,7 +102,7 @@ class Task:
             self._progress = 1.0
         except asyncio.CancelledError:
             # This catches cancellation of self._task (the coro)
-            logger.warning(
+            logger.debug(
                 f"Task {self.key}: Internal asyncio.Task was cancelled."
             )
             self._status = "canceled"

@@ -298,7 +298,7 @@ class ImportDialog(Adw.Dialog):
                 ImportGrouping.INDIVIDUAL,
             ]
         labels = {
-            ImportGrouping.BY_SOURCE: _("By source layers and groups"),
+            ImportGrouping.BY_SOURCE: _("By layers and groups"),
             ImportGrouping.PIECES: _("Pieces"),
             ImportGrouping.INDIVIDUAL: _("Individual shapes"),
             ImportGrouping.SINGLE: _("Single shape"),
@@ -420,6 +420,7 @@ class ImportDialog(Adw.Dialog):
         preview_frame.set_child(self.preview_area)
 
         # Initial Load & State
+        self._scan_failed = False
         self._load_initial_data()
         if initial_spec:
             self._apply_spec_to_widgets(initial_spec)
@@ -434,7 +435,12 @@ class ImportDialog(Adw.Dialog):
             ImporterFeature.DIRECT_VECTOR in self.features
             and switch.get_active()
         )
-        self.trace_group.set_sensitive(not is_direct_import)
+        # Not shown at all while importing vectors: faded settings that
+        # do nothing look like they can be set.
+        self.trace_group.set_visible(
+            ImporterFeature.BITMAP_TRACING in self.features
+            and not is_direct_import
+        )
         self.layers_group.set_sensitive(is_direct_import)
         self.import_as_group.set_visible(
             is_direct_import and self.source_asset is None
@@ -631,9 +637,25 @@ class ImportDialog(Adw.Dialog):
                     )
             # Display any errors from the scan
             if self._manifest and self._manifest.errors:
-                error_text = "\n".join(self._manifest.errors)
-                self.error_banner.set_title(error_text)
+                # One calm message; the parser's own text is a tooltip
+                # and in the log.
+                self._scan_failed = True
+                self.error_banner.set_title(
+                    _(
+                        "This file could not be read. It may be damaged or "
+                        "not a valid {kind} file. Close this window and "
+                        "choose another file."
+                    ).format(
+                        kind=self.file_path.suffix.lstrip(".").upper()
+                        or _("image")
+                    )
+                )
+                self.error_banner.set_tooltip_text(
+                    "\n".join(self._manifest.errors)
+                )
                 self.error_banner.set_revealed(True)
+                self.status_spinner.stop()
+                self.import_button.set_sensitive(False)
                 for error in self._manifest.errors:
                     logger.error(
                         f"Scan error for {self.file_path.name}: {error}"
@@ -969,7 +991,7 @@ class ImportDialog(Adw.Dialog):
         self.units_row.set_selected(self._units_choices.index(ppi))
 
     def _schedule_preview_update(self, *args):
-        if self._in_update:
+        if self._in_update or self._scan_failed:
             return
         logger.debug("Scheduling preview update")
         self.status_spinner.start()

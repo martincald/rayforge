@@ -255,3 +255,15 @@ def test_resize_linear_checkerboard_averages_correctly():
         result.height, result.width, 3
     )
     assert np.mean(data) == pytest.approx(187.5, abs=5.0)
+
+
+def test_untagged_four_band_image_is_rgba_without_a_warning(caplog):
+    """A 4-band 'multiband' image is RGBA: no extra band, no warning."""
+    data = bytes([10, 20, 30, 200] * 4)
+    image = pyvips.Image.new_from_memory(data, 2, 2, 4, "uchar")
+    assert image.interpretation == "multiband"
+    with caplog.at_level("WARNING"):
+        normalized = vips.normalize_to_rgba(image)
+    assert normalized is not None
+    assert normalized.getpoint(0, 0) == [10, 20, 30, 200]
+    assert not [r for r in caplog.records if "bands" in r.getMessage()]

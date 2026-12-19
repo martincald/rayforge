@@ -70,7 +70,7 @@ SWITCH_PLATE = (
     TESTS_DIR / "image" / "lightburn" / "assets" / "switch_plate.lbrn2"
 )
 FOUR_WAY = [
-    "By source layers and groups",
+    "By layers and groups",
     "Pieces",
     "Individual shapes",
     "Single shape",
@@ -267,7 +267,7 @@ class TestTheDialog:
         ]
         assert [row.get_active() for row in rows] == [False, True, True]
         sensitive = {
-            "By source layers and groups": [True, True, True],
+            "By layers and groups": [True, True, True],
             "Pieces": [True, True, False],
             "Individual shapes": [False, True, False],
             "Single shape": [False, True, False],
@@ -456,7 +456,7 @@ class TestBySourceReadsTheFilesLayers:
         assert dialog.layer_import_mode_row.get_selected() == 0  # Map
         assert "By source" not in dialog.layer_import_mode_row.get_subtitle()
         dialog.layer_import_mode_row.set_selected(2)
-        _choose(dialog, "By source layers and groups")
+        _choose(dialog, "By layers and groups")
         assert dialog.layer_import_mode_row.get_selected() == 1
         _choose(dialog, "Single shape")
         assert dialog.layer_import_mode_row.get_selected() == 2
@@ -1198,3 +1198,52 @@ class TestTheLayerSourceIsRemembered:
 
         assert spec.layer_source is LayerSource.COLORS
         assert _listed_layers(dialog) == ["#0000ff", "#ff0000"]
+
+
+class TestAFileThatCannotBeRead:
+    """
+    A damaged file ends in one calm message, the spinner stops, Import
+    is off, and the parser's own text is only a tooltip.
+    """
+
+    @pytest.mark.parametrize(
+        "name, content, importer",
+        [
+            (
+                "broken.svg",
+                b"<svg xmlns='http://www.w3.org/2000/svg'>\n<g",
+                SvgImporter,
+            ),
+            ("empty.dxf", b"", DxfImporter),
+        ],
+        ids=["svg", "dxf"],
+    )
+    def test_calm_message_and_no_spinner(
+        self, open_dialog, tmp_path, name, content, importer
+    ):
+        path = tmp_path / name
+        path.write_bytes(content)
+        dialog, _responses = open_dialog(path, importer)
+        _iterate(0.5)
+        assert not dialog.status_spinner.get_spinning()
+        assert not dialog.import_button.get_sensitive()
+        banner = dialog.error_banner
+        assert banner.get_revealed()
+        assert "could not be read" in banner.get_title()
+        for technical in ("XML", "Parse", "DXFStructureError", "EOF"):
+            assert technical not in banner.get_title()
+        assert banner.get_tooltip_text()
+        assert not dialog.warning_banner.get_revealed()
+
+
+class TestTheOptionsThatApply:
+    def test_trace_settings_are_hidden_while_importing_vectors(
+        self, open_dialog, tmp_path
+    ):
+        dialog, _responses = open_dialog(
+            _two_rects_svg(tmp_path / "two.svg"), SvgImporter
+        )
+        assert dialog.use_vectors_switch.get_active()
+        assert not dialog.trace_group.get_visible()
+        dialog.use_vectors_switch.set_active(False)
+        assert dialog.trace_group.get_visible()

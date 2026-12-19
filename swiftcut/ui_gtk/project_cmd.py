@@ -158,7 +158,7 @@ class ProjectCmd:
             file_path = Path(file.get_path())
             self.load_project(file_path)
         except GLib.Error as e:
-            logger.error(f"Error opening file: {e.message}")
+            file_dialogs.log_dialog_error(e, "Error opening file")
             return
 
     def on_save_project(self, action, param):
@@ -195,7 +195,7 @@ class ProjectCmd:
                 self._win.on_doc_changed(self._editor.doc)
                 self.add_to_recent_manager(file_path)
         except GLib.Error as e:
-            logger.error(f"Error saving file: {e.message}")
+            file_dialogs.log_dialog_error(e, "Error saving file")
             return
 
     def load_project(self, file_path: Path):

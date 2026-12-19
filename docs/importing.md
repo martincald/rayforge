@@ -84,7 +84,7 @@ does not ship.)
 The dialog has an **Import as** control with four modes. It starts on
 the first one every time; nothing is remembered between files.
 
-1. **By source layers and groups** (the default). Each layer of the
+1. **By layers and groups** (the default). Each layer of the
    file becomes one SwiftCut layer (option **Create a SwiftCut layer
    per source layer**, on by default). Each group becomes one piece.
    Loose paths are grouped into pieces. A file without layers goes on
@@ -106,7 +106,7 @@ the first one every time; nothing is remembered between files.
 ### Options
 
 **Put interior details on their own layer (engrave).** For Pieces and
-By source layers and groups. Artwork inside an outline goes to a new
+By layers and groups. Artwork inside an outline goes to a new
 layer named "<file> engrave" with an Engrave step, so the outline cuts
 and the artwork engraves. The step takes the engrave recipe for the
 active machine that matches the stock material in the document, if one
@@ -126,7 +126,7 @@ around the picture's box. Move it to a layer with an Engrave step.
   treated like holes. Give it another color or put it on another layer
   in Illustrator.
 - A traced logo with no outline around it becomes one piece per shape.
-  Put the logo in a group and import By source layers and groups, or
+  Put the logo in a group and import By layers and groups, or
   import it as a Single shape.
 
 ## SVG or DXF?

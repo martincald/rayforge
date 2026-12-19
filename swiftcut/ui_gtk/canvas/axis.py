@@ -101,7 +101,9 @@ class AxisRenderer:
         available_height = float(widget_h) - total_vert_padding
 
         if available_width <= 0 or available_height <= 0:
-            logger.warning(
+            # Normal during the first layout passes, before the widget
+            # has its size.
+            logger.debug(
                 "Available drawing area is non-positive; "
                 "canvas may be too small."
             )

@@ -73,6 +73,19 @@ def test_contour_page_composes_step_and_laser_rows(
 
 
 @pytest.mark.ui
+@pytest.mark.parametrize(
+    "step_name, expected",
+    [("ContourStep", "Cut Settings"), ("ScanStep", "Scan Settings")],
+)
+def test_section_title_names_the_step_type(
+    editor, laser_machine, ui_context, step_name, expected
+):
+    step = step_registry.get(step_name).create(ui_context)
+    page = ContourStepSettingsPage(editor, step)
+    assert expected in [g.get_title() for g in page._sections]
+
+
+@pytest.mark.ui
 def test_path_offset_insensitive_on_centerline(
     editor, laser_machine, ui_context
 ):

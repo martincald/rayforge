@@ -17,6 +17,19 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def log_dialog_error(error: GLib.Error, what: str):
+    """
+    Logs a failed file dialog. A user who closes the dialog is not an
+    error: that is logged at debug level only.
+    """
+    if error.matches(
+        Gtk.dialog_error_quark(), Gtk.DialogError.DISMISSED
+    ) or error.matches(Gtk.dialog_error_quark(), Gtk.DialogError.CANCELLED):
+        logger.debug(f"{what}: cancelled by the user")
+        return
+    logger.error(f"{what}: {error.message}")
+
+
 def show_import_dialog(
     win: "MainWindow",
     editor: "DocEditor",
