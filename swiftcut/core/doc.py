@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from gettext import gettext as _
 from typing import (
@@ -420,6 +420,15 @@ class Doc(DocItem):
                 self._on_layer_per_step_transformer_changed
             )
         super().remove_child(child)
+
+    def _bulk_ok(self, children: Sequence[DocItem]) -> bool:
+        # add_child / remove_child above wire up a Layer only.
+        cls = type(self)
+        return (
+            cls.add_child is Doc.add_child
+            and cls.remove_child is Doc.remove_child
+            and not any(isinstance(c, Layer) for c in children)
+        )
 
     def set_children(self, new_children: Iterable[DocItem]):
         new_children_list = list(new_children)
