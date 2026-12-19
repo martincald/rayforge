@@ -51,11 +51,10 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, BinaryIO, Protocol
 
 from .. import __version__
 from ..core.item import reused_dicts
-from .file_cmd import write_project
 
 if TYPE_CHECKING:
     from .editor import DocEditor
@@ -68,6 +67,8 @@ INTERVAL_S = 60.0
 TICK_S = 5
 #: The entry of the snapshot's zip that holds what the offer shows.
 META_NAME = "recovery.json"
+#: The project's member, as file_cmd.write_project names it.
+PROJECT_NAME = "project.json"
 #: Where a declined snapshot is kept, replacing the last declined one.
 DECLINED_NAME = "declined.ryp"
 #: Seconds the writer waits before it starts, so the main loop runs
@@ -91,6 +92,8 @@ _PIECE = 1 << 18
 #: File bytes are encoded in pieces of this many (a multiple of 3, so
 #: the pieces' base64 joins into the whole's).
 _B64_PIECE = 3 << 16
+#: Characters of JSON text gathered before they go into the file.
+_FLUSH_CHARS = 1 << 20
 
 if sys.platform == "win32":
     import msvcrt
@@ -193,7 +196,37 @@ def _freeze_asset(asset: Any) -> Any:
     )
 
 
-def _encode_str(text: str, out: list[str]) -> None:
+class _Pieces(Protocol):
+    def append(self, piece: str, /) -> None: ...
+
+
+class _Into:
+    """
+    JSON text pieces into a file, UTF-8, about a MiB at a time: neither
+    the text of the whole document nor its bytes are ever made (with
+    a large image each would be a copy of hundreds of MiB, under the
+    interpreter lock all the while).
+    """
+
+    def __init__(self, stream: BinaryIO):
+        self._stream = stream
+        self._pieces: list[str] = []
+        self._size = 0
+
+    def append(self, piece: str, /) -> None:
+        self._pieces.append(piece)
+        self._size += len(piece)
+        if self._size >= _FLUSH_CHARS:
+            self.flush()
+
+    def flush(self) -> None:
+        if self._pieces:
+            self._stream.write("".join(self._pieces).encode("utf-8"))
+            self._pieces.clear()
+            self._size = 0
+
+
+def _encode_str(text: str, out: _Pieces) -> None:
     if len(text) <= _PIECE:
         out.append(json.dumps(text))
         return
@@ -205,7 +238,7 @@ def _encode_str(text: str, out: list[str]) -> None:
     out.append('"')
 
 
-def _encode_value(value: Any, out: list[str]) -> None:
+def _encode_value(value: Any, out: _Pieces) -> None:
     """A pickled value, unpickled: as json.dumps, long strs in pieces."""
     if isinstance(value, str):
         _encode_str(value, out)
@@ -229,7 +262,7 @@ def _encode_value(value: Any, out: list[str]) -> None:
         out.append(json.dumps(value))
 
 
-def _encode_base64(data: bytes, out: list[str]) -> None:
+def _encode_base64(data: bytes, out: _Pieces) -> None:
     view = memoryview(data)
     out.append('"')
     for start in range(0, len(view), _B64_PIECE):
@@ -238,7 +271,7 @@ def _encode_base64(data: bytes, out: list[str]) -> None:
     out.append('"')
 
 
-def _encode_into(node: Any, out: list[str]) -> None:
+def _encode_into(node: Any, out: _Pieces) -> None:
     if isinstance(node, str):
         _encode_str(node, out)
     elif type(node) is _Base64:
@@ -572,15 +605,22 @@ class RecoveryStore:
         """
         if self._closed:
             return False
-        text = encode(frozen)
         tmp = (
             self.directory
             / f"{self.snapshot_path.name}.{uuid.uuid4().hex[:8]}.tmp"
         )
         os.close(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
         try:
-            write_project(tmp, text)
-            with zipfile.ZipFile(tmp, "a") as zf:
+            # A .ryp as file_cmd.write_project writes it, but the
+            # project's text goes in a piece at a time (zip64, as its
+            # size is not known before).
+            with zipfile.ZipFile(
+                tmp, "w", compression=zipfile.ZIP_DEFLATED
+            ) as zf:
+                with zf.open(PROJECT_NAME, "w", force_zip64=True) as f:
+                    into = _Into(f)
+                    _encode_into(frozen, into)
+                    into.flush()
                 zf.writestr(META_NAME, json.dumps(meta))
             _fsync_path(tmp)
             with self._lock:

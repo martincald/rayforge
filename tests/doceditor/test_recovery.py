@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import tracemalloc
 import zipfile
 from pathlib import Path
 
@@ -272,13 +273,13 @@ async def test_a_snapshot_of_a_replaced_document_is_dropped(
 ):
     store, autosaver = saver
     release = threading.Event()
-    real = recovery.write_project
+    real = recovery._encode_into
 
-    def slow(path, text):
+    def slow(node, out):
         assert release.wait(30)
-        real(path, text)
+        real(node, out)
 
-    monkeypatch.setattr(recovery, "write_project", slow)
+    monkeypatch.setattr(recovery, "_encode_into", slow)
     _add(doc_editor, "old")
     autosaver.snapshot_now()
     doc_editor.set_doc(Doc())  # another unsaved document
@@ -320,11 +321,11 @@ def test_a_failed_write_keeps_the_previous_snapshot(directory, monkeypatch):
     assert store.write(recovery.freeze(doc), meta, store.epoch)
     before = store.snapshot_path.read_bytes()
 
-    def half_then_fail(path, text):
-        path.write_bytes(b"PK\x03\x04" + text.encode()[: len(text) // 2])
+    def half_then_fail(node, out):
+        out.append("x" * (1 << 20))  # a MiB goes into the file
         raise OSError("disk full")
 
-    monkeypatch.setattr(recovery, "write_project", half_then_fail)
+    monkeypatch.setattr(recovery, "_encode_into", half_then_fail)
     doc["children"][0]["name"] = "v2"
     with pytest.raises(OSError):
         store.write(recovery.freeze(doc), meta, store.epoch)
@@ -662,13 +663,13 @@ async def test_a_write_finishing_after_the_save_is_dropped(
 ):
     store, autosaver = saver
     release = threading.Event()
-    real = recovery.write_project
+    real = recovery._encode_into
 
-    def slow(path, text):
+    def slow(node, out):
         assert release.wait(30)
-        real(path, text)
+        real(node, out)
 
-    monkeypatch.setattr(recovery, "write_project", slow)
+    monkeypatch.setattr(recovery, "_encode_into", slow)
     results = []
     real_write = store.write
     monkeypatch.setattr(
@@ -944,6 +945,40 @@ async def test_a_dropped_capture_leaves_the_next_one_alone(
         project_json(doc_editor.doc)
     )
     autosaver.stop()
+    store.finish()
+
+
+@pytest.mark.asyncio
+async def test_the_write_makes_no_copy_the_size_of_the_document(
+    doc_editor, directory
+):
+    """
+    A 32 MiB image: the snapshot goes into the file a piece at a time,
+    with no text or bytes of the whole document (a save makes both,
+    each a copy of all of it under the interpreter lock: five times
+    the image in all, 163 MiB).
+    """
+    doc = doc_editor.doc
+    doc.add_asset(
+        SourceAsset(
+            source_file=Path("photo.png"),
+            original_data=os.urandom(32 << 20),
+            renderer=SvgRenderer(),
+        )
+    )
+    store = recovery.RecoveryStore(directory)
+    frozen, meta = recovery.capture(doc_editor)
+    tracemalloc.start()
+    try:
+        assert store.write(frozen, meta, store.epoch)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    del frozen
+    assert peak < 8 << 20, f"{peak / 2**20:.1f} MiB"
+    assert _project(store.snapshot_path) == json.loads(project_json(doc))
+    with zipfile.ZipFile(store.snapshot_path) as zf:
+        assert zf.testzip() is None
     store.finish()
 
 
