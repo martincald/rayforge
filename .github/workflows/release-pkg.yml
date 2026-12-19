@@ -1,8 +1,12 @@
 name: Release PKG
 
-# A v<version> tag (pixi run release) builds SwiftCut-<version>.pkg
-# and the DMG, installs the package on the runner with
-# scripts/test_pkg.sh, and attaches both to a GitHub Release.
+# The one tag-triggered Mac build. A v<version> tag (or "Run workflow"
+# on a branch) runs the tests on an Apple Silicon runner, builds
+# SwiftCut-<version>.pkg and the DMG, checks the app bundle, installs
+# the package on the runner with scripts/test_pkg.sh, and uploads the
+# PKG and the DMG as the run's artifacts. It never bumps VERSION, tags,
+# pushes or publishes a GitHub Release. scripts/version.py check stops
+# a build whose VERSION is already tagged on another commit.
 #
 # Signing is optional. With these repository secrets the app is signed
 # with a Developer ID and the package signed, notarized and stapled;
@@ -13,17 +17,21 @@ name: Release PKG
 #   MACOS_CERTIFICATES_PASSWORD
 #   NOTARY_APPLE_ID, NOTARY_TEAM_ID, NOTARY_PASSWORD (app-specific)
 on:
+  workflow_dispatch:
   push:
     tags:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   pkg:
-    name: Build and release the PKG
+    name: Test, build and install the PKG
+    # One job, so a run waits for one of the scarce arm64 runners, not
+    # two.
     runs-on: macos-26
+    timeout-minutes: 120
     env:
       DEVELOPER_ID_APP: ${{ secrets.DEVELOPER_ID_APP }}
       DEVELOPER_ID_INSTALLER: ${{ secrets.DEVELOPER_ID_INSTALLER }}
@@ -37,12 +45,18 @@ jobs:
           fetch-tags: true
 
       - name: Install Pixi
-        uses: prefix-dev/setup-pixi@v0.10.1
+        # setup-pixi has no v0 major tag: pinned to an exact release.
+        uses: prefix-dev/setup-pixi@v0.11.3
         with:
-          pixi-version: v0.68.1
-          frozen: true
+          pixi-version: v0.87.0
+          locked: true
           cache: true
-          cache-key: pixi-${{ runner.os }}-${{ hashFiles('pixi.lock') }}
+
+      - name: Compile translations
+        run: pixi run --locked compile-translations
+
+      - name: Run tests
+        run: pixi run --locked test
 
       - name: Import the signing identities
         if: env.DEVELOPER_ID_APP != ''
@@ -72,7 +86,42 @@ jobs:
           echo "NOTARY_KEYCHAIN_PROFILE=swiftcut-notary" >> "$GITHUB_ENV"
 
       - name: Build the app, the DMG and the PKG
-        run: pixi run --frozen build-pkg
+        run: pixi run --locked build-pkg
+
+      - name: Check the app bundle
+        # The version, and no test-only package (pixi.toml's test
+        # feature): neither as a file in the .app nor as a module in
+        # PyInstaller's archive, read from its table of contents.
+        run: |
+          APP=dist/SwiftCut.app
+          VERSION=$(cat VERSION)
+          SHORT=$(/usr/libexec/PlistBuddy \
+            -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")
+          BUILD=$(/usr/libexec/PlistBuddy \
+            -c "Print :CFBundleVersion" "$APP/Contents/Info.plist")
+          echo "CFBundleShortVersionString $SHORT, CFBundleVersion $BUILD"
+          if [ "$SHORT" != "$VERSION" ]; then
+            echo "The bundle says $SHORT, VERSION says $VERSION."
+            exit 1
+          fi
+          TEST_ONLY='ruida_pa|pytest|_pytest|pytest_asyncio|pytest_mock'
+          TEST_ONLY="$TEST_ONLY|xdist|pytest_cov|flake8|pyflakes|pyright"
+          TEST_ONLY="$TEST_ONLY|ruff|pre_commit|importlinter|gi-stubs"
+          FILES=$(find "$APP" | grep -E "/($TEST_ONLY)(/|[.-]|$)" || true)
+          PYZ_TOC=$(find build -name 'PYZ-*.toc' -path '*SwiftCut*' \
+            -print -quit)
+          if [ -z "$PYZ_TOC" ] || ! grep -q "('swiftcut'" "$PYZ_TOC"; then
+            echo "No PyInstaller table of contents listing swiftcut."
+            exit 1
+          fi
+          MODULES=$(grep -o -E "\('($TEST_ONLY)(\.[A-Za-z0-9_.]*)?'" \
+            "$PYZ_TOC" | sort -u || true)
+          if [ -n "$FILES$MODULES" ]; then
+            echo "Test-only packages in the app:"
+            printf '%s\n' "$FILES" "$MODULES"
+            exit 1
+          fi
+          echo "No test-only package in $APP or in $PYZ_TOC."
 
       - name: Install the PKG on the runner
         run: |
@@ -84,14 +133,21 @@ jobs:
           shasum -a 256 "dist/SwiftCut-$VERSION.pkg" \
             "dist/SwiftCut-$VERSION.dmg" | sed 's| dist/| |' \
             > dist/SHA256SUMS
+          cat dist/SHA256SUMS
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
-      - name: Create the GitHub Release
-        uses: softprops/action-gh-release@v3
+      - name: Upload the PKG
+        uses: actions/upload-artifact@v7
         with:
-          name: SwiftCut ${{ env.VERSION }}
-          tag_name: ${{ github.ref_name }}
-          files: |
+          name: SwiftCut-${{ env.VERSION }}-pkg
+          path: |
             dist/SwiftCut-${{ env.VERSION }}.pkg
-            dist/SwiftCut-${{ env.VERSION }}.dmg
             dist/SHA256SUMS
+          if-no-files-found: error
+
+      - name: Upload the DMG
+        uses: actions/upload-artifact@v7
+        with:
+          name: SwiftCut-${{ env.VERSION }}-dmg
+          path: dist/SwiftCut-${{ env.VERSION }}.dmg
+          if-no-files-found: error

@@ -3,11 +3,10 @@ name: Build Mac PKG
 # Tests SwiftCut on an Apple Silicon runner, then builds the unsigned
 # DMG and PKG from the commit that triggered the run. It never bumps
 # VERSION, tags or pushes. Downloads are the run's artifacts.
+# Manual only: a v* tag builds in release-pkg.yml, the one tag-triggered
+# Mac build.
 on:
   workflow_dispatch:
-  push:
-    tags:
-      - "v*"
 
 permissions:
   contents: read

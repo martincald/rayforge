@@ -5,6 +5,8 @@ on:
       - main
     tags:
       - "*"
+      # SwiftCut's v* release tags are tested in release-pkg.yml.
+      - "!v*"
   pull_request:
     branches:
       - "**"
