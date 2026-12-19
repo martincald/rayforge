@@ -314,3 +314,18 @@ def test_a_rubber_band_over_a_group_redraws_its_box(world_surface_factory):
 
     assert group.selected
     assert np.abs(band - _direct(s)).max() <= 2
+
+
+def test_a_still_shape_selected_mid_drag_draws_directly(surface):
+    """Its frame would not move with the layers: no plan for it."""
+    s, below, moving, _above = surface
+    _select(s, moving)
+    gesture, _ = _drag(s, moving, [(6, 4), (12, 8)])
+
+    below.selected = True
+    s._sync_selection_state()
+    s.on_mouse_drag(gesture, 20, 12)
+    frame = _frame(s)
+
+    assert len(s._view_tiles) == 0
+    assert np.abs(frame - _direct(s)).max() == 0

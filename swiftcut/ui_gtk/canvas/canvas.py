@@ -509,6 +509,10 @@ class Canvas(Gtk.DrawingArea):
                 if parent in roots:
                     return False
                 parent = parent.parent
+        return self._selection_frames_move(elements)
+
+    def _selection_frames_move(self, elements: list[CanvasElement]) -> bool:
+        """Whether every selection frame drawn moves with elements."""
         moving = moving_closure(elements)
         return all(
             elem in moving or not elem.show_selection_frame
@@ -601,13 +605,14 @@ class Canvas(Gtk.DrawingArea):
         if yx or xy:
             return False
         if self._run_plan is None or self._run_plan[0] != key:
+            # (Content changed since the move began, the selection too,
+            # maybe: its frames must still all move.)
+            moving = self._transforming_elements
             self._run_plan = (
                 key,
-                RunPlan.build(
-                    self.root,
-                    self._transforming_elements,
-                    self.MAX_MOVING_RUNS,
-                ),
+                RunPlan.build(self.root, moving, self.MAX_MOVING_RUNS)
+                if self._selection_frames_move(moving)
+                else None,
             )
         plan = self._run_plan[1]
         if plan is None:
