@@ -48,9 +48,10 @@ Before/after pairs were measured back to back. "Before" is the old code
     - Seeds 42, 45 and 65 had main-loop hangs of 10-30 s, in code from
       before this branch.
       - In 42 and 65 the main thread was in the asset browser's card
-        sync. For the bulk actions measured it runs as often as before
-        (paste, group, ungroup, delete, undo); with many assets this was
-        not compared.
+        sync. It runs as often as before for the five bulk actions
+        counted (paste, group, ungroup, delete, undo, with one asset).
+        The hangs came during other actions, with up to 88 assets, which
+        were not counted.
       - In 45, 15 pipeline threads were rebuilding stock rectangles.
     - Long random sessions creep. In zoom seed 64 the lowest RSS climbed
       from 329 MB to 2.4 GB over 2,400 steps, with documents of 6 to 3,000
@@ -475,11 +476,32 @@ revision was used, it is named.
   - `docs/design`;
   - `MOTION_AUDIT.md`;
   - `swiftcut/pipeline/intent_builder.py` and `intent_controller.py`.
-- One file in the protected layer/step area changed: `doceditor/step_cmd.py`
-  (f50471f18, P1 memory, 6 lines).
-  - Before, it kept the document it was made with. After File > New, that
-    held the old document alive, and step edits went to it.
-  - It now reads the editor's current document.
+- The layer/step system is protected too, and files of it did change
+  (`git diff --name-only fix/ui-polish..HEAD -- swiftcut | grep -iE
+  "layer|step|jog"`). These change how its views and bulk operations work
+  (speed, memory), not what they do:
+  - `core/layer.py`: 44c05d203 adds or removes many children in one pass,
+    positions kept (P2). 069c1ed6a serializes its children through the
+    shared helper (P6 snapshots).
+  - `doceditor/step_cmd.py`: f50471f18, 6 lines (P1 memory). Before, it
+    kept the document it was made with. After File > New that held the
+    old document alive, and step edits went to it. It now reads the
+    editor's current document.
+  - `ui_gtk/doceditor/layer_column.py`, `layers_tab.py` and
+    `property_providers/layer.py` (the layers panel): b3e61c6ee, 6a3e0bbbc,
+    b2de2fd92, 4ab429cd3, cd5820189, 7826b745c, 3e5f2acb3, 18e593a00 and
+    f50471f18. Only rows that change are updated, one row sync per
+    command, rows are made in idle slices, and the old document is let go.
+  - `ui_gtk/canvas2d/elements/layer.py` (the canvas layer element):
+    484ec3c5a, 30b3a1d26, 18e593a00, 8a30637e7, 248bea13a, 9cc3da2d5,
+    f50471f18 and 02e7b6004. Elements are made in idle slices, and a
+    removed step also leaves the ops of grouped workpieces.
+  - Name matches only: `ui_gtk/canvas/move_layers.py` (f2b207286, the P3
+    drag layers) and an addon test under `tests/steps/` (b8ad56e81).
+- What shows the layer/step behaviour unchanged: the job bytes after the
+  baseline's layer actions (step change, hide, show) are identical (a), the
+  stills are identical (b), and the suite passes (d). The jog panel has no
+  file in the diff.
 
 **(a) Ruida job bytes.**
 - With the baseline's own action sequence (import, drag, nudge, pan, zoom,
@@ -639,9 +661,10 @@ What the history holds, measured (`delete_cycles`, 4 cycles of "import
 - Over the 4 cycles RSS rose by 240 MB while glibc's heap in use rose by
   38 MB.
 
-Seed 64's 11,088 artifacts match its live WorkPieces, which keep their
-artifacts. Its 4,135 canvas elements against 3,016 shapes are not
-explained. Its two 11 s hangs (`rapid_shortcut`) were not classified.
+Seed 64 had 14,186 WorkPieces and 11,088 WorkPieceArtifacts alive at
+step 2377. In the probe every live WorkPiece kept its artifact; why seed
+64 had fewer artifacts than WorkPieces was not looked into. Its 4,135
+canvas elements against 3,016 shapes are not explained either. Its two 11 s hangs (`rapid_shortcut`) were not classified.
 
 The default profile creeps too, without huge documents. In seed 42
 (documents of at most 150 shapes) the lowest RSS climbed:
@@ -720,8 +743,8 @@ for the 8 GB Mac".
 
 | # | Point | Astra | Fable | Agreement | Decision and what changed |
 |---|---|---|---|---|---|
-| 1 | Monkey seed 45 blocks the main loop > 30 s in undo_all on the final head | Q1 high | F1 high | agree | **Investigated, mitigated, open.** The monkey's undo_all drains the whole stack in one main-loop callback (Astra's qualification). Stack dumps: 20-28 executor threads rebuild every stock rectangle for every workpiece stage, with a debug record per call, while the main thread waits inside the asset browser's card sync. Both are code from before this branch. The old code cannot reach that step: it passes the monkey's 3.5 GB watchdog at step 642. Changed: b83a56e07 drops the per-call debug record. The replay now finishes, with blocks of 11 and 12 s left. Not changed: the per-stage rebuild, because a shared geometry could be transformed in place by the crop transformer (job-byte risk). Fable's alternative cause (a full window sync per undo) is plausible, but the stacks point to the asset browser plus the pipeline threads. Zoom seed 65 hangs in the same `_sync_cards` on the final head. It rebuilds every card per stock change, which `fix/ui-polish` does too; recorded under Risks with a suggested fix. |
-| 2 | Monkey gate not met; campaign ran on an earlier head; quit and zoom seeds unresolved | Q2 high | F2 high | agree | **Fixed what could be, reported the rest.** The quit profile never reached a clean exit: the monkey closed the unsaved-changes alert unanswered, which means Cancel. Harness fixed in ab4fa57f0 and 4f1768c82. Monkey runs were added on the final code (default, zoom, saved and quit seeds), each mapped to the commit it ran on (Proof (f)). The verdict is MISSED. |
+| 1 | Monkey seed 45 blocks the main loop > 30 s in undo_all (campaign on 46190058f; the reviewed head was e970562a3) | Q1 high | F1 high | agree | **Investigated, mitigated, open.** The monkey's undo_all drains the whole stack in one main-loop callback (Astra's qualification). Stack dumps: 20-28 executor threads rebuild every stock rectangle for every workpiece stage, with a debug record per call, while the main thread waits inside the asset browser's card sync. Both are code from before this branch. The old code cannot reach that step: it passes the monkey's 3.5 GB watchdog at step 642. Changed: b83a56e07 drops the per-call debug record. The replay now finishes, with blocks of 11 and 12 s left. Not changed: the per-stage rebuild, because a shared geometry could be transformed in place by the crop transformer (job-byte risk). Fable's alternative cause (a full window sync per undo) is plausible, but the stacks point to the asset browser plus the pipeline threads. Zoom seed 65 hangs in the same `_sync_cards` on d4eed39ad. It rebuilds every card per stock change, which `fix/ui-polish` does too; recorded under Risks with a suggested fix. |
+| 2 | Monkey gate not met; campaign ran on an earlier head; quit and zoom seeds unresolved | Q2 high | F2 high | agree | **Fixed what could be, reported the rest.** The quit profile never reached a clean exit: the monkey closed the unsaved-changes alert unanswered, which means Cancel. Harness fixed in ab4fa57f0 and 4f1768c82. Monkey runs were added on later code: 4f1768c82, b8ad56e81 and d4eed39ad (default, zoom, saved and quit seeds), each mapped to its commit (Proof (f)). None ran on 8d99cbfa4. The verdict is MISSED. |
 | 3 | Monkey runs skip crash recovery (`app.py:417`) | — | F2 | Fable only | **Verified by reading the code: true.** Not changed in the frozen candidate. Listed under risks: the autosaver has not run under random flows. |
 | 4 | Nothing measured on the Mac (mallopt Linux-only, GPU renderer, memory-pressure path) | Q2 medium | F3 high | agree | **Not fixable here.** It is the first block of NEEDS-OWNER checks. |
 | 5 | File > New retained memory misses and grows with N; known native leak | Q1 high | F4 | agree | **Reported as MISSED.** The raygeo upgrade or backport is an owner decision. Astra's sub-point was added: with `SWIFTCUT_OWNER_GATES=1` the gate test fails on a miss instead of XFAIL (5b9083197, checked failing). |
@@ -801,8 +824,10 @@ Its text is in `reviews/codex-delta.txt`.
 - **Material test preview past 16 Mpx:** it is scaled up there, and every
   tile of a deep-zoom view rasterizes the whole capped grid (slow there).
 - **Monkey limits:**
-  - Seed 45 still blocks the main loop for 11-12 s in a 1730-step undo-all
-    (pre-existing code paths).
+  - Seed 45: in a replay of the frozen head's run with b83a56e07, the
+    1730-step undo-all still blocks the main loop for 11-12 s. On d4eed39ad
+    its only hang was 12 s at step 1693 (rapid_shortcut, the pipeline's
+    stock rebuild). Both are code paths from before this branch.
   - Seed 14 shows the import preview of a hostile file running out of drawing
     memory (pre-existing).
   - The monkey never runs crash recovery: scripted runs skip it
@@ -827,8 +852,10 @@ Its text is in `reviews/codex-delta.txt`.
   - If the document were replaced while Restore's Save As chooser is open,
     Save As would write the new document to the chosen file. General Save
     As does the same, on the old code too (third Codex review). No way to
-    replace the document under the modal chooser was found: a second launch
-    only brings the window to the front.
+    replace the document under the modal chooser was found, on Linux: a
+    second launch only brings the window to the front, the menu bar is
+    inside the window, and the only app-wide shortcuts are Quit and
+    Preferences. Not checked on a Mac (check 13).
 - **Main-loop hangs of 10-30 s in long sessions** (code from before this
   branch):
   - In the asset browser's card sync (main thread in
@@ -848,8 +875,10 @@ Its text is in `reviews/codex-delta.txt`.
     kept).
   - Call counts (`sync_cards_calls`, 1000 shapes, one asset) are the same
     on the old code and the new: paste 100: 1; group all and ungroup: 0;
-    delete 100 and its undo: 1 each; delete all and its undo: 3 each. Not
-    compared with many assets or for long undo-all runs.
+    delete 100 and its undo: 1 each; delete all and its undo: 3 each.
+  - The hangs came during other actions (held-key duplicates, an import,
+    empty-document operations) and with up to 88 assets. Those were not
+    counted.
   - Seed 64's two 11 s hangs (`rapid_shortcut`) were not classified.
   - Suggested fix, not done: one idle sync per main-loop turn, and grid
     updates by difference.
@@ -920,6 +949,8 @@ Its text is in `reviews/codex-delta.txt`.
     open on the same file: the known hole.
 12. **A material test grid at deep zoom:** its preview is scaled up past
     4096 device pixels. Say whether it looks acceptable.
+13. **Restore's Save As chooser:** while it is open, try New, Open and a
+    recent file (menu and shortcuts). None should act until it closes.
 
 ## Reproducing
 - Bench: `PERF_SCALING_N=100,300,1000,3000 PERF_SCALING_OUT=out.json
