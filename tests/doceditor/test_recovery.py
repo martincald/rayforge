@@ -7,6 +7,7 @@ session's lock file (the OS lock goes with it, as when a process dies),
 and for real by a child process that ends with os._exit.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -22,8 +23,16 @@ from swiftcut.core.doc import Doc
 from swiftcut.core.workpiece import WorkPiece
 from swiftcut.doceditor import recovery
 from swiftcut.doceditor.file_cmd import project_json
+from tests.doceditor.recovery_docs import rich_document
 
 ROOT = Path(__file__).parents[2]
+#: sha256 of project.json for rich_document(3000), as File > Save wrote
+#: it before the recovery changes to core (2dbd05a34; see
+#: recovery_docs.py). A deliberate change to the project format
+#: updates it.
+GOLDEN_3000 = (
+    "90a39b3eae8342a5a966517433e077ffd293a34626c1e509e793ac0d9f962058"
+)
 
 CHILD = """
 import os, sys, time
@@ -599,6 +608,32 @@ async def test_normal_save_is_unchanged(doc_editor, directory, tmp_path):
     store.finish()
 
 
+def _saved_sha(editor, path: Path) -> str:
+    assert editor.file.save_project_to_path(path)
+    with zipfile.ZipFile(path) as zf:
+        return hashlib.sha256(zf.read("project.json")).hexdigest()
+
+
+@pytest.mark.asyncio
+async def test_a_normal_save_writes_the_same_bytes_as_before(
+    doc_editor, tmp_path
+):
+    """Groups, nested groups, item groups, an image, the last machine."""
+    doc = rich_document(3000)
+    text = project_json(doc)
+    assert hashlib.sha256(text.encode()).hexdigest() == GOLDEN_3000
+
+    # In the editor (which fits the document to its machine), a save
+    # writes project_json, and snapshots taken in between change
+    # nothing in the next one.
+    doc_editor.set_doc(doc)
+    first = _saved_sha(doc_editor, tmp_path / "a.ryp")
+    expected = project_json(doc_editor.doc).encode()
+    assert first == hashlib.sha256(expected).hexdigest()
+    recovery.capture(doc_editor)
+    assert _saved_sha(doc_editor, tmp_path / "b.ryp") == first
+
+
 @pytest.mark.asyncio
 async def test_a_snapshot_that_cannot_be_removed_does_not_fail_the_save(
     doc_editor, saver, tmp_path
@@ -749,6 +784,22 @@ def test_numpy_numbers_survive_the_snapshot():
     expected = json.loads(json.dumps(data))
     frozen = recovery.freeze(data)
     assert json.loads(recovery.encode(frozen)) == expected
+
+
+@pytest.mark.asyncio
+async def test_image_bytes_are_kept_as_they_are(doc_editor):
+    """Not copied, nor turned into base64 text, on the main thread."""
+    doc = rich_document(10)
+    doc_editor.set_doc(doc)
+    image = doc.get_asset_by_uid("asset-1")
+    frozen, _meta = recovery.capture(doc_editor)
+    [kept] = [a for a in frozen["assets"] if a.get("uid") == "asset-1"]
+    for key in ("original_data", "base_render_data", "thumbnail_data"):
+        assert kept[key].data is getattr(image, key)
+    assert recovery.encode(frozen) == recovery.encode(
+        recovery.freeze(doc.to_dict())
+    )
+    assert json.loads(recovery.encode(frozen)) == json.loads(project_json(doc))
 
 
 def test_a_long_text_is_written_in_pieces():

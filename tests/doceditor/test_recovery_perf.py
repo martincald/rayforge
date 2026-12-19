@@ -150,13 +150,13 @@ async def test_snapshot_write_does_not_hold_the_main_thread(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("mib", [8, 32])
+@pytest.mark.parametrize("mib", [8, 32, 96])
 async def test_snapshot_with_a_large_embedded_image(doc_editor, tmp_path, mib):
     """
-    An imported image is in the document as base64 text, made by
-    SourceAsset.to_dict on the main thread (as a normal save does): that
-    part of the step grows with the image and is only reported here.
-    The writer must still never hold the main thread for 50 ms.
+    An imported image's bytes are kept as they are on the main thread
+    (to_dict would make base64 text of them there, as a save does: its
+    time is printed); the writer makes the text, a piece at a time.
+    Neither may hold the main thread for 50 ms.
     """
     data = os.urandom(mib << 20)
     doc_editor.doc.add_asset(
@@ -186,6 +186,7 @@ async def test_snapshot_with_a_large_embedded_image(doc_editor, tmp_path, mib):
         f"(its base64 alone {base64_ms:.1f} ms); longest main-thread gap "
         f"while writing {[round(g, 1) for g in gaps]} ms"
     )
+    assert max(times) < GATE_MS
     assert max(gaps) < GATE_MS
     with zipfile.ZipFile(store.snapshot_path) as zf:
         written = json.loads(zf.read("project.json"))

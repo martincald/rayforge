@@ -4,6 +4,7 @@ import base64
 import logging
 import uuid
 from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from gettext import gettext as _
 from pathlib import Path
@@ -154,23 +155,30 @@ class SourceAsset(IAsset):
 
     def to_dict(self) -> dict[str, Any]:
         """Serializes SourceAsset to a dictionary."""
+        return self._as_dict(_base64)
+
+    def raw_dict(self) -> dict[str, Any]:
+        """
+        to_dict with the file and render bytes as they are instead of
+        base64 text (bytes do not change): crash recovery keeps them by
+        reference and encodes them on its writer thread.
+        """
+        return self._as_dict(lambda data: data)
+
+    def _as_dict(self, encode: Callable[[bytes], Any]) -> dict[str, Any]:
         result = {
             "uid": self.uid,
             "type": self.asset_type_name,
             "name": self.name,
             "source_file": str(self.source_file),
-            "original_data": base64.b64encode(self.original_data).decode(
-                "utf-8"
-            ),
+            "original_data": encode(self.original_data),
             "base_render_data": (
-                base64.b64encode(self.base_render_data).decode("utf-8")
+                encode(self.base_render_data)
                 if self.base_render_data
                 else None
             ),
             "thumbnail_data": (
-                base64.b64encode(self.thumbnail_data).decode("utf-8")
-                if self.thumbnail_data
-                else None
+                encode(self.thumbnail_data) if self.thumbnail_data else None
             ),
             "renderer_name": self.renderer.__class__.__name__,
             "metadata": self.metadata,
@@ -247,3 +255,7 @@ class SourceAsset(IAsset):
             instance._hidden = data["hidden"]
         instance.extra = extra
         return instance
+
+
+def _base64(data: bytes) -> str:
+    return base64.b64encode(data).decode("utf-8")

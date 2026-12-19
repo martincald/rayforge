@@ -33,6 +33,7 @@ but not locked it yet is never taken for a dead one.
 
 from __future__ import annotations
 
+import base64
 import gc
 import json
 import logging
@@ -53,6 +54,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .. import __version__
+from ..core.item import reused_dicts
 from .file_cmd import write_project
 
 if TYPE_CHECKING:
@@ -81,6 +83,9 @@ MUTEX_WAIT_S = 5.0
 _PLAIN = frozenset({str, int, float, bool, type(None)})
 #: Longer strings are encoded in pieces of this many characters.
 _PIECE = 1 << 18
+#: File bytes are encoded in pieces of this many (a multiple of 3, so
+#: the pieces' base64 joins into the whole's).
+_B64_PIECE = 3 << 16
 
 if sys.platform == "win32":
     import msvcrt
@@ -133,39 +138,54 @@ def _is_branch(value: Any) -> bool:
     )
 
 
+class _Frozen(dict):
+    """A frozen node: freeze takes it as it is."""
+
+
+class _Base64:
+    """
+    An imported file's bytes, kept as they are (bytes do not change):
+    the writer thread turns them into the base64 text to_dict has.
+    """
+
+    __slots__ = ("data",)
+
+    def __init__(self, data: bytes):
+        self.data = data
+
+
 def freeze(value: Any) -> Any:
     """
     A copy of a document dict that shares nothing mutable with the
     document: the same lists and node dicts, plain strs and numbers as
     they are, every other value pickled (numpy numbers stay numpy
     numbers). A document dict holds no bytes (JSON has none), so bytes
-    mark a pickled value.
+    mark a pickled value; those, frozen nodes and file bytes are taken
+    as they are.
     """
-    if type(value) in _PLAIN:
+    kind = type(value)
+    if kind in _PLAIN or kind is bytes or kind is _Frozen or kind is _Base64:
         return value
     if isinstance(value, list):
         return [freeze(v) for v in value]
     if _is_branch(value):
-        return {
-            k: _freeze_assets(v) if k == "assets" else freeze(v)
-            for k, v in value.items()
-        }
+        return _Frozen({k: freeze(v) for k, v in value.items()})
     return pickle.dumps(value, pickle.HIGHEST_PROTOCOL)
 
 
-def _freeze_assets(assets: Any) -> Any:
-    """
-    The document's few assets one level deep, so an imported image's
-    base64 text is kept as it is, not copied by pickle.
-    """
-    if not isinstance(assets, list):
-        return freeze(assets)
-    return [
-        {k: freeze(v) for k, v in asset.items()}
-        if isinstance(asset, dict) and all(isinstance(k, str) for k in asset)
-        else freeze(asset)
-        for asset in assets
-    ]
+def _freeze_asset(asset: Any) -> Any:
+    """An asset's dict, frozen; an imported file's bytes by reference."""
+    raw_dict = getattr(asset, "raw_dict", None)
+    if raw_dict is None:
+        return freeze(asset.to_dict())
+    return _Frozen(
+        {
+            k: _Base64(bytes(v) if type(v) is not bytes else v)
+            if isinstance(v, bytes | bytearray | memoryview)
+            else freeze(v)
+            for k, v in raw_dict().items()
+        }
+    )
 
 
 def _encode_str(text: str, out: list[str]) -> None:
@@ -204,9 +224,20 @@ def _encode_value(value: Any, out: list[str]) -> None:
         out.append(json.dumps(value))
 
 
+def _encode_base64(data: bytes, out: list[str]) -> None:
+    view = memoryview(data)
+    out.append('"')
+    for start in range(0, len(view), _B64_PIECE):
+        piece = view[start : start + _B64_PIECE]
+        out.append(base64.b64encode(piece).decode("ascii"))
+    out.append('"')
+
+
 def _encode_into(node: Any, out: list[str]) -> None:
     if isinstance(node, str):
         _encode_str(node, out)
+    elif type(node) is _Base64:
+        _encode_base64(node.data, out)
     elif isinstance(node, bytes):
         if len(node) <= _PIECE:  # so it holds no long str
             out.append(json.dumps(pickle.loads(node)))
@@ -263,9 +294,12 @@ def capture(editor: DocEditor) -> tuple[Any, dict[str, Any]]:
     enabled = gc.isenabled()
     gc.disable()
     try:
-        data = editor.doc.to_dict()
+        doc = editor.doc
+        memo = {id(a): (a, _freeze_asset(a)) for a in doc.get_all_assets()}
+        with reused_dicts(memo):
+            data = doc.to_dict()
         frozen = freeze(data)
-        del data
+        del data, memo
     finally:
         if enabled:
             gc.enable()

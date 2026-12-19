@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import logging
+import threading
 import uuid
 import weakref
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -28,6 +30,36 @@ _Extent = tuple[float, float, float, float]
 T = TypeVar("T", bound="DocItem")
 # For generic type hinting in get_descendants
 T_Desc = TypeVar("T_Desc", bound="DocItem")
+
+_reuse = threading.local()
+
+
+@contextmanager
+def reused_dicts(memo: dict[int, tuple[Any, Any]]) -> Iterator[None]:
+    """
+    While open, on this thread only, dicts_of takes the dict of an
+    object found in memo (id -> (object, its dict)) instead of calling
+    its to_dict. Crash recovery builds its snapshot so, from parts made
+    a slice at a time; nothing else opens it, so a save is unchanged.
+    """
+    previous = getattr(_reuse, "memo", None)
+    _reuse.memo = memo
+    try:
+        yield
+    finally:
+        _reuse.memo = previous
+
+
+def dicts_of(objects: Iterable[Any]) -> list[Any]:
+    """[o.to_dict() for o in objects], or the dicts reused_dicts holds."""
+    memo = getattr(_reuse, "memo", None)
+    if memo is None:
+        return [o.to_dict() for o in objects]
+    out = []
+    for o in objects:
+        entry = memo.get(id(o))
+        out.append(entry[1] if entry and entry[0] is o else o.to_dict())
+    return out
 
 
 class _RevisionSignal(Signal):
