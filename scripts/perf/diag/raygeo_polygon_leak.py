@@ -7,7 +7,7 @@ never freed (memray, native stacks). This calls to_polygons on one
 small closed shape again and again and prints glibc's heap in use:
 it grows by the same amount every round (about 144 bytes a call for
 this five-point shape; 3.6 kB a call on traced shapes in the app).
-Seen with raygeo 1.38.3, 1.39.0 and 1.49.0.
+Seen with raygeo 1.38.3, 1.39.0 and 1.49.0; 2.9.5 does not leak.
 
     pixi run python scripts/perf/diag/raygeo_polygon_leak.py
 """
