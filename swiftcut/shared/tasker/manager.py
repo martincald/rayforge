@@ -907,17 +907,24 @@ class TaskManager:
         thread, as joining the workers takes a while and this can run
         on the pool's own listener thread.
         """
-        with self._lock:
-            if self._pool is None or self._closed:
-                return
-            if self._zombie_tasks or self._invisible_tasks:
-                return
-            if any(t.task_type == "process" for t in self._tasks.values()):
-                return
-            pool, manager = self._pool, self._manager
-            self._pool = None
-            self._manager = None
-            self._shared_state = None
+        if not self._pool_lock.acquire(blocking=False):
+            # A pool starting (a task needs it) or the manager shutting
+            # down (it stops the pool itself).
+            return
+        try:
+            with self._lock:
+                if self._pool is None or self._closed:
+                    return
+                if self._zombie_tasks or self._invisible_tasks:
+                    return
+                if any(t.task_type == "process" for t in self._tasks.values()):
+                    return
+                pool, manager = self._pool, self._manager
+                self._pool = None
+                self._manager = None
+                self._shared_state = None
+        finally:
+            self._pool_lock.release()
         threading.Thread(
             target=_stop_pool,
             args=(pool, manager),
