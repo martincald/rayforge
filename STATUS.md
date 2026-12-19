@@ -63,12 +63,12 @@ Astra and a fresh Fable agent ("Astra vs Fable" section). Final code head
 8d99cbfa4; nothing pushed. Nothing ran on a
 Mac: the Mac checks are listed in order at the end of the report.
 
-**Release 0.4.0: pushed and versioned, not built**, see
-`RELEASE_0.4.0_REPORT.md`. `fix/ruida-driver` was fast-forwarded to the
-smooth-and-lean head and pushed with the five work branches; VERSION 0.4.0
-and its CHANGELOG entry are `c71cfa323`, one docs commit below the head;
-the head is tagged `v0.4.0` on this server only. `release-pkg.yml` is now the one tag-triggered Mac build (tests, PKG,
-bundle check, install check, artifacts); the other workflows skip `v*` tags.
-No build ran: GitHub refuses runs on this fork until the owner re-enables
-workflows. Then: a dry run on the branch, push the tag, check the
+**Release 0.4.0: dry run under way**, see `RELEASE_0.4.0_REPORT.md`.
+`fix/ruida-driver` was fast-forwarded to the smooth-and-lean head and
+pushed with the five work branches; VERSION 0.4.0 and its CHANGELOG entry
+are `c71cfa323`. `release-pkg.yml` is the one tag-triggered Mac build
+(tests, PKG, bundle check, install check, artifacts); the other workflows
+skip `v*` tags. The owner re-enabled workflows; dry run 1 found six
+macOS-only test failures, fixed above `c71cfa323`. The tag `v0.4.0` is
+pushed only on the head whose dry run is green. Then: check the
 artifacts, the first five Mac checks on a lab Mac, then Tech.

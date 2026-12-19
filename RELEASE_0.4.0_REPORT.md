@@ -1,12 +1,20 @@
 # SwiftCut 0.4.0 release report (2026-12-19)
 
+> **Interim: the dry run is under way.** The owner re-enabled workflows.
+> Attempt 1, a dry run on `bb729498e`, failed on six macOS-only test
+> failures. Their fixes are the commits above it on `fix/ruida-driver`.
+> The local tag `v0.4.0` was never pushed; it is re-created on the final
+> green head before it is pushed once. The sections below still
+> describe the state before workflows were re-enabled, and are
+> rewritten when the release ends.
+
 ## Read this first
 
 - **Pushed:** `fix/ruida-driver` (fast-forward) and the five work branches.
   `main` is untouched (`c52fcbc16`).
 - **Versioned:** VERSION is 0.4.0, with a CHANGELOG entry, in one commit,
-  `c71cfa323` (`chore(release): v0.4.0`). The head of `fix/ruida-driver`
-  is one docs commit above it, and that head carries the local tag.
+  `c71cfa323` (`chore(release): v0.4.0`). The commits above it (docs,
+  then the macOS dry-run fixes) keep VERSION 0.4.0.
 - **Not built.** GitHub has switched off workflows on this fork. The
   repository's Actions page says: "Workflows are not currently being run on
   this fork due to the scale of GitHub Actions usage. A repository
@@ -44,9 +52,9 @@ The commits on `fix/ruida-driver` above the release head `2b2ed9555`
 3. `9b874db71` docs(release): this report, STATUS.md, a pointer in
    SERVER_SETUP_REPORT.md
 4. `c71cfa323` chore(release): v0.4.0 (VERSION and CHANGELOG.md)
-5. docs(release): safer owner steps, the Linux bundle probe and the saved
-   results (`docs/release/0.4.0/`). This is the head, tagged `v0.4.0` on
-   this server only. Its tree differs from `c71cfa323` in docs only.
+5. `bb729498e` docs(release): safer owner steps, the Linux bundle probe
+   and the saved results (`docs/release/0.4.0/`).
+6. The macOS dry-run fixes, under Build attempts.
 
 Tags on origin: `v0.1.0` only, as before.
 
@@ -148,8 +156,8 @@ before.
 - It was committed with CHANGELOG.md under bump's subject,
   `chore(release): v0.4.0` (`c71cfa323`).
 - The tag `v0.4.0` is annotated "SwiftCut 0.4.0", as bump makes it. It
-  sits on the branch head, one docs-only commit above `c71cfa323`, so the
-  dry run on the branch builds exactly the tagged commit.
+  goes on the head whose dry run is green, so the tag build is exactly
+  the commit that passed.
 - There is no v0.2.0 or v0.3.0 tag.
 - `version.py check` prints 0.4.0.
 - The CHANGELOG entry is written for students and Tech:
