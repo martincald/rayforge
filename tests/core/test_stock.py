@@ -435,3 +435,18 @@ def test_stock_item_world_geometry_vs_rect_geometry():
     assert geo_rect[1] == pytest.approx(rect_rect[1])
     assert geo_rect[2] == pytest.approx(rect_rect[2])
     assert geo_rect[3] == pytest.approx(rect_rect[3])
+
+
+def test_world_rect_geometry_logs_nothing_per_call(caplog):
+    """
+    The pipeline asks every workpiece stage for every stock rectangle, on
+    up to 28 threads at once. A debug record per call made those threads
+    queue on the session log's lock while the main thread waited (monkey
+    seed 45: the main loop blocked for over 30 s in an undo of a document
+    with many stock items).
+    """
+    item = StockItem(stock_asset_uid="asset-abc")
+    with caplog.at_level("DEBUG", logger="swiftcut.core.stock"):
+        geo = item.get_world_rect_geometry()
+    assert not geo.is_empty()
+    assert caplog.records == []

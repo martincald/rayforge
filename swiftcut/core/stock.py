@@ -217,15 +217,6 @@ class StockItem(DocItem):
         world_transform = self.get_world_transform()
         geo.transform(world_transform)
 
-        rect = geo.rect()
-        logger.debug(
-            "Stock.get_world_rect_geometry: uid=%s, "
-            "world_transform scale=(%.2f, %.2f), world_rect=%s",
-            self.uid,
-            world_transform.get_scale()[0] if world_transform else 0,
-            world_transform.get_scale()[1] if world_transform else 0,
-            rect,
-        )
         return geo
 
     @property
