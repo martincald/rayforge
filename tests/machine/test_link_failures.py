@@ -506,3 +506,35 @@ async def test_a_job_past_the_bed_warns_and_is_sent_exactly_once(
 
     assert any("past the bed" in m for m in notices)
     assert driver.runs == 1
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "PROPOSAL (PT-03, protected job path): MachineCmd only warns "
+        "when a job would run past the bed, by design ('Toast, without "
+        "blocking'), so the job is encoded, sent and recorded. If the "
+        "owner wants an overrun refused, _execute_monitored_job must "
+        "raise before driver.run; this test states that behaviour."
+    ),
+)
+@pytest.mark.asyncio
+async def test_a_job_past_the_bed_is_not_sent(task_mgr, machine, simple_ops):
+    machine.set_axis_extents(5, 5)
+    driver = _FailingDriver(lambda: asyncio.sleep(0))
+    cmd = _cmd_with(task_mgr, simple_ops)
+    done = []
+
+    with patch.object(
+        type(machine),
+        "driver",
+        new_callable=PropertyMock,
+        return_value=driver,
+    ):
+        cmd.run_send_job(machine, on_done=lambda: done.append(1))
+        deadline = asyncio.get_running_loop().time() + 10
+        while not done:
+            assert asyncio.get_running_loop().time() < deadline
+            await asyncio.sleep(0.02)
+
+    assert driver.runs == 0
