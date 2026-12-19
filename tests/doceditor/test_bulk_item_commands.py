@@ -473,3 +473,21 @@ async def test_ungroup_of_a_container_and_one_inside_it_then_undo(
     assert len(layer.all_workpieces) == len(world)
     for wp in layer.all_workpieces:
         assert wp.get_world_transform().is_close(world[wp.uid])
+
+
+def test_an_item_placed_twice_is_added_once_where_first_placed():
+    from swiftcut.core.undo import AddItemsCommand
+
+    doc = Doc()
+    layer = doc.active_layer
+    a, b = _square(0, 0, "a"), _square(5, 0, "b")
+    other = Layer("other")
+    doc.add_layer(other)
+
+    cmd = AddItemsCommand([(layer, a), (layer, b), (other, a)])
+    cmd.execute()
+
+    assert layer.get_content_items() == [a, b]
+    assert other.get_content_items() == []
+    cmd.undo()
+    assert layer.get_content_items() == []

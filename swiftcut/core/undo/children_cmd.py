@@ -68,7 +68,13 @@ class AddItemsCommand(Command):
         name: str | None = None,
     ):
         super().__init__(name)
-        self.placements = list(placements)
+        # An item is added once, where it is first placed.
+        seen: set[int] = set()
+        self.placements: list[tuple[DocItem, DocItem]] = []
+        for parent, item in placements:
+            if id(item) not in seen:
+                seen.add(id(item))
+                self.placements.append((parent, item))
 
     def execute(self) -> None:
         for parent, items in _by_parent(self.placements):
