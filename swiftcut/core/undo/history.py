@@ -109,16 +109,21 @@ class HistoryManager:
         # Never into the saved state: merged into the command the
         # checkpoint names, a change would look saved and undo would
         # skip the saved state. The first change after it is its own.
-        if last_command and last_command is not self._checkpoint:
+        # Nor across an undo: merged into the command below the undone
+        # one, undo would skip the state the change started from (and
+        # redo could put the saved command back on top of it). A change
+        # after an undo is its own step, which ends the redo branch.
+        if (
+            last_command
+            and last_command is not self._checkpoint
+            and not self.redo_stack
+        ):
             time_delta = command.timestamp - last_command.timestamp
             # Try to coalesce if the new command is similar and recent.
             if time_delta < COALESCE_THRESHOLD and last_command.coalesce_with(
                 command
             ):
-                # The last command was successfully updated. A new change
-                # ends the redo branch, merged or not: redoing past it
-                # could put the saved command back on top of a change.
-                self.redo_stack.clear()
+                # The last command was successfully updated.
                 self.changed.send(self, command=last_command)
                 return
 

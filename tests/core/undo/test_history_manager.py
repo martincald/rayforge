@@ -340,3 +340,28 @@ def test_a_change_coalesced_after_an_undo_drops_the_redo_branch():
     assert not hm.can_redo(), "a change after an undo ends the redo branch"
     hm.redo()
     assert not hm.is_at_checkpoint(), "A differs from the saved file"
+
+
+def test_a_change_after_an_undo_is_its_own_undo_step():
+    """
+    Codex review of the review fixes: change A, change B, undo B, change
+    A again within the coalescing window. Merged into A's first change,
+    one undo took A from 2 straight back to 0: the state just before the
+    last action (A at 1) was lost. An undo ends coalescing.
+    """
+    hm = HistoryManager()
+    a, b = MockObj(), MockObj()
+    a.value = b.value = 0
+    hm.execute(ChangePropertyCommand(a, "value", 1))
+    hm.execute(ChangePropertyCommand(b, "value", 1))
+    hm.undo()
+
+    again = ChangePropertyCommand(a, "value", 2)
+    again.timestamp = hm.undo_stack[-1].timestamp  # within the window
+    hm.execute(again)
+    hm.undo()
+
+    assert a.value == 1
+    assert not hm.can_redo() or hm.redo_stack[-1] is again
+    hm.undo()
+    assert a.value == 0
