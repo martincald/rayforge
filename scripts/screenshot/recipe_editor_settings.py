@@ -19,9 +19,9 @@ PAGE = "settings"
 def main():
     target = get_target(f"recipe-editor:{PAGE}")
     time.sleep(0.25)
-    open_recipe_editor(win, PAGE)
+    dialog = open_recipe_editor(win, PAGE)
     time.sleep(0.25)
-    take_screenshot(target_to_filename(target))
+    take_screenshot(target_to_filename(target), window=dialog)
     time.sleep(0.25)
     app.quit_idle()
 

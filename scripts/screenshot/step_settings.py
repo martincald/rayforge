@@ -120,7 +120,7 @@ def main():
 
     output_name = target_to_filename(TARGET)
 
-    take_screenshot(output_name)
+    take_screenshot(output_name, window=dialog)
     time.sleep(0.25)
     app.quit_idle()
 

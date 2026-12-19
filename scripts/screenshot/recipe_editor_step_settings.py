@@ -19,14 +19,14 @@ PAGE = "step-settings"
 def main():
     target = get_target(f"recipe-editor:{PAGE}")
     time.sleep(0.25)
-    open_recipe_editor(
+    dialog = open_recipe_editor(
         win,
         "settings",
         step_type="ContourStep",
         settings_page=1,
     )
     time.sleep(0.25)
-    take_screenshot(target_to_filename(target))
+    take_screenshot(target_to_filename(target), window=dialog)
     time.sleep(0.25)
     app.quit_idle()
 

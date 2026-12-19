@@ -157,12 +157,79 @@ def run_on_main_thread(func: Callable[[], T], timeout: float = 10.0) -> T:
     raise TimeoutError(f"Function did not complete within {timeout}s")
 
 
-def take_screenshot(output_name: str) -> bool:
+def _window_crop_box(window) -> tuple[int, int, int, int] | None:
+    """
+    The box of a window's contents (shadow excluded) on the X11 root
+    window, as ``(left, top, right, bottom)``, or None when it cannot
+    be found.
+    """
+
+    def _get_xid():
+        from gi.repository import GdkX11
+
+        surface = window.get_surface()
+        if isinstance(surface, GdkX11.X11Surface):
+            return surface.get_xid()
+        return None
+
+    xid = run_on_main_thread(_get_xid)
+    if xid is None:
+        logger.error("Could not get X11 window id")
+        return None
+
+    result = subprocess.run(
+        ["xwininfo", "-id", str(xid)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        logger.error(f"xwininfo failed: {result.stderr}")
+        return None
+
+    info = {}
+    for line in result.stdout.splitlines():
+        stripped = line.strip()
+        for key in (
+            "Absolute upper-left X",
+            "Absolute upper-left Y",
+            "Width",
+            "Height",
+        ):
+            if stripped.startswith(key):
+                info[key] = int(stripped.split(":")[-1].strip())
+
+    wx = info.get("Absolute upper-left X", 0)
+    wy = info.get("Absolute upper-left Y", 0)
+    ww = info.get("Width", 0)
+    wh = info.get("Height", 0)
+    if ww == 0 or wh == 0:
+        logger.error("Could not parse window geometry from xwininfo")
+        return None
+
+    gtk_w, gtk_h = run_on_main_thread(
+        lambda: (window.get_width(), window.get_height())
+    )
+    shadow_x = (ww - gtk_w) // 2
+    shadow_y = (wh - gtk_h) // 2
+    return (
+        wx + shadow_x,
+        wy + shadow_y,
+        wx + shadow_x + gtk_w,
+        wy + shadow_y + gtk_h,
+    )
+
+
+def take_screenshot(output_name: str, window=None) -> bool:
     """
     Take a screenshot of the active window.
 
     Args:
         output_name: Filename (saved to website/static/images/).
+        window: The dialog or window to capture. Without it, the tool
+            decides: ``gnome-screenshot -w`` takes the active window,
+            but the ImageMagick fallback takes the whole root window,
+            so pass the dialog whenever it is known.
 
     Returns:
         True if screenshot was saved successfully.
@@ -175,6 +242,9 @@ def take_screenshot(output_name: str) -> bool:
     temp_path = output_path.with_suffix(".temp.png")
 
     for cmd_args, tool_name in SCREENSHOT_TOOLS:
+        if window is not None:
+            # The whole screen, cropped to the window below.
+            cmd_args = [a for a in cmd_args if a != "-w"]
         result = subprocess.run(
             [*cmd_args, str(temp_path)],
             capture_output=True,
@@ -184,6 +254,11 @@ def take_screenshot(output_name: str) -> bool:
         if result.returncode == 0:
             try:
                 img = Image.open(temp_path)
+                if window is not None:
+                    box = _window_crop_box(window)
+                    if box is None:
+                        raise ValueError("window geometry not found")
+                    img = img.crop(box)
                 _save_png_deterministic(img, output_path)
                 temp_path.unlink()
                 return True
