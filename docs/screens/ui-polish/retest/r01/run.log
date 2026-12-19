@@ -1,0 +1,116 @@
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Activating service name='org.freedesktop.secrets' requested by ':1.0' (uid=1001 pid=2527851 comm="/home/dev/.pixi/bin/pixi run --locked swiftcut " label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+✨ Pixi task (swiftcut in default): scripts/with_gdk.sh python -m swiftcut
+2026-12-18 21:48:41,840 - root - INFO - Logging configured. Console level: INFO
+2026-12-18 21:48:41,840 - root - INFO - Session log file: /tmp/claude-1001/s/371748794034/scratchpad/play-home/r01/s/swiftcut/log/session-2026-12-19_02-48-41.log
+2026-12-18 21:48:41,840 - swiftcut.app - INFO - SwiftCut 0.2.0 starting with log level INFO
+2026-12-18 21:48:41,840 - swiftcut.app - INFO - PyCairo version: 1.29.0
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.7' (uid=1001 pid=2527937 comm="python -m swiftcut " label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Activating service name='org.freedesktop.portal.Documents' requested by ':1.8' (uid=1001 pid=2528018 comm="/usr/libexec/xdg-desktop-portal " label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.9' (uid=1001 pid=2528023 comm="/usr/libexec/xdg-document-portal " label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Successfully activated service 'org.freedesktop.portal.Documents'
+fuse: mountpoint is not empty
+fuse: if you are sure this is safe, use the 'nonempty' mount option
+error: fuse init failed: Can't mount fuse fs on /run/user/1001/doc: File exists
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Activating service name='org.freedesktop.impl.portal.desktop.gnome' requested by ':1.8' (uid=1001 pid=2528018 comm="/usr/libexec/xdg-desktop-portal " label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+libEGL warning: DRI3 error: Could not get DRI3 device
+libEGL warning: Ensure your X server supports DRI3 to get accelerated rendering
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Activating service name='org.gtk.vfs.Daemon' requested by ':1.12' (uid=1001 pid=2528033 comm="/usr/libexec/xdg-desktop-portal-gnome " label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Successfully activated service 'org.gtk.vfs.Daemon'
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Successfully activated service 'org.freedesktop.impl.portal.desktop.gnome'
+fusermount3: failed to access mountpoint /run/user/1001/gvfs: Permission denied
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.8' (uid=1001 pid=2528018 comm="/usr/libexec/xdg-desktop-portal " label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Activating service name='org.a11y.Bus' requested by ':1.14' (uid=1001 pid=2528101 comm="/usr/libexec/xdg-desktop-portal-gtk " label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[2528108]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=1001 pid=2528101 comm="/usr/libexec/xdg-desktop-portal-gtk " label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[2528108]: Successfully activated service 'org.a11y.atspi.Registry'
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Successfully activated service 'org.freedesktop.impl.portal.desktop.gtk'
+
+(python:2527937): Gdk-WARNING **: 21:49:06.965: Cannot get portal org.freedesktop.host.portal.Registry version: Timeout was reached
+
+** (/usr/libexec/xdg-desktop-portal:2528018): WARNING **: 21:49:07.095: Failed to create secret proxy: Error calling StartServiceByName for org.freedesktop.secrets: Timeout was reached
+
+** (/usr/libexec/xdg-desktop-portal:2528018): WARNING **: 21:49:07.095: No skeleton to export
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Successfully activated service 'org.freedesktop.portal.Desktop'
+2026-12-18 21:49:07,180 - swiftcut.context - INFO - Lazy loading config manager
+2026-12-18 21:49:07,180 - swiftcut.context - INFO - Lazy loading machine manager
+2026-12-18 21:49:07,197 - swiftcut.core.config - INFO - Config file does not exist, creating default config.
+2026-12-18 21:49:07,203 - swiftcut.addon_mgr.addon_manager - INFO - Scanning for addons in /home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons...
+2026-12-18 21:49:07,208 - swiftcut.addon_mgr.addon_manager - INFO - Loaded addon: post_processors (builtin)
+2026-12-18 21:49:07,212 - swiftcut.addon_mgr.addon_manager - INFO - Loaded addon: laser_essentials (builtin)
+2026-12-18 21:49:07,213 - swiftcut.addon_mgr.addon_manager - INFO - Loaded addon: core_materials (builtin)
+2026-12-18 21:49:07,213 - swiftcut.addon_mgr.addon_manager - INFO - Loaded addon: print_and_cut (builtin)
+2026-12-18 21:49:07,217 - swiftcut.addon_mgr.addon_manager - INFO - Loaded addon: sketcher (builtin)
+2026-12-18 21:49:07,228 - swiftcut.context - INFO - Addons loaded (headless=False)
+2026-12-18 21:49:07,270 - swiftcut.context - INFO - Lazy loading recipe manager
+2026-12-18 21:49:07,270 - swiftcut.machine.models.controller - INFO - Machine 'ilab-614' (id:d6f9d486-283d-4898-abf2-388844b2cc94) rebuilding driver to 'RuidaDriver'
+2026-12-18 21:49:07,274 - swiftcut.machine.models.controller - INFO - Driver resolved: RuidaDriver for profile ilab-614
+2026-12-18 21:49:07,286 - swiftcut.machine.models.controller - INFO - Machine 'ilab-614' (id:d6f9d486-283d-4898-abf2-388844b2cc94) connecting after driver rebuild
+2026-12-18 21:49:07,286 - swiftcut.core.recipe_manager - INFO - Loaded 0 recipes.
+2026-12-18 21:49:07,289 - swiftcut.machine.driver.ruida.ruida_driver - ERROR - Connection error: No FTDI USB device (VID 0x0403) found. Check that the laser's USB cable is plugged in and the controller is on.
+2026-12-18 21:49:07,349 - swiftcut.core.recipe_manager - INFO - Synced built-in recipes to version 6.
+2026-12-18 21:49:07,355 - swiftcut.core.recipe_manager - INFO - Loaded 11 recipes.
+2026-12-18 21:49:07,355 - swiftcut.doceditor.step_cmd - INFO - Added default 'Cut' step to layer 'Layer 1'.
+2026-12-18 21:49:07,412 - swiftcut.context - INFO - Lazy loading material manager
+2026-12-18 21:49:07,412 - swiftcut.core.library_manager - INFO - Loaded 0 material libraries
+2026-12-18 21:49:07,452 - swiftcut.core.material_library - INFO - Loaded 68 materials from materials
+2026-12-18 21:49:07,452 - swiftcut.core.library_manager - INFO - Added library: Core Materials (550e8400-e29b-41d4-a716-446655440000)
+2026-12-18 21:49:07,494 - swiftcut.addon_mgr.update_cmd - INFO - Scheduling startup addon update check.
+2026-12-18 21:49:07,495 - swiftcut.addon_mgr.addon_manager - INFO - Checking for available addon updates...
+2026-12-18 21:49:07,495 - swiftcut.addon_mgr.addon_manager - INFO - Fetching registry from https://raw.githubusercontent.com/barebaric/rayforge-registry/main/registry.yaml
+2026-12-18 21:49:07,531 - swiftcut.addon_mgr.addon_manager - INFO - All installed addons are up to date.
+
+** (/usr/libexec/xdg-desktop-portal:2528018): WARNING **: 21:49:12.076: Failed to get application states: GDBus.Error:org.freedesktop.portal.Error.Failed: Could not get window list
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Activating service name='org.gtk.vfs.UDisks2VolumeMonitor' requested by ':1.16' (uid=1001 pid=2528101 comm="/usr/libexec/xdg-desktop-portal-gtk " label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Successfully activated service 'org.gtk.vfs.UDisks2VolumeMonitor'
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Activating service name='org.gtk.vfs.MTPVolumeMonitor' requested by ':1.16' (uid=1001 pid=2528101 comm="/usr/libexec/xdg-desktop-portal-gtk " label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Successfully activated service 'org.gtk.vfs.MTPVolumeMonitor'
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Activating service name='org.gtk.vfs.GPhoto2VolumeMonitor' requested by ':1.16' (uid=1001 pid=2528101 comm="/usr/libexec/xdg-desktop-portal-gtk " label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Successfully activated service 'org.gtk.vfs.GPhoto2VolumeMonitor'
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Activating service name='org.gtk.vfs.GoaVolumeMonitor' requested by ':1.16' (uid=1001 pid=2528101 comm="/usr/libexec/xdg-desktop-portal-gtk " label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Activating service name='org.gnome.OnlineAccounts' requested by ':1.22' (uid=1001 pid=2528474 comm="/usr/libexec/gvfs-goa-volume-monitor " label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+goa-daemon-Message: 21:49:31.969: goa-daemon version 3.40.0 starting
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Activating service name='org.gnome.Identity' requested by ':1.23' (uid=1001 pid=2528478 comm="/usr/libexec/goa-daemon " label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Successfully activated service 'org.gnome.OnlineAccounts'
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Successfully activated service 'org.gtk.vfs.GoaVolumeMonitor'
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Successfully activated service 'org.gnome.Identity'
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Activating service name='ca.desrt.dconf' requested by ':1.16' (uid=1001 pid=2528101 comm="/usr/libexec/xdg-desktop-portal-gtk " label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Successfully activated service 'ca.desrt.dconf'
+
+(process:2528487): libgoaidentity-WARNING **: 21:49:32.046: GoaKerberosIdentityManager: Using polling for change notification for credential cache type 'KCM'
+
+(xdg-desktop-portal-gtk:2528101): Gtk-CRITICAL **: 21:49:34.999: gtk_widget_event: assertion 'WIDGET_REALIZED_FOR_EVENT (widget, event)' failed
+
+(python:2527937): Gtk-WARNING **: 21:49:36.255: Failed to load '/tmp/claude-1001/s/371748794034/scratchpad/play-home/r01/c/gtk-3.0/bookmarks': Error opening file /tmp/claude-1001/s/371748794034/scratchpad/play-home/r01/c/gtk-3.0/bookmarks: No such file or directory
+
+(python:2527937): Gtk-WARNING **: 21:49:36.255: Failed to load '/tmp/claude-1001/s/371748794034/scratchpad/play-home/r01/c/gtk-3.0/bookmarks': Error opening file /tmp/claude-1001/s/371748794034/scratchpad/play-home/r01/c/gtk-3.0/bookmarks: No such file or directory
+
+(python:2527937): Gtk-WARNING **: 21:49:36.255: Failed to load '/tmp/claude-1001/s/371748794034/scratchpad/play-home/r01/c/gtk-3.0/bookmarks': Error opening file /tmp/claude-1001/s/371748794034/scratchpad/play-home/r01/c/gtk-3.0/bookmarks: No such file or directory
+
+(python:2527937): Gtk-WARNING **: 21:49:36.255: Failed to load '/tmp/claude-1001/s/371748794034/scratchpad/play-home/r01/c/gtk-3.0/bookmarks': Error opening file /tmp/claude-1001/s/371748794034/scratchpad/play-home/r01/c/gtk-3.0/bookmarks: No such file or directory
+2026-12-18 21:49:38,058 - swiftcut.ui_gtk.doceditor.import_handler - INFO - Routing for individual import: multicolor.svg at None
+2026-12-18 21:49:38,058 - swiftcut.ui_gtk.doceditor.import_handler - INFO - Starting interactive import...
+2026-12-18 21:49:49,672 - swiftcut.ui_gtk.doceditor.import_handler - INFO - Received response 'import' from ImportDialog.
+2026-12-18 21:49:49,672 - swiftcut.ui_gtk.doceditor.import_handler - INFO - Executing final import for /tmp/claude-1001/s/371748794034/scratchpad/ctest-files/multicolor.svg with spec: PassthroughSpec(ppi=None, active_layer_ids=['#3d91fc', '#fc3d3d'], layer_import_mode=<LayerImportMode.MAP_TO_EXISTING: 'map_to_existing'>, layer_source=<LayerSource.COLORS: 'colors'>, color_attr=ColorAttr.ANY, trim_padding=0.01, images_apart=False)
+2026-12-18 21:49:49,694 - swiftcut.doceditor.file_cmd - INFO - Placed 2 imported item(s) at frame (672.42, 428.32) mm, fits=True
+2026-12-18 21:49:49,841 - swiftcut.doceditor.step_cmd - INFO - Added default 'Cut' step to layer 'Color #fc3d3d'.
+2026-12-18 21:49:50,058 - swiftcut.machine.driver.ruida.ruida_encoder - INFO - Job ref point: REF0 (D8 12)
+2026-12-18 21:49:50,060 - swiftcut.machine.driver.ruida.ruida_encoder - INFO - Part 0 (70f37dac-1ae2-4dcf-9728-3498432016bc): speed 30.0 mm/s power 45/45% mode 0
+2026-12-18 21:49:50,063 - swiftcut.machine.driver.ruida.ruida_encoder - INFO - Part 1 (88f7d271-65f8-46f1-9213-875abea230f3): speed 30.0 mm/s power 45/45% mode 0
+2026-12-18 21:50:03,126 - swiftcut.machine.driver.ruida.ruida_encoder - INFO - Job ref point: REF0 (D8 12)
+2026-12-18 21:50:03,128 - swiftcut.machine.driver.ruida.ruida_encoder - INFO - Part 0 (88f7d271-65f8-46f1-9213-875abea230f3): speed 30.0 mm/s power 45/45% mode 0
+2026-12-18 21:50:05,305 - swiftcut.machine.driver.ruida.ruida_encoder - INFO - Job ref point: REF0 (D8 12)
+2026-12-18 21:50:05,307 - swiftcut.machine.driver.ruida.ruida_encoder - INFO - Part 0 (70f37dac-1ae2-4dcf-9728-3498432016bc): speed 30.0 mm/s power 45/45% mode 0
+2026-12-18 21:50:05,310 - swiftcut.machine.driver.ruida.ruida_encoder - INFO - Part 1 (88f7d271-65f8-46f1-9213-875abea230f3): speed 30.0 mm/s power 45/45% mode 0
+2026-12-18 21:50:07,544 - swiftcut.machine.driver.ruida.ruida_driver - ERROR - Connection error: No FTDI USB device (VID 0x0403) found. Check that the laser's USB cable is plugged in and the controller is on.
+
+(xdg-desktop-portal-gtk:2528101): Gtk-CRITICAL **: 21:50:10.227: gtk_widget_event: assertion 'WIDGET_REALIZED_FOR_EVENT (widget, event)' failed
+2026-12-18 21:50:24,506 - swiftcut.ui_gtk.doceditor.import_handler - INFO - Routing for individual import: bad.svg at None
+2026-12-18 21:50:24,506 - swiftcut.ui_gtk.doceditor.import_handler - INFO - Starting interactive import...
+2026-12-18 21:50:24,511 - swiftcut.image.svg.svg_base - WARNING - SVG scan failed for bad.svg: XML Parse Error: unclosed token: line 1, column 5
+2026-12-18 21:50:24,511 - swiftcut.ui_gtk.doceditor.import_dialog - ERROR - Scan error for bad.svg: Could not parse SVG. File may be corrupt: XML Parse Error: unclosed token: line 1, column 5
+dbus-daemon[2527850]: [session uid=1001 pid=2527850] Failed to activate service 'org.freedesktop.secrets': timed out (service_start_timeout=120000ms)
+2026-12-18 21:50:47,200 - swiftcut.ui_gtk.project_cmd - INFO - Created new project
+2026-12-18 21:51:07,781 - swiftcut.machine.driver.ruida.ruida_driver - ERROR - Connection error: No FTDI USB device (VID 0x0403) found. Check that the laser's USB cable is plugged in and the controller is on.
+X connection to :90 broken (explicit kill or server shutdown).

@@ -31,3 +31,16 @@ suite 7449 passed. Not met: auto-layout (53 s at 3000), drag/rubber-band
 frame p95 (needs the owner's cached-bitmap proxy decision), stalls of
 import, delete, undo/redo delete, load .ryp, array, group (deferred list
 in the report). Waiting on the owner: lab-Mac checks listed in the report.
+
+**UI polish round (branch `fix/ui-polish`): done**, see `UI_POLISH_REPORT.md`.
+Layer-move redesign (chip row in Item Properties), a 12-session Astra
+playtest on `desk` (Xvfb + openbox, software Cairo; Windows not used) with
+about 40 findings triaged, import dialog/alerts now parented to the main
+window (full-screen import not reproducible on Linux, Mac steps in the
+report), and a reliability pass (seeded monkey test, ~305 hostile files,
+damaged config files, memory growth fixes, safety-net exception handler;
+about 35,000 monkey steps). Full suite on the merged head: 7604 passed,
+0 failed. Open: ghost selection frame after File > New, tour card over
+dialogs, no autosave (proposed, 1 d), memory still high with 75+ shapes at
+max zoom, ungroup into hundreds of pieces freezes. Waiting on the owner:
+lab-Mac checks in the report, and the owner decisions listed there.
