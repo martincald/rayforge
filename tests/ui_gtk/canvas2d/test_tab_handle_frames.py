@@ -60,6 +60,11 @@ class _Canvas:
     def next_frame(self):
         self.clock.frame += 1
 
+    def set_zoom(self, zoom):
+        """As the work surface zooms: a new view transform."""
+        self.zoom = zoom
+        self.view_transform = Matrix.scale(*zoom)
+
 
 def _scene(count=4):
     canvas = _Canvas()
@@ -125,7 +130,7 @@ def test_a_changed_input_works_the_transform_out_again(change):
     canvas, group, shape, handles = _scene()
     _frame(canvas, handles)
     if change == "zoom":
-        canvas.zoom = (9.0, 9.0)
+        canvas.set_zoom((9.0, 9.0))
     elif change == "shape moved":
         shape.set_transform(Matrix.translation(14, 2) @ Matrix.scale(30, 15))
     elif change == "group turned":
@@ -138,6 +143,25 @@ def test_a_changed_input_works_the_transform_out_again(change):
 
     _frame(canvas, handles)
 
+    for handle in handles:
+        assert tuple(handle.transform.for_cairo()) == _fresh(handle)
+
+
+def test_a_zoom_reads_the_scale_once_for_all_handles():
+    """WorkSurface works every handle out on a zoom; the frame after
+    sets none again."""
+    canvas, _group, _shape, handles = _scene()
+    _frame(canvas, handles)
+    canvas.set_zoom((7.0, 7.0))
+    canvas.scale_reads = 0
+
+    for handle in handles:
+        handle.update_transform()
+
+    assert canvas.scale_reads == 1
+    canvas.draws = 0
+    _frame(canvas, handles)
+    assert canvas.draws == 0
     for handle in handles:
         assert tuple(handle.transform.for_cairo()) == _fresh(handle)
 

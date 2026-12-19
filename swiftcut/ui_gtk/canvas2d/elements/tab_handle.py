@@ -40,7 +40,8 @@ def _frame_view_scale(canvas) -> tuple[float, float]:
     draws every handle, and reading the scale lays the axes out again
     (it was a third of a handle's cost, 4000 times a frame after Add
     Cardinal Tabs on 1000 shapes). Read again for every view a frame
-    draws through (view tiles each have their own).
+    draws through (view tiles each have their own), and after every
+    zoom, pan or resize, which set a new view_transform.
     """
     clock = canvas.get_frame_clock()
     frame = clock.get_frame_counter() if clock is not None else None
@@ -328,8 +329,9 @@ class TabHandleElement(CanvasElement):
         """
         if not self.canvas or not self.parent:
             return
-        work_surface = cast("WorkSurface", self.canvas)
-        self._update_transform(work_surface.get_view_scale())
+        # A zoom works every handle out (WorkSurface), after it set a new
+        # view_transform: the scale is read once for them all.
+        self._update_transform(_frame_view_scale(self.canvas))
 
     def _update_transform(self, scale: tuple[float, float]) -> bool:
         """
