@@ -87,9 +87,15 @@ def _restore(win, store, candidate) -> None:
         GLib.timeout_add(100, again_when_loaded)
         return
 
+    # The document the question about unsaved work is asked about: an
+    # answer is for it only.
+    asked_about = editor.doc
+
     def restore_now():
-        if editor.file.loading:
-            # A load began while the question was up: start over.
+        if editor.file.loading or editor.doc is not asked_about:
+            # A load began while the question was up, or another
+            # document came in meanwhile: start over, so the question is
+            # asked about the document there is now.
             GLib.timeout_add(100, again_when_loaded)
             return
         try:
@@ -119,6 +125,10 @@ def _restore(win, store, candidate) -> None:
 
     def on_unsaved_changes(response: str):
         if response == "cancel":
+            return
+        if editor.doc is not asked_about:
+            # Saving or discarding would be about another document.
+            GLib.timeout_add(100, again_when_loaded)
             return
         if response == "save":
             # Untitled, it saves once the Save As dialog answers.

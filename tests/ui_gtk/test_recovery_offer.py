@@ -460,3 +460,49 @@ def test_work_done_while_restore_waited_for_a_load_is_asked_about(
     _iterate(0.3)
     assert _names(win) == {"late"}
     store.finish()
+
+
+def test_an_answer_about_a_replaced_document_is_not_applied(
+    win, tmp_path, monkeypatch
+):
+    """
+    Codex review of the review fixes: Restore asked about unsaved work
+    in document A; before the answer, another project replaced A (a
+    background load) and was edited. "Don't Save" then replaced that
+    project with the snapshot, unasked. An answer applies only to the
+    document it was asked about; otherwise Restore starts over.
+    """
+    directory = tmp_path / "recovery"
+    _dead_session_with(directory, None)
+    store, candidate = _claim(directory)
+    mine = WorkPiece(name="mine")
+    mine.set_size(10, 10)
+    win.doc_editor.edit.add_items([mine])
+    assert not win.doc_editor.is_saved
+
+    dialog = offer_recovery(win, store, candidate)
+    _iterate(0.6)
+    dialog.emit("response", "restore")
+    dialog.force_close()
+    _iterate(0.3)
+    question = win.get_visible_dialog()
+    assert isinstance(question, Adw.AlertDialog)
+
+    other = Doc()
+    win.doc_editor.set_doc(other)
+    theirs = WorkPiece(name="theirs")
+    theirs.set_size(10, 10)
+    win.doc_editor.edit.add_items([theirs])
+    _iterate(0.3)
+    question.emit("response", "discard")
+    question.force_close()
+    _iterate(0.6)
+
+    assert _names(win) == {"theirs"}, "the other project is not replaced"
+    again = win.get_visible_dialog()
+    assert isinstance(again, Adw.AlertDialog), "asked about this document"
+    again.emit("response", "cancel")
+    again.force_close()
+    _iterate(0.3)
+    assert _names(win) == {"theirs"}
+    store.finish()
