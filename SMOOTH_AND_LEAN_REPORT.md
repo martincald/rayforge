@@ -28,8 +28,8 @@ Before/after pairs were measured back to back. "Before" is the old code
 - **Memory gates missed:**
   - **File > New** does not come back to a fresh start: 1.25× at 300,
     1.83× at 3000 and 2.95× at 10000 (target 1.10×).
-  - Memory creeps from document to document: about +60 MB resident over 4
-    cycles. The known native part is a raygeo geometry leak; taking the
+  - Memory creeps from document to document: +48 MB resident and +22 MB of
+    heap in use over 4 cycles of "import 3000, File > New". The known native part is a raygeo geometry leak; taking the
     raygeo upgrade is your decision.
   - **Monkey: MISSED.**
     - Long random sessions creep. In zoom seed 64 the lowest RSS climbed
@@ -37,7 +37,11 @@ Before/after pairs were measured back to back. "Before" is the old code
       shapes.
     - After about 2,300 steps a 3,000-shape document sat at 2.6-2.9 GB.
       The run ended at the monkey's 3.5 GB watchdog, at step 2,414.
-    - The cause is not established (see the gate table).
+    - The biggest jump followed an 18,000-shape document built with a
+      held duplicate key. After it was cleared, memory stayed near its
+      peak: the allocators keep most of it, and the undo history keeps
+      the shapes, which is small. Which allocator holds the bulk is not
+      established (Proof (f)).
     - Fixed on the way: a 4 GB OOM kill at step 148 of the same seed. The
       material test preview rasterized whole grids of gigapixels at deep
       zoom (b8ad56e81).
@@ -95,7 +99,7 @@ the 20-50% run-to-run noise is marked **unproven** instead of met.
 | Peak RSS, 300 shapes, max zoom | < 1000 MB | 2578 MB | 465 MB (tree 456) | **MET** |
 | Peak RSS, 10000 shapes | < 2500 MB | OOM-killed at a 28 GB cap | 1450 MB (tree 1422) | **MET** |
 | RSS after File > New vs a fresh start | <= 1.10× | 300: 6.4×; 3000: 33× | 300: 1.25×; 3000: 1.83×; 10000: 2.95× (fresh 302 MB) | **MISSED** |
-| (lead's check) 4 × (import 3000 + New) | +12 MB resident, +4 MB heap in use | +90 MB, +26.3 MB (P1-N base) | +61 MB resident, +21.9 MB in use (495119a79) | **MISSED** |
+| (lead's check) 4 × (import 3000 + New) | +12 MB resident, +4 MB heap in use | +90 MB, +26.3 MB (P1-N base) | +48 MB resident (503 → 551 MB), +22.4 MB in use (final head) | **MISSED** |
 | Monkey: saved seeds + zoom seeds, >= 50,000 steps, 4 GB, 0 OOM | 0 OOM, completed | seed 1 died at the 3.5 GB watchdog at step 386; seed 45 at step 642 | Not met. Zoom seed 64 (b8ad56e81): 2414 steps, then the 3.5 GB watchdog (scope peak at the 4 GB limit, no OOM kill), two 11 s hangs. Final head: see Proof (f). Frozen head 46190058f: seed 64 OOM-killed at step 148 (fixed, b8ad56e81), seed 62 peak 4028 MB | **MISSED** |
 
 ### P2 stalls (longest main-thread stall, ms; [undo steps])
@@ -501,7 +505,7 @@ revision was used, it is named.
     own reason: I had started a second copy of the same file alongside it,
     and the two collided on the test's fixed ports ("Another SwiftCut
     instance is already running").
-  - Re-run alone on port 53741: running at the time of writing.
+  - Re-run alone on port 53741: 2 passed and 3 XFAIL, the owner's gates it records as missed (File > New 1.26× and 1.77×; document to document +48 MB resident and +22.4 MB in use); exit 0.
 - On the candidate before the last two code commits (4f1768c82), all 150
   files were green and the suite gave 7891 passed.
 
@@ -517,20 +521,41 @@ when it started.
 
 | Revision | Seeds × steps | Peak (scope) | OOM kills | Notes |
 |---|---|---|---|---|
-| d4eed39ad (final) | zoom 61: 2500, 62: 2500 (running: 63, 65); default 12: 3000, 4: 3000 (running: 13, 15); quit 31: 601, 34: 601 | 884-3358 MB | 0 | Quit 31 and 34 exited cleanly; the rest at the time of writing |
+| d4eed39ad (final) | zoom 61: 2500, 62: 2500, 65: 964 (still running: 63); default 4: 3000, 12: 3000, 13: 3000 (still running: 15, 42); quit 31: 601, 34: 601 | 884-3358 MB | 0 | seed 65: exit 70 at step 964 (hang, hang-stacks) |
 | b8ad56e81 (= final minus undo coalescing and the recovery dialog, which monkey runs never open) | default 11, 41, 44 × 3000; zoom 64: 2414 | default 1487-1701 MB; seed 64: 4096 MB | 0 | Seed 64 ended at the 3.5 GB resident watchdog (step 2413), after two 11 s hangs (rapid_shortcut) |
 | 4f1768c82 (no preview cap) | default 1, 3, 5 × 3000; quit 31-34 × 601 | 1505-1927 MB | 0 | Quit 32 and 33 exited cleanly; 31 and 34 ran out of the run's 12-minute budget at their quit step |
 | 46190058f (frozen, 27 commits earlier) | default 1, 3, 4, 5, 11-15, 41-45 (36,000 + 2,358 + 1,730); zoom 61-63 × 2500, 64: 149, 65: 964 | default 1974-2590 MB; zoom up to 4028 MB | **1** (seed 64) | Seed 64's OOM is fixed by b8ad56e81. The IndexError in seeds 5, 41 and 63 is fixed by acb8c0fbc. Seed 45: 30 s hang in undo_all. Seed 14: drawing failures from hostile HPGL previews |
 
-Steps finished on the final head so far: 12,202. With b8ad56e81 (11,414) and 4f1768c82 (11,404) on top, the release-candidate line has 35,020 steps. The 50,000-step gate was not reached on one revision.
+Steps on the final head: 16,166. With the steps on b8ad56e81
+(11,414) and 4f1768c82 (11,404), the release-candidate line has
+38,984 steps. The 50,000-step gate on one revision was
+not reached on the final head.
 
 **The creep.** Seed 64's lowest RSS per 150 steps climbed:
 329 → 690 → 912 → 1104 → 1293 → 1577 → 1788 → 2420 MB.
-- At step 2245 it was 2410 MB with 6 shapes in the document.
-- At step 2377 there were 14,186 WorkPiece objects and 11,088
-  WorkPieceArtifacts alive, against 3,016 shapes in the document and 3,064
-  in the store, plus 6,998 undo list commands.
-- The cause is not established (see Risks).
+
+The biggest jump has a measured trigger:
+- At steps 1914 and 1921, a held duplicate key (`rapid_shortcut`) took the
+  document to 7,200 and then 18,000 shapes, nearly twice the 10,000-shape
+  scenario. RSS reached 2709 MB.
+- The monkey then cleared the document with `clear_all_items` (its rule past
+  4,000 shapes). That is an undoable command, so the shapes go into the undo
+  history.
+- RSS stayed at 2.4 GB with 0 to 6 shapes left.
+- At step 2377 there were 14,186 WorkPiece objects alive against 3,016 in
+  the document, and 6,998 undo list commands. The undo history has no bound.
+
+Those objects are small:
+- In a probe of 4 cycles of "import 3000, delete all" in one document,
+  clearing a history of about 9,000 deleted shapes freed 19 MB of heap in
+  use.
+- RSS rose by 250 MB over the 4 cycles while the heap in use rose by 36 MB.
+- A malloc_trim gave back 144 MB of it, and recycling the thread pools
+  another 58 MB.
+
+So most of what stays is memory the allocators keep after a peak. Which
+allocator holds the bulk (glibc, pymalloc arenas, or raygeo's mimalloc, as
+P1-N found for File > New) is not established.
 
 **(g) Independent adversarial reviews.**
 1. **Codex CLI** (read-only, model gpt-6.3-astra, the Codex default here)
@@ -576,7 +601,7 @@ for the 8 GB Mac".
 
 | # | Point | Astra | Fable | Agreement | Decision and what changed |
 |---|---|---|---|---|---|
-| 1 | Monkey seed 45 blocks the main loop > 30 s in undo_all on the final head | Q1 high | F1 high | agree | **Investigated, mitigated, open.** The monkey's undo_all drains the whole stack in one main-loop callback (Astra's qualification). Stack dumps: 20-28 executor threads rebuild every stock rectangle for every workpiece stage, with a debug record per call, while the main thread waits inside the asset browser's card sync. Both are code from before this branch. The old code cannot reach that step: it passes the monkey's 3.5 GB watchdog at step 642. Changed: b83a56e07 drops the per-call debug record. The replay now finishes, with blocks of 11 and 12 s left. Not changed: the per-stage rebuild, because a shared geometry could be transformed in place by the crop transformer (job-byte risk). Fable's alternative cause (a full window sync per undo) is plausible; the stacks point to the asset browser plus the pipeline threads. |
+| 1 | Monkey seed 45 blocks the main loop > 30 s in undo_all on the final head | Q1 high | F1 high | agree | **Investigated, mitigated, open.** The monkey's undo_all drains the whole stack in one main-loop callback (Astra's qualification). Stack dumps: 20-28 executor threads rebuild every stock rectangle for every workpiece stage, with a debug record per call, while the main thread waits inside the asset browser's card sync. Both are code from before this branch. The old code cannot reach that step: it passes the monkey's 3.5 GB watchdog at step 642. Changed: b83a56e07 drops the per-call debug record. The replay now finishes, with blocks of 11 and 12 s left. Not changed: the per-stage rebuild, because a shared geometry could be transformed in place by the crop transformer (job-byte risk). Fable's alternative cause (a full window sync per undo) is plausible, but the stacks point to the asset browser plus the pipeline threads. Zoom seed 65 hangs in the same `_sync_cards` on the final head. It rebuilds every card per stock change, which `fix/ui-polish` does too; recorded under Risks with a suggested fix. |
 | 2 | Monkey gate not met; campaign ran on an earlier head; quit and zoom seeds unresolved | Q2 high | F2 high | agree | **Fixed what could be, reported the rest.** The quit profile never reached a clean exit: the monkey closed the unsaved-changes alert unanswered, which means Cancel. Harness fixed in ab4fa57f0 and 4f1768c82. A monkey run on the release candidate was added (default and quit seeds). Results are in the gate table; the verdict is not claimed as met. |
 | 3 | Monkey runs skip crash recovery (`app.py:417`) | — | F2 | Fable only | **Verified by reading the code: true.** Not changed in the frozen candidate. Listed under risks: the autosaver has not run under random flows. |
 | 4 | Nothing measured on the Mac (mallopt Linux-only, GPU renderer, memory-pressure path) | Q2 medium | F3 high | agree | **Not fixable here.** It is the first block of NEEDS-OWNER checks. |
@@ -644,18 +669,13 @@ Its text is in `reviews/codex-delta.txt`.
   - The known native part is the raygeo geometry leak. The fix is the
     upstream upgrade, an owner decision.
 - **Memory creeps in long sessions** (the monkey gate miss).
-  - In zoom seed 64 the lowest RSS climbed from 329 MB to 2.4 GB over 2,400
-    steps.
-  - At step 2,377 there were 14,186 WorkPiece objects alive against 3,016
-    in the document, and 6,998 undo list commands. The undo history has no
-    bound.
-  - In a probe of 4 cycles of "import 3000, delete all" in one document:
-    - RSS rose by 250 MB while the heap in use rose by 36 MB;
-    - clearing the history freed 8 MB of RSS;
-    - a malloc_trim then gave back 144 MB, and recycling the thread pools
-      another 58 MB.
-  - Which part is the history, the allocator or a holder is not
-    established.
+  - After a peak (an 18,000-shape document in seed 64), RSS stays near that
+    peak once the document is cleared.
+  - The undo history has no bound and keeps removed shapes, at about 2 KB
+    each.
+  - Most of what stays is allocator memory. malloc_trim returns some of it;
+    the rest is not attributed.
+  - See Proof (f).
 - **Material test preview past 16 Mpx:** it is scaled up there, and every
   tile of a deep-zoom view rasterizes the whole capped grid (slow there).
 - **Monkey limits:**
@@ -682,11 +702,26 @@ Its text is in `reviews/codex-delta.txt`.
   - The snapshot is removed whenever the app's run returns (Fable F9).
   - A Save after Restore can overwrite another instance's save, as any Save
     can.
+- **Main-loop hangs of 11-30 s in long sessions** (pre-existing structure):
+  - Where: monkey seeds 45 (undo_all) and 65 (empty_doc_ops, on the final
+    head as on the frozen head). Both main threads were in
+    `asset_browser._sync_cards`.
+  - Cause: `_sync_cards` takes every asset card out of the grid and puts
+    it back on each stock-related document change. A composite undo or a
+    paste of thousands of shapes calls it many times. `fix/ui-polish` has
+    the same loop; this branch only made each pass cheaper (thumbnails are
+    kept).
+  - Suggested fix, not done: one idle sync per main-loop turn, and grid
+    updates by difference.
 - **Pre-existing, recorded, not fixed:**
   - the shutdown/run_process race (Codex final);
   - the Ruida encoder's "bytes must be in range(0, 256)" seen once in a
     monkey quit seed (the encoder is out of scope);
-  - the GskCairoNode out-of-memory messages from hostile HPGL previews.
+  - the GskCairoNode out-of-memory messages from hostile HPGL previews;
+  - when the app is killed (OOM or a watchdog exit), its multiprocessing
+    workers live on as orphans of about 25 MB each. 81 were left by this
+    session's killed monkey runs, from the old code and the new alike. On a
+    Mac, a crash would leave them using memory until logout.
 - **Small items from the Fable review** (not changed, low):
   - view renders are given up after 3 failures;
   - elements made in slices can be in the wrong z-order for a few frames;
@@ -754,6 +789,12 @@ Its text is in `reviews/codex-delta.txt`.
   tests/ui_gtk/perf/test_memory_gates.py -m "ui or not ui" -n 0 -rxX`.
 - Monkey: `MONKEY_PYTHON=$PWD/.pixi/envs/default/bin/python pixi run python
   scripts/monkey/run --memory-max 4G --sim --seeds 1,3-5 --steps 3000`.
+  - Add `--profile zoom --seeds 61-65 --steps 2500` for the zoom seeds.
+  - `MONKEY_PORT_BASE` must keep 52000 + base + seed under 65536.
+- Job bytes after bulk actions: `PERF_ACTIONS=forward_job_bytes` on both the
+  old code and the new. The old-code run used `sl-base` with this harness
+  action added.
+- The creep split: `PERF_ACTIONS=delete_cycles PERF_SCALING_N=3000`.
 - Raw data: `docs/perf/smooth-lean/after/` (final head) and
   `docs/perf/smooth-lean/before/`. The lead's running log is
   `docs/perf/smooth-lean/LEAD_NOTES.md`, and the Codex reviews are in
