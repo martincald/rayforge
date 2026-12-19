@@ -6,7 +6,8 @@ recovery Autosaver to the live editor (snapshots into a private
 folder) and forces a snapshot RUNS times, 2 s apart with canvas work
 between (select all, unselect), so the collector's count is somewhere
 else each time. For each: the main-thread step (``capture``, inside
-snapshot_now), the longest gap of a 5 ms main-loop tick from the
+snapshot_now; wall and main-thread CPU time, which tells a slow step
+from a preempted one), the longest gap of a 5 ms main-loop tick from the
 snapshot until the write is done plus 250 ms, the collector passes in
 that window (thread, ms), then the same window with no snapshot, as the
 baseline. ``worst`` is the largest stall of all runs.
@@ -109,11 +110,12 @@ def main():
         start = time.perf_counter()
 
         def snapshot():
-            t0 = time.perf_counter()
+            t0, c0 = time.perf_counter(), time.thread_time()
             saver.snapshot_now()
-            return (time.perf_counter() - t0) * 1000
+            wall = time.perf_counter() - t0
+            return wall * 1000, (time.thread_time() - c0) * 1000
 
-        capture_ms = float(on_main(snapshot) or 0.0)
+        capture_ms, capture_cpu_ms = on_main(snapshot) or (0.0, 0.0)
         saver.wait(60)
         written = time.perf_counter()
         time.sleep(0.25)
@@ -125,6 +127,7 @@ def main():
         runs.append(
             {
                 "capture_ms": round(capture_ms, 1),
+                "capture_cpu_ms": round(capture_cpu_ms, 1),
                 "write_ms": round((written - start) * 1000, 1),
                 "stall_ms": round(longest_gap(start, end), 1),
                 "gc_passes": passes_in(start, end),

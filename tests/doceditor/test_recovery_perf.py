@@ -4,14 +4,16 @@ The recovery snapshot does not stall the main thread: at 3000 shapes
 takes well under the 50 ms gate, and while the worker writes the main
 thread is never kept waiting for the interpreter lock that long.
 
-The gate is 50 ms; the tests assert two thirds of it, so a loaded
-machine (wall times +-30 %) does not make them flaky. Run with -s to
-see the numbers.
+The gate is 50 ms: no run may reach it, and the median must stay
+under two thirds of it, so a loaded machine (wall times +-30 %) does
+not make the tests flaky. Run with -s to see the numbers.
 """
 
 import asyncio
+import base64
 import importlib.util
 import json
+import os
 import statistics
 import threading
 import time
@@ -21,9 +23,11 @@ from pathlib import Path
 import pytest
 import pytest_asyncio
 
+from swiftcut.core.source_asset import SourceAsset
 from swiftcut.core.vectorization_spec import PassthroughSpec
 from swiftcut.doceditor import recovery
 from swiftcut.doceditor.file_cmd import project_json
+from swiftcut.image.svg.renderer import SvgRenderer
 from swiftcut.shared.util.gc_tuning import tune_gc
 
 
@@ -61,11 +65,14 @@ def _longest_main_thread_gap(work) -> float:
     last = time.perf_counter()
     worst = 0.0
     thread.start()
-    while not done.is_set():
+    while True:
+        finished = done.is_set()
         time.sleep(0.001)
         now = time.perf_counter()
         worst = max(worst, now - last)
         last = now
+        if finished:
+            break
     thread.join()
     return worst * 1000
 
@@ -91,6 +98,10 @@ async def big_editor(doc_editor, task_mgr, tmp_path, test_machine_and_config):
 
 @pytest.mark.asyncio
 async def test_snapshot_main_thread_step_at_3000_shapes(big_editor):
+    # Not timed: the first one after the import pays for fresh memory.
+    # The app's own numbers, first snapshot included, come from
+    # scripts/perf/diag/recovery_stall.py.
+    recovery.capture(big_editor)
     times = []
     for _ in range(9):
         start = time.perf_counter()
@@ -103,6 +114,7 @@ async def test_snapshot_main_thread_step_at_3000_shapes(big_editor):
         f"max {max(times):.1f} ms, runs {[round(t, 1) for t in times]}"
     )
     assert median < LIMIT_MS
+    assert max(times) < GATE_MS
 
 
 @pytest.mark.asyncio
@@ -127,7 +139,52 @@ async def test_snapshot_write_does_not_hold_the_main_thread(
         f"(one json.dumps on a thread instead: {one_shot:.1f} ms)"
     )
     assert statistics.median(gaps) < LIMIT_MS
+    assert max(gaps) < GATE_MS
     with zipfile.ZipFile(store.snapshot_path) as zf:
         written = json.loads(zf.read("project.json"))
     assert written == json.loads(project_json(big_editor.doc))
+    store.finish()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mib", [8, 32])
+async def test_snapshot_with_a_large_embedded_image(doc_editor, tmp_path, mib):
+    """
+    An imported image is in the document as base64 text, made by
+    SourceAsset.to_dict on the main thread (as a normal save does): that
+    part of the step grows with the image and is only reported here.
+    The writer must still never hold the main thread for 50 ms.
+    """
+    data = os.urandom(mib << 20)
+    doc_editor.doc.add_asset(
+        SourceAsset(
+            source_file=Path("photo.png"),
+            original_data=data,
+            renderer=SvgRenderer(),
+        )
+    )
+    start = time.perf_counter()
+    base64.b64encode(data)
+    base64_ms = (time.perf_counter() - start) * 1000
+    times = []
+    for _ in range(3):
+        start = time.perf_counter()
+        frozen, meta = recovery.capture(doc_editor)
+        times.append((time.perf_counter() - start) * 1000)
+    store = recovery.RecoveryStore(tmp_path / "recovery")
+    gaps = [
+        _longest_main_thread_gap(
+            lambda: store.write(frozen, meta, store.epoch)
+        )
+        for _ in range(3)
+    ]
+    print(
+        f"\n{mib} MiB image: capture {[round(t, 1) for t in times]} ms "
+        f"(its base64 alone {base64_ms:.1f} ms); longest main-thread gap "
+        f"while writing {[round(g, 1) for g in gaps]} ms"
+    )
+    assert max(gaps) < GATE_MS
+    with zipfile.ZipFile(store.snapshot_path) as zf:
+        written = json.loads(zf.read("project.json"))
+    assert written == json.loads(project_json(doc_editor.doc))
     store.finish()
