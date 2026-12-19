@@ -1191,6 +1191,10 @@ def main():
         elif name == "warm":
             warm()
             _attr_ref["warmed"] = attr("warmed")
+        elif name == "ref":
+            # The state here becomes the second reference (as "warmed"):
+            # what later attr phases grew over it, cycle after cycle.
+            _attr_ref["warmed"] = attr("ref")
         elif name == "tmstart":
             # Trace from here on (10 frames): what tmshow finds alive
             # was allocated after this point.
@@ -1277,6 +1281,30 @@ def main():
             continue
         elif name.startswith("ablate_"):
             ablate(name[len("ablate_") :])
+        elif name.startswith("who_"):
+            # who_<Type>: the live objects of that class (by name), and
+            # the chains that hold the first two.
+            kind = name[len("who_") :]
+
+            def who():
+                gc.collect()
+                objs = [
+                    o for o in gc.get_objects() if type(o).__name__ == kind
+                ]
+                return {
+                    "kind": kind,
+                    "alive": len(objs),
+                    "chains": [
+                        backref_chains(o, max_chains=8, max_nodes=3000)
+                        for o in objs[:2]
+                    ],
+                }
+
+            res = on_main(who)
+            result.setdefault("who", []).append(res)
+            OUT.write_text(json.dumps(result, indent=1), encoding="utf-8")
+            print("[memdiag] who " + json.dumps(res)[:6000], flush=True)
+            continue
         else:
             raise ValueError(f"unknown phase {phase}")
         print(
