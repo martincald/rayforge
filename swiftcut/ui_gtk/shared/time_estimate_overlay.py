@@ -37,6 +37,8 @@ class TimeEstimateOverlay(Gtk.Box):
         self._label = Gtk.Label()
         self._label.set_visible(False)
         self.append(self._label)
+        # Empty, its padding and background would show as a sliver.
+        self.set_visible(False)
 
     def set_estimated_time(self, time_seconds: float | None):
         if time_seconds is None or time_seconds <= 0:
@@ -45,3 +47,4 @@ class TimeEstimateOverlay(Gtk.Box):
             self._label.set_text("~" + format_clock(time_seconds))
             self._label.set_visible(True)
         self.preview_bar.set_visible(self._label.get_visible())
+        self.set_visible(self._label.get_visible())

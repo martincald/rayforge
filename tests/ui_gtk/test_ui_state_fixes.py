@@ -200,3 +200,16 @@ def test_new_project_leaves_no_selection_frame_behind(win):
 
     assert _selection_drawings(win) == []
 
+
+def test_new_project_leaves_no_empty_preview_box(win):
+    """The Preview and estimate box shows only with an estimate."""
+    overlay = win._time_estimate_overlay
+    assert not overlay.get_visible()
+
+    win._on_job_time_updated(None, total_seconds=142.0)
+    assert overlay.get_visible()
+
+    win.project_cmd._do_create_new_project()
+    _iterate()
+
+    assert not overlay.get_visible()
