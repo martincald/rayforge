@@ -39,6 +39,7 @@ from ..pipeline.encoder import MachineCodeOpMap
 from ..pipeline.job_preview import JobPreviewModel
 from ..pipeline.pipeline import NoVisibleStepsError
 from ..shared.tasker import task_mgr
+from ..shared.util.idle_scheduler import idle_scheduler
 from ..shared.util.memory import release_document
 from ..shared.util.time_format import format_hours_to_hm
 from . import window_geometry
@@ -663,6 +664,13 @@ class MainWindow(Adw.ApplicationWindow):
         self._tasks_update_pending = False
         self._tasks_ui_last = 0.0
         task_mgr.tasks_updated.connect(self.on_running_tasks_changed)
+        # Canvas elements and panel rows made in idle slices: the
+        # document is busy until they are all there (see
+        # _on_view_busy_changed).
+        self._view_busy_editor: DocEditor | None = None
+        self._view_busy_period = 0
+        self._view_progress_shown = False
+        idle_scheduler.busy_changed.connect(self._on_view_busy_changed)
         self.needs_homing = (
             config.machine.home_on_start if config.machine else False
         )
@@ -1668,6 +1676,9 @@ class MainWindow(Adw.ApplicationWindow):
     #: Shortest time between two refreshes of the actions and the status
     #: line for task progress.
     TASKS_UI_INTERVAL_MS = 100
+    #: A batch of elements and rows made in idle slices that takes
+    #: longer than this shows its progress.
+    VIEW_PROGRESS_DELAY_MS = 250
 
     def on_running_tasks_changed(self, sender, tasks, progress):
         """
@@ -1689,6 +1700,47 @@ class MainWindow(Adw.ApplicationWindow):
             GLib.idle_add(self._on_tasks_changed_idle)
         else:
             GLib.timeout_add(int(wait_ms) + 1, self._on_tasks_changed_idle)
+
+    def _on_view_busy_changed(self, sender, busy: bool):
+        """
+        While the canvas and the panels make their elements and rows in
+        idle slices, the editor is busy (as while the pipeline works),
+        and a long batch shows its progress like a task.
+        """
+        if busy:
+            if self._view_busy_editor is None:
+                self._view_busy_editor = self.doc_editor
+                self.doc_editor.notify_task_started()
+            self._view_busy_period += 1
+            GLib.timeout_add(
+                self.VIEW_PROGRESS_DELAY_MS,
+                self._show_view_progress,
+                self._view_busy_period,
+            )
+        elif self._view_busy_editor is not None:
+            editor, self._view_busy_editor = self._view_busy_editor, None
+            editor.notify_task_ended()
+
+    def _show_view_progress(self, period: int) -> bool:
+        # Only for a busy period that has lasted the delay.
+        if (
+            period == self._view_busy_period
+            and idle_scheduler.busy
+            and not self._view_progress_shown
+        ):
+            self._view_progress_shown = True
+            task_mgr.add_coroutine(self._view_progress)
+        return GLib.SOURCE_REMOVE
+
+    async def _view_progress(self, context):
+        """The progress of the elements and rows being made."""
+        try:
+            while idle_scheduler.busy:
+                done, total = idle_scheduler.progress()
+                context.set_progress(done / total if total else 0.0)
+                await asyncio.sleep(0.1)
+        finally:
+            self._view_progress_shown = False
 
     def _on_tasks_changed_idle(self):
         self._tasks_update_pending = False

@@ -160,6 +160,18 @@ def _test_worker_initializer(shared_state: dict):
 
 
 @pytest.fixture(scope="function", autouse=True)
+def reset_idle_scheduler():
+    """
+    No test leaves idle slices (canvas elements, panel rows) pending
+    for the next one: they hold the first test's widgets.
+    """
+    yield
+    from swiftcut.shared.util.idle_scheduler import idle_scheduler
+
+    idle_scheduler.reset()
+
+
+@pytest.fixture(scope="function", autouse=True)
 def block_glib_event_loop(request):
     """
     Session-wide, autouse fixture to patch GLib event loop functions

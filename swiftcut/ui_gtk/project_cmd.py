@@ -24,6 +24,8 @@ class ProjectCmd:
     def __init__(self, win: "MainWindow", editor: "DocEditor"):
         self._win = win
         self._editor = editor
+        # What had the keyboard when a background load began.
+        self._focus_before_load: Gtk.Widget | None = None
 
     def _dialog_parent(self) -> Gtk.Window:
         """
@@ -201,9 +203,44 @@ class ProjectCmd:
     def load_project(self, file_path: Path):
         """
         Public method to load a project from a given path.
-        Updates recent files and tracks the last opened project.
+        Updates recent files and tracks the last opened project. The
+        document is built in the background (see _load_in_background).
         """
-        success = self._editor.file.load_project_from_path(file_path)
+        self._load_in_background(
+            file_path, lambda success: self._project_loaded(file_path, success)
+        )
+
+    def _load_in_background(
+        self,
+        file_path: Path,
+        done: Callable[[bool], None],
+        untitled: bool = False,
+    ):
+        """
+        Loads a project with its document built in the background
+        (FileCmd.load_project_in_background); the window draws on and
+        shows the progress, but takes no input until the document is
+        in: an edit of the one it replaces would be lost.
+        """
+
+        def loaded(success: bool):
+            # Still insensitive while a later load builds.
+            if not self._editor.file.loading:
+                self._win.set_sensitive(True)
+                # An insensitive window drops the keyboard focus.
+                focus, self._focus_before_load = self._focus_before_load, None
+                if focus is not None and focus.get_root() is self._win:
+                    focus.grab_focus()
+            done(success)
+
+        if not self._editor.file.loading:
+            self._focus_before_load = self._win.get_focus()
+        self._win.set_sensitive(False)
+        self._editor.file.load_project_in_background(
+            file_path, loaded, untitled=untitled
+        )
+
+    def _project_loaded(self, file_path: Path, success: bool):
         if success:
             self._win.on_doc_changed(self._editor.doc)
             # The load said so already; the pieces off the bed are shown.
@@ -252,13 +289,14 @@ class ProjectCmd:
     def _load_project_copy(
         self, file_path: Path, then: Callable[[], None] | None
     ):
-        if not self._editor.file.load_project_from_path(
-            file_path, untitled=True
-        ):
-            return
-        self._win.on_doc_changed(self._editor.doc)
-        if then is not None:
-            then()
+        def loaded(success: bool):
+            if not success:
+                return
+            self._win.on_doc_changed(self._editor.doc)
+            if then is not None:
+                then()
+
+        self._load_in_background(file_path, loaded, untitled=True)
 
     def on_open_recent(self, action, param):
         """Action handler for opening a file from the recent menu."""

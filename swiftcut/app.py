@@ -739,7 +739,7 @@ def main():
     # Import modules that depend on GTK or manage global state
     import swiftcut.shared.tasker
     from swiftcut.shared.tasker.manager import TaskManagerProxy
-    from swiftcut.shared.util.glib import idle_add
+    from swiftcut.shared.util.idle_scheduler import idle_scheduler
     from swiftcut.worker_init import initialize_worker
 
     # Get the context first to ensure the ArtifactStore is created
@@ -750,11 +750,13 @@ def main():
     # Initialize the TaskManager with the worker initializer.
     # This MUST happen before accessing addon_mgr because the
     # MachineManager creates machines which import task_mgr, which
-    # would trigger the creation of the TaskManager.
+    # would trigger the creation of the TaskManager. Its main-thread
+    # callbacks run in time-budgeted slices (a burst of pipeline results
+    # is not one long freeze).
     task_mgr_proxy = cast(TaskManagerProxy, swiftcut.shared.tasker.task_mgr)
     task_mgr_proxy.initialize(
         worker_initializer=initialize_worker,
-        main_thread_scheduler=idle_add,
+        main_thread_scheduler=idle_scheduler.call_soon,
     )
 
     # Single-instance guard: GApplication's own D-Bus-based uniqueness

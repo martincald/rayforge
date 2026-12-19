@@ -16,6 +16,7 @@ from ...core.item import DocItem
 from ...core.item_group import ItemGroup
 from ...core.layer import Layer
 from ...core.workpiece import WorkPiece
+from ...shared.util.idle_scheduler import idle_scheduler
 from ..icons import get_icon
 from ..layout import (
     COMPACT_SPACE_CONTROL,
@@ -29,6 +30,7 @@ from ..shared.expander import css as expander_css
 from ..shared.gtk import apply_css
 from .group_row import GroupRow
 from .layer_column import css as layer_column_css
+from .row_sync import PANEL_TAG, RowSync
 from .workpiece_row import WorkpieceRow
 
 if TYPE_CHECKING:
@@ -112,6 +114,7 @@ class GroupsColumn(Gtk.Box):
         self._row_groups: dict[Gtk.ListBoxRow, ItemGroup] = {}
         self._row_items: dict[Gtk.ListBoxRow, DocItem] = {}
         self._arrows: dict[Gtk.Widget, ItemGroup] = {}
+        self._row_arrows: dict[Gtk.ListBoxRow, Gtk.Widget] = {}
         self._menu_group: ItemGroup | None = None
         self._context_popover: Gtk.PopoverMenu | None = None
         # True while a member row is dragged: the drop moves that item
@@ -144,6 +147,10 @@ class GroupsColumn(Gtk.Box):
         self.listbox.set_selection_mode(Gtk.SelectionMode.NONE)
         scrolled.set_child(self.listbox)
         self.card.append(scrolled)
+        self._rows = RowSync(self.listbox, self._make_row, self._row_removed)
+        # A sync of the rows waits for the end of a document batch (see
+        # _sync_rows).
+        self._sync_due = False
 
         click = Gtk.GestureClick()
         click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
@@ -189,70 +196,154 @@ class GroupsColumn(Gtk.Box):
         self.doc.descendant_added.connect(self._on_doc_changed)
         self.doc.descendant_removed.connect(self._on_doc_changed)
         self.doc.descendant_updated.connect(self._on_descendant_updated)
+        self.doc.history_manager.changed.connect(self._on_history_changed)
 
     def _disconnect_signals(self):
         self.doc.item_groups.changed.disconnect(self._on_doc_changed)
         self.doc.descendant_added.disconnect(self._on_doc_changed)
         self.doc.descendant_removed.disconnect(self._on_doc_changed)
         self.doc.descendant_updated.disconnect(self._on_descendant_updated)
+        self.doc.history_manager.changed.disconnect(self._on_history_changed)
 
     def do_destroy(self):
+        self._rows.cancel()
+        self._sync_due = False
         self._disconnect_signals()
 
     def _on_doc_changed(self, sender, **kwargs):
         """A group changed, or an item came, went or changed layers."""
-        self._rebuild()
+        self._sync_rows()
 
     def _on_descendant_updated(self, sender, *, origin, **kwargs):
         # A layer's name and colour are on its members' badges.
         if isinstance(origin, Layer):
+            self._sync_rows()
+
+    def _sync_rows(self):
+        """
+        The rows follow at once, or once the document's batch (a
+        command, an undo) is over while one is open: an array of a
+        group sends a change per group made. Once over: when the
+        history says so, or at the next idle call for a batch outside
+        the history.
+        """
+        if self.doc._batch_depth:
+            if not self._sync_due:
+                self._sync_due = True
+                idle_scheduler.call_soon(self._sync_due_rows)
+            return
+        self._sync_due = False
+        self._rebuild()
+
+    def _sync_due_rows(self):
+        if not self._sync_due:
+            return
+        if self.doc._batch_depth:
+            idle_scheduler.call_soon(self._sync_due_rows)
+            return
+        self._sync_due = False
+        self._rebuild()
+
+    def _finish_rows(self):
+        """
+        Completes the rows now (a sync still due, rows still to come):
+        a press or a drop lands on the rows of the layer as it is.
+        """
+        self._sync_due_rows()
+        idle_scheduler.flush(PANEL_TAG)
+
+    def _on_history_changed(self, sender, **kwargs):
+        # A command, an undo or a redo is over: its rows now, not an
+        # idle call later.
+        if self._sync_due and not self.doc._batch_depth:
+            self._sync_due = False
             self._rebuild()
 
     def _rebuild(self):
-        child = self.listbox.get_first_child()
-        while child:
-            next_child = child.get_next_sibling()
-            self.listbox.remove(child)
-            child = next_child
-        self._row_groups.clear()
-        self._row_items.clear()
-        self._arrows.clear()
-
+        """
+        Brings the rows in step with the groups: only rows that differ
+        change, and many new ones are made in idle slices (RowSync).
+        """
         groups = self.doc.item_groups
-        # One uid map for the whole rebuild: each items_of / members call
-        # would otherwise walk every layer again (groups x items).
-        content = groups.content()
-        tops = [
-            g
-            for g in groups
-            if groups.parent_of(g.uid) is None and groups.items_of(g, content)
-        ]
-        for group in tops:
-            self._add_node(group, 0, content)
-        self.set_visible(bool(tops))
+        keys: list[tuple] = []
+        if len(groups):
+            # One uid map for the whole rebuild: each items_of / members
+            # call would otherwise walk every layer again (groups x
+            # items).
+            content = groups.content()
+            for group in groups:
+                if groups.parent_of(group.uid) is None and groups.items_of(
+                    group, content
+                ):
+                    self._node_keys(group, 0, content, keys)
+        self._rows.sync(keys)
+        self.set_visible(bool(keys))
 
-    def _add_row(self, child: Gtk.Widget) -> Gtk.ListBoxRow:
-        row = Gtk.ListBoxRow()
-        row.set_child(child)
-        self.listbox.append(row)
-        return row
-
-    def _add_node(
+    def _node_keys(
         self,
         group: ItemGroup,
         depth: int,
-        content: dict[str, DocItem] | None = None,
+        content: dict[str, DocItem],
+        keys: list[tuple],
     ):
+        """
+        The row keys of a group's node and its members, in order: each
+        key holds all its row shows, so a row whose look changes is
+        made anew.
+        """
         groups = self.doc.item_groups
-        if content is None:
-            content = groups.content()
         members = [
             m
             for m in groups.members(group, content)
             if not isinstance(m, ItemGroup) or groups.items_of(m, content)
         ]
         expanded = self._expanded.get(group.uid, True)
+        keys.append(("node", group, depth, group.name, len(members), expanded))
+        if not expanded:
+            return
+        for member in members:
+            if isinstance(member, ItemGroup):
+                self._node_keys(member, depth + 1, content, keys)
+            elif isinstance(member, (Group, WorkPiece)):
+                layer = _layer_of(member)
+                keys.append(
+                    (
+                        "member",
+                        member,
+                        group,
+                        depth + 1,
+                        layer,
+                        layer.name,
+                        layer.color,
+                    )
+                )
 
+    def _make_row(self, key: tuple) -> Gtk.ListBoxRow:
+        if key[0] == "node":
+            return self._node_row(*key[1:])
+        return self._member_row(*key[1:5])
+
+    def _row_removed(self, key: tuple, row: Gtk.ListBoxRow):
+        self._row_groups.pop(row, None)
+        self._row_items.pop(row, None)
+        arrow = self._row_arrows.pop(row, None)
+        if arrow is not None:
+            self._arrows.pop(arrow, None)
+
+    @staticmethod
+    def _new_row(child: Gtk.Widget) -> Gtk.ListBoxRow:
+        row = Gtk.ListBoxRow()
+        row.set_child(child)
+        return row
+
+    def _node_row(
+        self,
+        group: ItemGroup,
+        depth: int,
+        name_text: str,
+        count_value: int,
+        expanded: bool,
+    ) -> Gtk.ListBoxRow:
         box = Gtk.Box(
             orientation=Gtk.Orientation.HORIZONTAL,
             spacing=COMPACT_SPACE_CONTROL,
@@ -265,35 +356,29 @@ class GroupsColumn(Gtk.Box):
             arrow.add_css_class("rotated")
         arrow.set_valign(Gtk.Align.CENTER)
         box.append(arrow)
-        name = Gtk.Label(label=group.name)
+        name = Gtk.Label(label=name_text)
         name.set_hexpand(True)
         name.set_halign(Gtk.Align.START)
         name.set_ellipsize(Pango.EllipsizeMode.END)
         box.append(name)
-        count = Gtk.Label(label=str(len(members)))
+        count = Gtk.Label(label=str(count_value))
         count.add_css_class("sc-caption")
         box.append(count)
 
-        row = self._add_row(box)
+        row = self._new_row(box)
         self._row_groups[row] = group
         self._arrows[arrow] = group
-        if not expanded:
-            return
-        for member in members:
-            if isinstance(member, ItemGroup):
-                self._add_node(member, depth + 1, content)
-            else:
-                self._add_member(member, group, depth + 1)
+        self._row_arrows[row] = arrow
+        return row
 
-    def _add_member(self, item: DocItem, group: ItemGroup, depth: int):
+    def _member_row(
+        self, item: DocItem, group: ItemGroup, depth: int, layer: Layer
+    ) -> Gtk.ListBoxRow:
         if isinstance(item, Group):
             item_row = GroupRow(item)
-        elif isinstance(item, WorkPiece):
-            item_row = WorkpieceRow(item)
         else:
-            return
+            item_row = WorkpieceRow(cast(WorkPiece, item))
         item_row.set_margin_start(_indent(depth))
-        layer = _layer_of(item)
         badge = Gtk.Box(
             orientation=Gtk.Orientation.HORIZONTAL,
             spacing=COMPACT_SPACE_CONTROL,
@@ -305,7 +390,7 @@ class GroupsColumn(Gtk.Box):
         badge.append(layer_name)
         item_row.append(badge)
 
-        row = self._add_row(item_row)
+        row = self._new_row(item_row)
         self._row_groups[row] = group
         self._row_items[row] = item
         # The row's drag is a layer card row's: a drop on a layer card
@@ -317,6 +402,7 @@ class GroupsColumn(Gtk.Box):
         drag_source.connect("drag-end", self._on_member_drag_end)
         drag_source.connect("drag-cancel", self._on_member_drag_end)
         row.add_controller(drag_source)
+        return row
 
     def _on_member_drag_begin(self, drag_source, drag):
         self.dragging = True
@@ -330,6 +416,7 @@ class GroupsColumn(Gtk.Box):
         self._rebuild()
 
     def _on_pressed(self, gesture, n_press, x, y):
+        self._finish_rows()
         widget = self.pick(x, y, Gtk.PickFlags.DEFAULT)
         while widget is not None and widget is not self:
             if widget in self._arrows:
@@ -351,6 +438,7 @@ class GroupsColumn(Gtk.Box):
         return None
 
     def _on_right_click_pressed(self, gesture, n_press, x, y):
+        self._finish_rows()
         group = self._node_at(x, y)
         if group is None:
             return

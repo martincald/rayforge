@@ -1037,9 +1037,20 @@ class ActionManager:
     ):
         """Helper to create, register, and store a simple Gio.SimpleAction."""
         action = Gio.SimpleAction.new(name, param)
+        action.connect("activate", self._finish_selection)
         action.connect("activate", callback)
         self.win.add_action(action)
         self.actions[name] = action
+
+    def _finish_selection(self, action, param):
+        """
+        Before any action: a selection still waiting for its canvas
+        elements (made in idle slices) is completed, so the action acts
+        on all of it.
+        """
+        surface = getattr(self.win, "surface", None)
+        if surface is not None:
+            surface.finish_selection()
 
     def _add_stateful_action(
         self, name: str, callback: Callable, initial_state: GLib.Variant
