@@ -34,7 +34,12 @@ def _run(dialog: Gtk.FileDialog, method: str, win, callback, user_data):
         finally:
             chooser_open.send(win, open=False)
 
-    getattr(dialog, method)(win, None, answered, user_data)
+    try:
+        getattr(dialog, method)(win, None, answered, user_data)
+    except Exception:
+        # It will never answer.
+        chooser_open.send(win, open=False)
+        raise
 
 
 def log_dialog_error(error: GLib.Error, what: str):

@@ -999,3 +999,21 @@ def test_a_file_chooser_hides_the_tour_until_it_answers(main_window, which):
     expected = "data" if which == "import" else win
     assert answers == [(chooser, "result", expected)]
     assert _shown(runner) == [True, True, True]
+
+
+@pytest.mark.ui
+def test_a_chooser_that_fails_to_open_gives_the_tour_back(main_window):
+    """A chooser that raises as it is asked for never answers."""
+    from swiftcut.ui_gtk.doceditor import file_dialogs
+
+    win = main_window
+    runner = _start(win)
+    with patch.object(Gtk, "FileDialog") as file_dialog:
+        chooser = file_dialog.new.return_value
+        chooser.open.side_effect = RuntimeError("no chooser")
+        with pytest.raises(RuntimeError):
+            file_dialogs.show_open_project_dialog(win, lambda *args: None)
+    _pump(0.3)
+
+    assert runner._choosers == 0
+    assert _shown(runner) == [True, True, True]
