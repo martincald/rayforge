@@ -131,6 +131,15 @@ class AssetCard(Gtk.Box):
     def invalidate(self):
         self._texture = None
 
+    def release(self):
+        """
+        For a card dropped from the browser: its draw function is its
+        own bound method, held by GTK, a cycle the collector cannot
+        see that kept the card, its asset and its thumbnail alive.
+        """
+        self._draw_area.set_draw_func(None)
+        self._texture = None
+
     def refresh(self):
         if self._texture is None:
             png = self.asset.get_thumbnail(THUMBNAIL_SIZE)
@@ -345,6 +354,7 @@ class AssetBrowser(Gtk.Box):
             old_cards[uid] = card
         self._cards.clear()
 
+        removed: list[AssetCard] = []
         child = self._flowbox.get_first_child()
         while child:
             next_child = child.get_next_sibling()
@@ -352,6 +362,7 @@ class AssetBrowser(Gtk.Box):
                 card = child.get_child()
                 if card:
                     child.set_child(None)
+                    removed.append(card)
                 self._flowbox.remove(child)
             child = next_child
 
@@ -380,6 +391,10 @@ class AssetBrowser(Gtk.Box):
             fb_child.set_child(card)
             self._flowbox.append(fb_child)
             self._connect_asset_signal(card)
+        kept = {id(entry[0]) for entry in self._cards.values()}
+        for card in removed:
+            if id(card) not in kept:
+                card.release()
 
     def _on_drag_prepare(self, source, x, y):
         card = source.get_widget()
