@@ -33,6 +33,13 @@ Before/after pairs were measured back to back. "Before" is the old code
     native part is a raygeo geometry leak; taking the raygeo upgrade is
     your decision.
   - **Monkey: MISSED.**
+    - On the final head: 33,024 steps over 14 seeds with 0 OOM kills
+      (55,842 counting the two commits before it).
+    - Peaks: up to 3358 MB in the zoom seeds and 3480 MB in default
+      seed 42. Seed 14 reached the 4 GB cap in a hostile file's import
+      preview (pre-existing).
+    - Seeds 42, 45 and 65 had main-loop hangs of 10-30 s, all in the asset
+      browser's card sync (pre-existing structure).
     - Long random sessions creep. In zoom seed 64 the lowest RSS climbed
       from 329 MB to 2.4 GB over 2,400 steps, with documents of 6 to 3,000
       shapes.
@@ -101,7 +108,7 @@ the 20-50% run-to-run noise is marked **unproven** instead of met.
 | Peak RSS, 10000 shapes | < 2500 MB | OOM-killed at a 28 GB cap | 1450 MB (tree 1422) | **MET** |
 | RSS after File > New vs a fresh start | <= 1.10× | 300: 6.4×; 3000: 33× | 300: 1.25×; 3000: 1.83×; 10000: 2.95× (fresh 302 MB) | **MISSED** |
 | (lead's check) 4 × (import 3000 + New) | +12 MB resident, +4 MB heap in use | +90 MB, +26.3 MB (P1-N base) | +48 MB resident (503 → 551 MB), +22.4 MB in use (final head) | **MISSED** |
-| Monkey: saved seeds + zoom seeds, >= 50,000 steps, 4 GB, 0 OOM | 0 OOM, completed | seed 1 died at the 3.5 GB watchdog at step 386; seed 45 at step 642 | Not met. Zoom seed 64 (b8ad56e81): 2414 steps, then the 3.5 GB watchdog (scope peak at the 4 GB limit, no OOM kill), two 11 s hangs. Final head: see Proof (f). Frozen head 46190058f: seed 64 OOM-killed at step 148 (fixed, b8ad56e81), seed 62 peak 4028 MB | **MISSED** |
+| Monkey: saved seeds + zoom seeds, >= 50,000 steps, 4 GB, 0 OOM | 0 OOM, completed | seed 1 died at the 3.5 GB watchdog at step 386; seed 45 at step 642 | Not met. Final head d4eed39ad: 33,024 steps over 14 seeds, 0 OOM kills, peaks up to 3358 MB (zoom) and 3480 MB (default seed 42); seed 14 at the 4 GB cap in a hostile HPGL preview (pre-existing); hangs of 10-30 s in seeds 42, 45 and 65 (asset browser). Zoom seed 64 (b8ad56e81): 2414 steps, then the 3.5 GB watchdog. Frozen head 46190058f: seed 64 OOM-killed at step 148 (fixed, b8ad56e81). Details in Proof (f) | **MISSED** |
 
 ### P2 stalls (longest main-thread stall, ms; [undo steps])
 | Action | 1000 before | 1000 after | 3000 before | 3000 after | Gate < 100 / < 250 |
@@ -529,14 +536,14 @@ when it started.
 
 | Revision | Seeds × steps | Peak (scope) | OOM kills | Notes |
 |---|---|---|---|---|
-| d4eed39ad (final) | zoom 61: 2500, 62: 2500, 65: 964 (still running: 63); default 4: 3000, 12: 3000, 13: 3000 (still running: 15, 42); quit 31: 601, 34: 601 | 884-3358 MB | 0 | seed 65: exit 70 at step 964 (hang, hang-stacks) |
+| d4eed39ad (final) | zoom 61: 2500, 62: 2500, 63: 2500, 65: 964; default 4: 3000, 12: 3000, 13: 3000, 14: 2358, 15: 3000, 42: 3000, 43: 3000, 45: 3000; quit 31: 601, 34: 601 | 884-4096 MB | 0 | Quit 31 and 34 exited cleanly. Seed 65: exit 70 at step 964 (hang, hang-stacks); seed 14: stopped at step 2358 (draw-failures); seed 42: hang, hang-stacks; seed 45: hang, hang-stacks |
 | b8ad56e81 (= final minus undo coalescing and the recovery dialog, which monkey runs never open) | default 11, 41, 44 × 3000; zoom 64: 2414 | default 1487-1701 MB; seed 64: 4096 MB | 0 | Seed 64 ended at the 3.5 GB resident watchdog (step 2413), after two 11 s hangs (rapid_shortcut) |
 | 4f1768c82 (no preview cap) | default 1, 3, 5 × 3000; quit 31-34 × 601 | 1505-1927 MB | 0 | Quit 32 and 33 exited cleanly; 31 and 34 ran out of the run's 12-minute budget at their quit step |
 | 46190058f (frozen, 27 commits earlier) | default 1, 3, 4, 5, 11-15, 41-45 (36,000 + 2,358 + 1,730); zoom 61-63 × 2500, 64: 149, 65: 964 | default 1974-2590 MB; zoom up to 4028 MB | **1** (seed 64) | Seed 64's OOM is fixed by b8ad56e81. The IndexError in seeds 5, 41 and 63 is fixed by acb8c0fbc. Seed 45: 30 s hang in undo_all. Seed 14: drawing failures from hostile HPGL previews |
 
-Steps on the final head: 16,166. With the steps on b8ad56e81
+Steps on the final head: 33,024. With the steps on b8ad56e81
 (11,414) and 4f1768c82 (11,404), the release-candidate line has
-38,984 steps. The 50,000-step gate on one revision was
+55,842 steps. The 50,000-step gate on one revision was
 not reached on the final head.
 
 **The creep.** Seed 64's lowest RSS per 150 steps climbed:
@@ -560,6 +567,15 @@ Those objects are small:
 - RSS rose by 250 MB over the 4 cycles while the heap in use rose by 36 MB.
 - A malloc_trim gave back 144 MB of it, and recycling the thread pools
   another 58 MB.
+
+The default profile creeps too, without huge documents. In seed 42
+(documents of at most 150 shapes) the lowest RSS climbed:
+329 → 638 → 788 → 844 → 940 → 1181 → 1449 → 1600 MB over 3,000 steps,
+with a peak of 3480 MB.
+
+Every import adds an asset that the document keeps after its shapes are
+deleted: seed 64 had 88 assets at step 2377. Whether that asset library is
+part of the creep was not measured.
 
 So most of what stays is memory the allocators keep after a peak. Which
 allocator holds the bulk (glibc, pymalloc arenas, or raygeo's mimalloc, as
@@ -704,9 +720,9 @@ Its text is in `reviews/codex-delta.txt`.
   - A Save after Restore can overwrite another instance's save, as any Save
     can.
 - **Main-loop hangs of 11-30 s in long sessions** (pre-existing structure):
-  - Where: monkey seeds 45 (undo_all) and 65 (empty_doc_ops, on the final
-    head as on the frozen head). Both main threads were in
-    `asset_browser._sync_cards`.
+  - Where: monkey seeds 45 (undo_all), 65 (empty_doc_ops, on the final
+    head as on the frozen head) and 42 (an import adding an asset). All
+    three main threads were in `asset_browser._sync_cards`.
   - Cause: `_sync_cards` takes every asset card out of the grid and puts
     it back on each stock-related document change. A composite undo or a
     paste of thousands of shapes calls it many times. `fix/ui-polish` has
