@@ -400,3 +400,76 @@ async def test_flip_of_many_groups_walks_the_items_once(
     doc_editor.transform.flip_horizontal(pieces[::5])
 
     assert scans.count <= 1
+
+
+def _boxes_between_squares(editor, boxes=3, size=4):
+    """Squares with Group containers of `size` squares between them."""
+    layer = editor.doc.active_layer
+    found = []
+    for b in range(boxes):
+        layer.add_child(_square(10 * b, 0, f"before{b}"))
+        box = Group(name=f"box{b}")
+        layer.add_child(box)
+        for k in range(size):
+            box.add_child(_square(10 * b + k, 5, f"box{b}.{k}"))
+        found.append(box)
+    layer.add_child(_square(0, 20, "last"))
+    editor.history_manager.clear()
+    return found
+
+
+@pytest.mark.asyncio
+async def test_ungroup_of_several_containers_then_undo(doc_editor):
+    boxes = _boxes_between_squares(doc_editor)
+    _round_trip(doc_editor, lambda: doc_editor.group.ungroup_items(boxes))
+
+
+@pytest.mark.asyncio
+async def test_ungroup_of_several_containers_is_one_announcement(
+    doc_editor,
+):
+    boxes = _boxes_between_squares(doc_editor)
+    layer = doc_editor.doc.active_layer
+    sent = _Announcements(doc_editor.doc)
+
+    freed = doc_editor.group.ungroup_items(boxes)
+
+    sent.stop()
+    assert len(freed) == 12
+    mine = [name for who, name, _kw in sent if who is layer]
+    assert sorted(mine) == ["descendant_added", "descendant_removed"]
+
+
+@pytest.mark.asyncio
+async def test_ungroup_of_a_container_and_one_inside_it_then_undo(
+    doc_editor,
+):
+    """Both levels at once: the inner one is ungrouped where the outer
+    one left it, as when they are done one after the other."""
+    boxes = _boxes_between_squares(doc_editor, boxes=2)
+    outer, other = boxes
+    inner = Group(name="inner")
+    outer.add_child(inner, index=1)
+    for k in range(3):
+        inner.add_child(_square(50 + k, 50, f"inner.{k}"))
+    inner.matrix = Matrix.translation(4, 2)
+    outer.matrix = Matrix.rotation(30)
+    doc_editor.history_manager.clear()
+    layer = doc_editor.doc.active_layer
+    world = {wp.uid: wp.get_world_transform() for wp in layer.all_workpieces}
+
+    _round_trip(
+        doc_editor,
+        lambda: doc_editor.group.ungroup_items([inner, outer, other]),
+    )
+
+    doc_editor.history_manager.redo()
+    names = [c.name for c in layer.get_content_items()]
+    assert names[:7] == [
+        "before0", "box0.0", "inner.0", "inner.1", "inner.2", "box0.1",
+        "box0.2",
+    ]  # fmt: skip
+    assert not any(isinstance(c, Group) for c in layer.children)
+    assert len(layer.all_workpieces) == len(world)
+    for wp in layer.all_workpieces:
+        assert wp.get_world_transform().is_close(world[wp.uid])

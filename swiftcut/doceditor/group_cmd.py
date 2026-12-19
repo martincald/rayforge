@@ -117,7 +117,13 @@ class _CreateGroupCommand(Command):
 
 
 class _UngroupCommand(Command):
-    """An undoable command to dissolve one or more Groups."""
+    """
+    An undoable command to dissolve one or more Groups: each one's
+    children take its place in its parent, in order. The groups that
+    share a parent leave it in one pass and their children join it in
+    one (one announcement each), and undo puts every group back at its
+    index.
+    """
 
     def __init__(
         self,
@@ -127,24 +133,18 @@ class _UngroupCommand(Command):
         precalculated_matrices: dict[str, dict[str, Matrix]] | None = None,
     ):
         super().__init__(name)
-        self.groups_to_ungroup = list(groups_to_ungroup)
+        self.groups_to_ungroup = list(dict.fromkeys(groups_to_ungroup))
         self.pipeline = pipeline
         self._precalculated_matrices = precalculated_matrices
-        self._undo_data = []
-        for group in self.groups_to_ungroup:
-            if group.parent:
-                self._undo_data.append(
-                    {
-                        "group_uid": group.uid,
-                        "group_matrix": group.matrix.copy(),
-                        "parent": group.parent,
-                        "group_index": group.parent.children.index(group),
-                        "children": list(group.children),
-                        "child_matrices": {
-                            c.uid: c.matrix.copy() for c in group.children
-                        },
-                    }
-                )
+        # Per parent, in the order done: the parent, then each group's
+        # index in it, the group, its matrix, its children and their
+        # matrices before the ungroup.
+        self._undo_data: list[
+            tuple[
+                DocItem,
+                list[tuple[int, Group, Matrix, list[DocItem], list[Matrix]]],
+            ]
+        ] = []
 
     @staticmethod
     def _calculate_ungroup_transforms(
@@ -163,72 +163,95 @@ class _UngroupCommand(Command):
             )
         return new_child_matrices
 
+    def _new_matrices(self, group: Group) -> dict[str, Matrix] | None:
+        if self._precalculated_matrices:
+            return self._precalculated_matrices.get(group.uid)
+        # Ungroup computes the matrices from the tree as it is.
+        assert group.parent is not None
+        parent_inv = group.parent.get_world_transform().invert()
+        return _UngroupCommand._calculate_ungroup_transforms(group, parent_inv)
+
     def execute(self) -> None:
         """Performs the ungrouping operation."""
+        self._undo_data = []
         with self.pipeline.paused():
-            for group in self.groups_to_ungroup:
-                parent = group.parent
-                if not parent:
-                    continue
+            remaining = [g for g in self.groups_to_ungroup if g.parent]
+            while remaining:
+                # The groups in the first one's parent, as it is now: a
+                # group in a group being ungrouped is in the next round.
+                parent = remaining[0].parent
+                assert parent is not None
+                batch = [g for g in remaining if g.parent is parent]
+                remaining = [g for g in remaining if g.parent is not parent]
+                self._ungroup_in(parent, batch)
 
-                try:
-                    group_index = parent.children.index(group)
-                except ValueError:
-                    continue  # Should not happen
+    def _ungroup_in(self, parent: DocItem, groups: list[Group]) -> None:
+        moves = []
+        for group in groups:
+            matrices = self._new_matrices(group)
+            if matrices is not None:
+                moves.append((group, matrices))
+        if not moves:
+            return
+        dissolved = {id(group) for group, _m in moves}
+        placed: list[tuple[int | None, DocItem]] = []
+        position = 0
+        for child in parent.children:
+            if id(child) not in dissolved:
+                position += 1
+                continue
+            for grandchild in child.children:
+                placed.append((position, grandchild))
+                position += 1
 
-                children_to_move = list(group.children)
+        record = []
+        for group, matrices in moves:
+            children = list(group.children)
+            record.append(
+                (
+                    group,
+                    group.matrix.copy(),
+                    children,
+                    [c.matrix.copy() for c in children],
+                )
+            )
+            # Set new matrices before reparenting
+            for child in children:
+                child.matrix = matrices[child.uid]
 
-                if self._precalculated_matrices:
-                    if group.uid not in self._precalculated_matrices:
-                        continue
-                    new_child_matrices = self._precalculated_matrices[
-                        group.uid
-                    ]
-                else:
-                    # Ungroup computes the matrices from the tree as it is.
-                    parent_inv = parent.get_world_transform().invert()
-                    new_child_matrices = (
-                        _UngroupCommand._calculate_ungroup_transforms(
-                            group, parent_inv
-                        )
-                    )
-
-                # Set new matrices before reparenting
-                for child in children_to_move:
-                    child.matrix = new_child_matrices[child.uid]
-
-                parent.remove_child(group)
-                parent.add_children(children_to_move, index=group_index)
+        indices = parent.detach_children([group for group, _m in moves])
+        for group, _matrix, children, _old in record:
+            group.detach_children(children)
+        parent.insert_children(placed)
+        self._undo_data.append(
+            (
+                parent,
+                sorted(
+                    ((i, *r) for i, r in zip(indices, record)),
+                    key=lambda entry: entry[0],
+                ),
+            )
+        )
 
     def undo(self) -> None:
         """Reverts the ungrouping by re-creating the original groups."""
         with self.pipeline.paused():
-            for data in reversed(self._undo_data):
-                parent = data["parent"]
-                group_index = data["group_index"]
-                children = data["children"]
-                group = next(
-                    (
-                        g
-                        for g in self.groups_to_ungroup
-                        if g.uid == data["group_uid"]
-                    ),
-                    None,
+            for parent, entries in reversed(self._undo_data):
+                freed = []
+                for _i, group, group_matrix, children, matrices in entries:
+                    group.matrix = group_matrix
+                    for child, matrix in zip(children, matrices):
+                        child.matrix = matrix
+                    freed.extend(children)
+                # The children stay in the document: they move back
+                # into their groups without being announced as gone.
+                parent.remove_children(freed)
+                for _i, group, _m, children, _old in entries:
+                    group.set_children(children)  # Fast: it starts empty
+                parent.insert_children(
+                    [(i, group) for i, group, _m, _c, _old in entries]
                 )
-                if not group:
-                    continue
-
-                # Restore matrices first
-                group.matrix = data["group_matrix"]
-                for child in children:
-                    child.matrix = data["child_matrices"][child.uid]
-
-                # Move children from parent back into the group
-                parent.remove_children(children)
-                group.set_children(children)  # Fast, as group starts empty
-
-                # Add group back to its parent and restore its matrix
-                parent.add_child(group, index=group_index)
+            self._undo_data = []
 
 
 class GroupCmd:
