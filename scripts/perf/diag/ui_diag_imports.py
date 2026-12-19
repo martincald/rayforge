@@ -138,6 +138,7 @@ def main():
             "files": [f.name for f in chosen],
             "answered": answered,
             "workpieces": on_main(lambda: len(editor.doc.all_workpieces)),
+            "held": on_main(memattr.app_holders, editor),
             **memattr.brief(snap),
         }
         result["rounds"].append(rec)
