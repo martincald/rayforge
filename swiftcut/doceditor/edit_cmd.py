@@ -19,8 +19,10 @@ from ..core.item_group import (
 )
 from ..core.stock import StockItem
 from ..core.undo import (
+    AddItemsCommand,
     ChangePropertyCommand,
     ListItemCommand,
+    RemoveItemsCommand,
     ReorderListCommand,
 )
 from ..core.workflow import Workflow
@@ -211,20 +213,15 @@ class EditCmd:
                 uid_map,
             )
             grouped = {uid for g in new_groups for uid in g.member_uids}
+            placements = []
             for new_item in newly_pasted_items:
                 layer = target_layer
                 if new_item.uid in grouped:
                     layer = self._source_layer(
                         source_layers.get(new_item.uid), target_layer
                     )
-                command = ListItemCommand(
-                    owner_obj=layer,
-                    item=new_item,
-                    undo_command="remove_child",
-                    redo_command="add_child",
-                    name=_("Paste item"),
-                )
-                t.execute(command)
+                placements.append((layer, new_item))
+            t.execute(AddItemsCommand(placements))
             self._add_groups(t, new_groups)
 
         # Increment counter for the *next* paste
@@ -259,6 +256,7 @@ class EditCmd:
         grouped = {uid for g in sources for uid in g.member_uids}
 
         with history.transaction(_("Duplicate item(s)")) as t:
+            placements = []
             for item in top_level_items:
                 new_item = item.duplicate()
                 newly_duplicated_items.append(new_item)
@@ -273,15 +271,8 @@ class EditCmd:
                     )
                 else:
                     owner = target_layer
-
-                command = ListItemCommand(
-                    owner_obj=owner,
-                    item=new_item,
-                    undo_command="remove_child",
-                    redo_command="add_child",
-                    name=_("Duplicate item"),
-                )
-                t.execute(command)
+                placements.append((owner, new_item))
+            t.execute(AddItemsCommand(placements))
             self._add_groups(t, copy_groups(sources, uid_map))
 
         return newly_duplicated_items
@@ -315,15 +306,7 @@ class EditCmd:
                 for asset in assets:
                     self._editor.doc.add_asset(asset)
 
-            for item in items:
-                command = ListItemCommand(
-                    owner_obj=target_layer,
-                    item=item,
-                    undo_command="remove_child",
-                    redo_command="add_child",
-                    name=_("Add item"),
-                )
-                t.execute(command)
+            t.execute(AddItemsCommand((target_layer, item) for item in items))
         return items
 
     def remove_items(
@@ -339,6 +322,7 @@ class EditCmd:
         top_level_items = self._get_top_level_items(items)
 
         with history.transaction(_(transaction_name)) as t:
+            to_remove = []
             for item in top_level_items:
                 if not item.parent:
                     logger.warning(
@@ -346,15 +330,9 @@ class EditCmd:
                         "has no parent."
                     )
                     continue
-
-                command = ListItemCommand(
-                    owner_obj=item.parent,
-                    item=item,
-                    undo_command="add_child",
-                    redo_command="remove_child",
-                    name=_("Remove item"),
-                )
-                t.execute(command)
+                to_remove.append(item)
+            if to_remove:
+                t.execute(RemoveItemsCommand(to_remove))
 
     def clear_all_items(self):
         """

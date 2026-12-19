@@ -75,11 +75,14 @@ class TransformCmd:
         changed = {item.uid for item, _old, _new in changes}
         done: set[str] = set()
         followers = []
+        content = None  # walked once, when a first group needs it
         for item, old_matrix, new_matrix in changes:
             top = groups.top_of(item.uid)
             if top is None or top.uid in done:
                 continue
             done.add(top.uid)
+            if content is None:
+                content = groups.content()
             parent_world = (
                 item.parent.get_world_transform()
                 if item.parent
@@ -88,7 +91,7 @@ class TransformCmd:
             delta = (parent_world @ new_matrix) @ (
                 parent_world @ old_matrix
             ).invert()
-            for member in groups.items_of(top):
+            for member in groups.items_of(top, content):
                 if member.uid in changed:
                     continue
                 new_world = delta @ member.get_world_transform()
@@ -117,11 +120,14 @@ class TransformCmd:
         a group's items in the list is its anchor."""
         groups = self._editor.doc.item_groups
         done: set[str] = set()
+        content = None  # walked once, when a first group needs it
         for item in items:
             if item.uid in done:
                 continue
             if propagate and groups.top_of(item.uid) is not None:
-                moved = groups.closure([item])
+                if content is None:
+                    content = groups.content()
+                moved = groups.closure([item], content)
             else:
                 moved = [item]
             done.update(member.uid for member in moved)

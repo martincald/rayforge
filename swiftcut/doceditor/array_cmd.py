@@ -20,7 +20,7 @@ from raygeo.geo.types import Rect
 from ..core.group import Group
 from ..core.item import DocItem
 from ..core.item_group import AddItemGroupCommand, copy_groups, map_copy_uids
-from ..core.undo import ListItemCommand
+from ..core.undo import AddItemsCommand
 from ..core.workpiece import WorkPiece
 from .array import ArrayParams, make_array_strategy
 from .layout.base import LayoutStrategy
@@ -137,33 +137,32 @@ class ArrayCmd:
         groups = self._editor.doc.item_groups
         sources = groups.contained(item.uid for item in top_level)
 
-        with history.transaction(_("Create Array")) as t:
-            for delta in deltas:
-                if _is_identity(delta):
-                    # The original selection occupies this cell.
-                    continue
-                uid_map: dict[str, str] = {}
-                for item in top_level:
-                    layer = _get_item_layer(item)
-                    if layer is None:
-                        logger.warning(
-                            "Item '%s' has no layer; skipping.", item.name
-                        )
-                        continue
-                    copy = self._make_copy_at_delta(item, delta)
-                    cmd = ListItemCommand(
-                        owner_obj=layer,
-                        item=copy,
-                        undo_command="remove_child",
-                        redo_command="add_child",
-                        name=_("Create array copy"),
+        placements = []
+        new_groups = []
+        for delta in deltas:
+            if _is_identity(delta):
+                # The original selection occupies this cell.
+                continue
+            uid_map: dict[str, str] = {}
+            for item in top_level:
+                layer = _get_item_layer(item)
+                if layer is None:
+                    logger.warning(
+                        "Item '%s' has no layer; skipping.", item.name
                     )
-                    t.execute(cmd)
-                    created.append(copy)
-                    map_copy_uids(item, copy, uid_map)
-                # Each instance of a group is a group of its own.
-                for group in copy_groups(sources, uid_map):
-                    t.execute(AddItemGroupCommand(groups, group))
+                    continue
+                copy = self._make_copy_at_delta(item, delta)
+                placements.append((layer, copy))
+                created.append(copy)
+                map_copy_uids(item, copy, uid_map)
+            # Each instance of a group is a group of its own.
+            new_groups.extend(copy_groups(sources, uid_map))
+
+        with history.transaction(_("Create Array")) as t:
+            if placements:
+                t.execute(AddItemsCommand(placements))
+            for group in new_groups:
+                t.execute(AddItemGroupCommand(groups, group))
         return created
 
     @staticmethod

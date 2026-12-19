@@ -3,6 +3,8 @@ selection that grows or shrinks by a few items connects and disconnects
 those few, not every item it holds.
 """
 
+import weakref
+
 import pytest
 
 from swiftcut.core.workpiece import WorkPiece
@@ -35,15 +37,20 @@ def panel_and_items(ui_context_initializer, ui_task_mgr, monkeypatch):
     editor.cleanup()
 
 
+def _resolve(receiver):
+    # The parent's own receivers are plain references, the panel's weak.
+    return receiver() if isinstance(receiver, weakref.ref) else receiver
+
+
 def _connected(item, panel):
     return (
         item.updated.receivers_for(item) is not None
         and any(
-            r() == panel._on_item_data_changed
+            _resolve(r) == panel._on_item_data_changed
             for r in item.updated.receivers.values()
         )
         and any(
-            r() == panel._on_item_data_changed
+            _resolve(r) == panel._on_item_data_changed
             for r in item.transform_changed.receivers.values()
         )
     )

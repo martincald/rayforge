@@ -4,7 +4,7 @@ import logging
 import uuid
 import weakref
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -526,6 +526,47 @@ class DocItem(ABC):
         self._ns_pending = True
         self._notify_parent_natural_changed()
 
+    def _natural_size_children_added(self, added: Sequence[DocItem]):
+        """As _natural_size_child_added for each, in one pass."""
+        if not self._ns_cache_usable(len(self.children) - len(added)):
+            self._recalculate_natural_size()
+            return
+        if self._ns_pending:
+            self._flush_natural_size()
+        bounds = self._ns_bounds
+        for child in added:
+            ext = self._child_extent(child)
+            self._ns_extents[child] = ext
+            bounds = self._union_extent(bounds, ext)
+        self._ns_bounds = bounds
+        self._set_natural_from_bounds()
+        self._notify_parent_natural_changed()
+
+    def _natural_size_children_removed(self, removed: Sequence[DocItem]):
+        """As _natural_size_child_removed for each, in one pass."""
+        extents = self._ns_extents
+        if not self._ns_cache_usable(len(self.children) + len(removed)) or (
+            any(child not in extents for child in removed)
+        ):
+            self._recalculate_natural_size()
+            return
+        b = self._ns_bounds
+        shrinks = False
+        for child in removed:
+            ext = extents.pop(child)
+            if ext is None or (
+                b is not None
+                and ext[0] > b[0]
+                and ext[1] > b[1]
+                and ext[2] < b[2]
+                and ext[3] < b[3]
+            ):
+                continue
+            shrinks = True
+        if shrinks:
+            self._ns_pending = True
+            self._notify_parent_natural_changed()
+
     def _ns_child_changed(self):
         """A child may now have another bbox: the cache is stale."""
         if self._ns_pending:
@@ -701,6 +742,91 @@ class DocItem(ABC):
         )
         self._disconnect_child_signals(child)
         self._natural_size_child_removed(child)
+
+    def _bulk_ok(self, children: Sequence[DocItem]) -> bool:
+        """
+        Whether the children can join or leave in one pass: not when a
+        subclass's add_child / remove_child wires some of them up.
+        """
+        cls = type(self)
+        return (
+            cls.add_child is DocItem.add_child
+            and cls.remove_child is DocItem.remove_child
+        )
+
+    def detach_children(self, children: Sequence[DocItem]) -> list[int]:
+        """
+        Removes the children (all of them this item's, each once) as
+        remove_child does each, in one pass. Announces them in one
+        descendant_removed, `origins` in the order given (a Doc.batch
+        holds it like any other). Returns each one's index before the
+        removal, which insert_children puts it back at.
+        """
+        if not children:
+            return []
+        at = {id(child): i for i, child in enumerate(self.children)}
+        indices = [at[id(child)] for child in children]
+        if not self._bulk_ok(children):
+            for child in children:
+                self.remove_child(child)
+            return indices
+        gone = set(indices)
+        self.children[:] = [
+            c for i, c in enumerate(self.children) if i not in gone
+        ]
+        for child in children:
+            child.parent = None
+        self._send_bubbled(
+            self.descendant_removed,
+            origin=children[-1],
+            parent_of_origin=self,
+            origins=tuple(children),
+        )
+        for child in children:
+            self._disconnect_child_signals(child)
+        self._natural_size_children_removed(children)
+        return indices
+
+    def insert_children(
+        self, placed: Sequence[tuple[int | None, DocItem]]
+    ) -> None:
+        """
+        Adds children in one pass as add_child(child, index) does each
+        in turn, for (index, child) pairs in increasing index order, an
+        index of None (append) last. A child in a parent already leaves
+        it first. Announces them in one descendant_added, `origins` in
+        the order given.
+        """
+        if not placed:
+            return
+        children = [child for _index, child in placed]
+        if any(child.parent is not None for child in children) or (
+            not self._bulk_ok(children)
+        ):
+            for index, child in placed:
+                self.add_child(child, index)
+            return
+        merged: list[DocItem] = []
+        old = iter(self.children)
+        for index, child in placed:
+            while index is None or len(merged) < index:
+                nxt = next(old, None)
+                if nxt is None:
+                    break
+                merged.append(nxt)
+            merged.append(child)
+        merged.extend(old)
+        self.children[:] = merged
+        for child in children:
+            child.parent = self
+            self._connect_child_signals(child)
+        self._natural_size_children_added(children)
+        self._send_bubbled(
+            self.descendant_added,
+            origin=children[-1],
+            parent_of_origin=self,
+            origins=tuple(children),
+        )
 
     def add_children(
         self, children_to_add: Iterable[DocItem], index: int | None = None
@@ -898,13 +1024,23 @@ class DocItem(ABC):
             doc.send_bubbled(self, signal, kwargs)
 
     def _connect_child_signals(self, child: DocItem):
-        child.updated.connect(self._on_child_updated)
-        child.transform_changed.connect(self._on_child_transform_changed)
-        child.descendant_added.connect(self._on_descendant_added)
-        child.descendant_removed.connect(self._on_descendant_removed)
-        child.descendant_updated.connect(self._on_descendant_updated)
+        # Plain references: the child holds its parent already (parent),
+        # and every way out disconnects it. A weak connection costs a
+        # WeakMethod and its callbacks for each of the six, about 6.6 KB
+        # per item and most of the time an undo of a delete takes.
+        child.updated.connect(self._on_child_updated, weak=False)
+        child.transform_changed.connect(
+            self._on_child_transform_changed, weak=False
+        )
+        child.descendant_added.connect(self._on_descendant_added, weak=False)
+        child.descendant_removed.connect(
+            self._on_descendant_removed, weak=False
+        )
+        child.descendant_updated.connect(
+            self._on_descendant_updated, weak=False
+        )
         child.descendant_transform_changed.connect(
-            self._on_descendant_transform_changed
+            self._on_descendant_transform_changed, weak=False
         )
 
     def _disconnect_child_signals(self, child: DocItem):

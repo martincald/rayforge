@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from gettext import gettext as _
 from typing import (
@@ -308,6 +308,7 @@ class Doc(DocItem):
         the latest origin and an `origins` tuple of all of them. An
         import of 300 pieces is one descendant_added, not 300, each of
         which redrew, re-laid out and re-measured the whole document.
+        The groups' `changed` (ItemGroups) is sent once, after them.
         The history runs every command in one (HistoryManager.batch).
         """
         self._batch_depth += 1
@@ -319,6 +320,7 @@ class Doc(DocItem):
                 batched, self._batched = self._batched, {}
                 for signal, (sender, kwargs, origins) in batched.items():
                     signal.send(sender, **kwargs, origins=tuple(origins))
+                self.item_groups.flush_changed()
 
     def send_bubbled(self, sender: DocItem, signal: Signal, kwargs: dict):
         """
@@ -418,6 +420,15 @@ class Doc(DocItem):
                 self._on_layer_per_step_transformer_changed
             )
         super().remove_child(child)
+
+    def _bulk_ok(self, children: Sequence[DocItem]) -> bool:
+        # add_child / remove_child above wire up a Layer only.
+        cls = type(self)
+        return (
+            cls.add_child is Doc.add_child
+            and cls.remove_child is Doc.remove_child
+            and not any(isinstance(c, Layer) for c in children)
+        )
 
     def set_children(self, new_children: Iterable[DocItem]):
         new_children_list = list(new_children)

@@ -4,7 +4,7 @@ import random
 import pytest
 from blinker import Signal
 
-from swiftcut.shared.util.signals import SenderSignal
+from swiftcut.shared.util.keyed_signal import KeyedSignal
 
 
 class Receiver:
@@ -29,7 +29,7 @@ def test_a_receiver_that_goes_leaves_no_trace(how):
     # What made File > New quadratic: blinker kept an emptied set for
     # every sender ever connected, and visited them all for each
     # receiver that went.
-    signal, receivers = _per_sender(SenderSignal, 50)
+    signal, receivers = _per_sender(KeyedSignal, 50)
     for i, receiver in enumerate(receivers):
         signal.disconnect(receiver.on, sender=f"uid-{i}")
     del receiver
@@ -43,7 +43,7 @@ def test_a_receiver_that_goes_leaves_no_trace(how):
 
 
 def test_a_receiver_that_dies_visits_only_its_own_senders():
-    signal, receivers = _per_sender(SenderSignal, 200)
+    signal, receivers = _per_sender(KeyedSignal, 200)
     visited = []
 
     class Counting(dict):
@@ -68,7 +68,7 @@ def test_it_reaches_the_receivers_blinker_reaches():
     senders = [f"uid-{i}" for i in range(12)]
     pool = [Receiver() for _ in range(8)]
     pairs = {}
-    for cls in (Signal, SenderSignal):
+    for cls in (Signal, KeyedSignal):
         signal = cls()
         got = []
         rng.seed(7)
@@ -92,10 +92,10 @@ def test_it_reaches_the_receivers_blinker_reaches():
                     )
                 )
         pairs[cls] = got
-    assert pairs[Signal] == pairs[SenderSignal]
+    assert pairs[Signal] == pairs[KeyedSignal]
 
 
 def test_send_reaches_a_receiver_for_its_sender_only():
-    signal, receivers = _per_sender(SenderSignal, 3)
+    signal, receivers = _per_sender(KeyedSignal, 3)
     signal.send("uid-1")
     assert [r.calls for r in receivers] == [[], ["uid-1"], []]

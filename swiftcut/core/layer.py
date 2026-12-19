@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 import math
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from gettext import gettext as _
 from typing import (
     Any,
@@ -216,6 +216,15 @@ class Layer(DocItem):
                     self._on_workflow_post_transformer_changed
                 )
         super().remove_child(child)
+
+    def _bulk_ok(self, children: Sequence[DocItem]) -> bool:
+        # add_child / remove_child above wire up a Workflow only.
+        cls = type(self)
+        return (
+            cls.add_child is Layer.add_child
+            and cls.remove_child is Layer.remove_child
+            and not any(isinstance(c, Workflow) for c in children)
+        )
 
     def set_children(self, new_children: Iterable[DocItem]):
         # Disconnect any existing workflow signal handlers

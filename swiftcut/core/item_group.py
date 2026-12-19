@@ -55,7 +55,9 @@ class ItemGroups:
     A document's groups, in order. A member item is looked up by its uid
     among the layers' content items, so one moved to another layer
     stays in its group, and one deleted drops out of it until an undo
-    brings it back. `changed` is sent after every change.
+    brings it back. `changed` is sent after every change; while the
+    document batches (Doc.batch: every command, undo and redo), once,
+    when the batch ends.
     """
 
     def __init__(self, doc: Doc):
@@ -63,6 +65,10 @@ class ItemGroups:
         self._groups: list[ItemGroup] = []
         # The group each member uid is in.
         self._parents: dict[str, ItemGroup] = {}
+        # Whether a uid is a member of two groups (only a loaded file
+        # can say so): the later group holds it, as _reindex builds.
+        self._overlap = False
+        self._changed_pending = False
         self.changed = Signal()
 
     def __iter__(self) -> Iterator[ItemGroup]:
@@ -89,12 +95,20 @@ class ItemGroups:
             self._groups.append(group)
         else:
             self._groups.insert(index, group)
-        self._reindex()
+        for uid in group.member_uids:
+            self._parents[uid] = group
+        self._changed()
 
     def remove(self, group: ItemGroup) -> None:
         """Removes a group; its members are in no group afterwards."""
         self._groups.remove(group)
-        self._reindex()
+        if self._overlap:
+            self._reindex()
+            return
+        for uid in group.member_uids:
+            if self._parents.get(uid) is group:
+                del self._parents[uid]
+        self._changed()
 
     def update(
         self,
@@ -118,7 +132,21 @@ class ItemGroups:
         self._parents = {
             uid: group for group in self._groups for uid in group.member_uids
         }
+        members = sum(len(group.member_uids) for group in self._groups)
+        self._overlap = len(self._parents) != members
+        self._changed()
+
+    def _changed(self) -> None:
+        if self._doc._batch_depth:
+            self._changed_pending = True
+            return
         self.changed.send(self)
+
+    def flush_changed(self) -> None:
+        """Sends the change a batch held back (Doc.batch, at its end)."""
+        if self._changed_pending:
+            self._changed_pending = False
+            self.changed.send(self)
 
     def parent_of(self, uid: str) -> ItemGroup | None:
         """The group that holds uid (an item's or a group's), if any."""
@@ -198,12 +226,16 @@ class ItemGroups:
             found.setdefault(id(unit), unit)
         return list(found.values())
 
-    def closure(self, items: Iterable[DocItem]) -> list[DocItem]:
+    def closure(
+        self,
+        items: Iterable[DocItem],
+        content: dict[str, DocItem] | None = None,
+    ) -> list[DocItem]:
         """
         The items, then every other item of their outermost groups,
         each once: what moves when the items move.
         """
-        content = self._content()
+        content = self._content() if content is None else content
         found: dict[str, DocItem] = {}
         tops: list[ItemGroup] = []
         for item in items:
