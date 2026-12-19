@@ -295,6 +295,8 @@ class ImportDialog(PatchedDialogWindow):
             title=_("Import as"),
             model=Gtk.StringList.new([labels[g] for g in self._groupings]),
             selected=0,
+            # The choice on its own line: beside the title it is cut.
+            use_subtitle=True,
         )
         self.import_as_row.connect(
             "notify::selected", self._on_import_as_changed
@@ -421,7 +423,12 @@ class ImportDialog(PatchedDialogWindow):
             ImporterFeature.DIRECT_VECTOR in self.features
             and switch.get_active()
         )
-        self.trace_group.set_sensitive(not is_direct_import)
+        # Not shown at all while importing vectors: faded settings that
+        # do nothing look like they can be set.
+        self.trace_group.set_visible(
+            ImporterFeature.BITMAP_TRACING in self.features
+            and not is_direct_import
+        )
         self.layers_group.set_sensitive(is_direct_import)
         self.import_as_group.set_visible(
             is_direct_import and self.source_asset is None

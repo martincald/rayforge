@@ -1229,3 +1229,24 @@ class TestAFileThatCannotBeRead:
             assert technical not in banner.get_title()
         assert banner.get_tooltip_text()
         assert not dialog.warning_banner.get_revealed()
+
+
+class TestTheOptionsThatApply:
+    def test_the_choice_has_its_own_line_and_is_not_cut(
+        self, open_dialog, tmp_path
+    ):
+        dialog, _responses = open_dialog(
+            _paths_dxf(tmp_path / "paths.dxf"), DxfImporter
+        )
+        assert dialog.import_as_row.get_use_subtitle()
+
+    def test_trace_settings_are_hidden_while_importing_vectors(
+        self, open_dialog, tmp_path
+    ):
+        dialog, _responses = open_dialog(
+            _two_rects_svg(tmp_path / "two.svg"), SvgImporter
+        )
+        assert dialog.use_vectors_switch.get_active()
+        assert not dialog.trace_group.get_visible()
+        dialog.use_vectors_switch.set_active(False)
+        assert dialog.trace_group.get_visible()
