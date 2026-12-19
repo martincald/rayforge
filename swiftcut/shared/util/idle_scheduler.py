@@ -155,7 +155,8 @@ class IdleScheduler:
             if not jobs:
                 break
             for job in jobs:
-                while self._step(job):
+                # Not a job a unit of another cancelled or replaced.
+                while self._jobs.get(job.key) is job and self._step(job):
                     pass
         if not self._jobs:
             self._set_busy(False)
@@ -237,14 +238,17 @@ class IdleScheduler:
         return True
 
     def _dispatch(self) -> bool:
-        deadline = self._clock() + self.budget_s
+        start = self._clock()
+        deadline = start + self.budget_s
+        # Calls go first, for half the budget at most while jobs wait: a
+        # steady stream of them (pipeline results) leaves the jobs the
+        # other half.
+        calls_until = start + self.budget_s / 2
         counts: dict[Hashable, int] = {}
         while True:
-            # Calls first: they are short (a pipeline result, a machine
-            # callback, a task's end) and none waits behind a job.
-            while self._run_call():
-                if self._clock() >= deadline:
-                    return self._rearm()
+            until = calls_until if self._jobs else deadline
+            while self._clock() < until and self._run_call():
+                pass
             keys = list(self._jobs)
             ran = False
             for _ in range(len(keys)):
@@ -260,9 +264,13 @@ class IdleScheduler:
                 ran = True
                 if self._clock() >= deadline:
                     return self._rearm()
-                if self._calls:
+                if self._calls and self._clock() < calls_until:
                     break
             if not ran:
+                # No job could go on (none left, or all at their slice
+                # limit): the calls may have the rest of the budget.
+                while self._clock() < deadline and self._run_call():
+                    pass
                 return self._rearm()
 
     def _rearm(self) -> bool:

@@ -174,3 +174,46 @@ def test_calls_go_before_the_next_unit_of_a_job():
     sched.call_soon(log.append, ("call", 0))
     _iterate()
     assert log[5] == ("call", 0)
+
+
+def test_a_stream_of_calls_leaves_the_jobs_half_the_budget():
+    sched = IdleScheduler(budget_s=0.008, clock=_Clock(0.001))
+    log = []
+
+    def again(n):
+        log.append(("call", n))
+        sched.call_soon(again, n + 1)  # a call that never runs out
+
+    sched.submit("job", _job(log, "job", 10), 10)
+    sched.call_soon(again, 0)
+    _iterate()
+    sched.cancel("job")
+    sched.reset()
+
+    assert ("job", 0) in log
+
+
+def test_flush_skips_a_job_cancelled_by_another():
+    sched = IdleScheduler(budget_s=1.0, clock=_Clock(0.0001))
+    log = []
+
+    class Plain:
+        """An iterator without close()."""
+
+        def __iter__(self):
+            return self
+
+        def __next__(self):
+            log.append("b")
+            raise StopIteration
+
+    def first():
+        log.append("a")
+        sched.cancel("b")
+        yield
+
+    sched.submit("a", first(), 1, tag="t")
+    sched.submit("b", Plain(), 1, tag="t")
+    sched.flush("t")
+
+    assert log == ["a"] and not sched.busy
