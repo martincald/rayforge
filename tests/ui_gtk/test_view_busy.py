@@ -1,0 +1,139 @@
+"""While the canvas makes many elements in idle slices the document is
+busy, like while the pipeline works, and an action on a selection
+still waiting for its elements acts on all of it."""
+
+import time
+from unittest.mock import patch
+
+import pytest
+from gi.repository import Adw, GLib
+from raygeo.geo import Geometry
+
+from swiftcut.core.workpiece import WorkPiece
+from swiftcut.ui_gtk.canvas2d.elements.workpiece import WorkPieceElement
+from swiftcut.ui_gtk.mainwindow import MainWindow
+
+pytestmark = pytest.mark.ui
+
+MANY = 300
+
+
+def _iterate(duration=0.2):
+    ctx = GLib.main_context_default()
+    end = time.monotonic() + duration
+    while time.monotonic() < end:
+        while ctx.pending():
+            ctx.iteration(False)
+        time.sleep(0.01)
+
+
+@pytest.fixture
+def win(ui_context_initializer, request):
+    class TestApp(Adw.Application):
+        def do_activate(self):
+            self.win = MainWindow(application=self)
+            self.win.set_default_size(1280, 800)
+
+    test_name = request.node.name.replace("_", "-")
+    app = TestApp(application_id=f"org.swiftcut.swiftcut.test.{test_name}")
+    app.register(None)
+    app.activate()
+    window = app.win
+    window.present()
+    _iterate(0.5)
+    yield window
+    window.doc_editor.cleanup()
+    window.destroy()
+    app.quit()
+    _iterate()
+
+
+def _pieces(n):
+    wps = []
+    for i in range(n):
+        geo = Geometry()
+        geo.move_to(0.0, 0.0)
+        geo.line_to(1.0, 0.0)
+        geo.line_to(1.0, 1.0)
+        geo.close_path()
+        wp = WorkPiece(name=f"s{i}")
+        wp._edited_boundaries = geo
+        wp.set_size(4, 4)
+        wp.pos = (5 * (i % 30), 5 * (i // 30))
+        wps.append(wp)
+    return wps
+
+
+def _element_count(win):
+    return sum(
+        isinstance(e, WorkPieceElement)
+        for e in win.surface.root.get_all_children_recursive()
+    )
+
+
+def test_the_editor_is_busy_until_every_element_is_made(win):
+    from swiftcut.shared.util.idle_scheduler import idle_scheduler
+
+    editor = win.doc_editor
+    editor.doc.active_layer.add_children(_pieces(MANY))
+
+    assert idle_scheduler.busy and editor.is_processing
+    ctx = GLib.main_context_default()
+    deadline = time.monotonic() + 30
+    while idle_scheduler.busy:
+        assert time.monotonic() < deadline
+        ctx.iteration(False)
+    assert _element_count(win) == MANY
+    assert editor._busy_task_count == 0
+
+
+def test_an_action_acts_on_the_whole_selection_still_coming(win):
+    from swiftcut.shared.util.idle_scheduler import idle_scheduler
+
+    editor = win.doc_editor
+    layer = editor.doc.active_layer
+    wps = _pieces(MANY)
+    layer.add_children(wps)
+    win.surface.select_items(wps)
+    # A slice makes (and selects) some of the elements, and the next
+    # refresh of the actions enables Remove.
+    while not win.surface.get_selected_elements():
+        GLib.main_context_default().iteration(False)
+    win._update_actions_and_ui()
+    assert idle_scheduler.busy, "the elements are still coming"
+    assert win.action_manager.get_action("remove").get_enabled()
+    entries = len(editor.history_manager.undo_stack)
+
+    win.activate_action("win.remove", None)
+
+    assert layer.get_content_items() == []
+    assert len(editor.history_manager.undo_stack) == entries + 1
+
+
+def test_a_project_is_built_in_the_background(win, tmp_path):
+    """
+    Opening a project reads and builds its document in a task: the
+    window keeps running meanwhile, then the document replaces the
+    current one and its elements come in slices.
+    """
+    from swiftcut.shared.tasker import task_mgr
+
+    editor = win.doc_editor
+    editor.doc.active_layer.add_children(_pieces(MANY))
+    path = tmp_path / "many.ryp"
+    assert editor.file.save_project_to_path(path)
+    _iterate()
+    old_doc = editor.doc
+
+    with patch.object(win.project_cmd, "add_to_recent_manager"):
+        win.load_project(path)
+        assert editor.doc is old_doc, "built in the background"
+        assert task_mgr.has_tasks(), "shown as a task"
+        deadline = time.monotonic() + 30
+        while editor.doc is old_doc or _element_count(win) < MANY:
+            assert time.monotonic() < deadline
+            GLib.main_context_default().iteration(False)
+
+    assert editor.file_path == path
+    assert len(editor.doc.all_workpieces) == MANY
+    assert _element_count(win) == MANY

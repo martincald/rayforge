@@ -768,9 +768,10 @@ def test_run_again_loads_then_starts_through_machine_send(
     ):
         send.set_enabled(True)
         run_again.emit("clicked")
+        # The project is built in the background, then Start follows.
+        _wait(lambda: sends)
         assert editor.file_path is None
         assert editor.doc.active_layer.name == "again"
-        _wait(lambda: sends)
         _pump(0.3)
 
     assert sends == [None]

@@ -1443,19 +1443,65 @@ class FileCmd:
         With untitled, the document opens as a copy: no file path, so
         a save asks where, and the file read is never written over.
         """
+        return self._load_project(
+            file_path, untitled, lambda: self._build_project_doc(file_path)
+        )
+
+    def load_project_in_background(
+        self,
+        file_path: Path,
+        then: Callable[[bool], None],
+        untitled=False,
+    ):
+        """
+        Loads a .ryp project like load_project_from_path, without
+        freezing the window: the file is read and its document built in
+        a background task (reading and building 3000 shapes takes
+        longer than a quarter second); the document replaces the
+        current one on the main thread, and then(success) runs there.
+        A load asked for while one is building replaces it; then is
+        not called for the replaced one.
+        """
+        if not file_path.exists():
+            then(self._load_project(file_path, untitled, None))
+            return
+
+        def when_done(task):
+            if task.is_cancelled() or task.get_status() == "canceled":
+                return
+            # task.result raises what reading and building raised.
+            then(self._load_project(file_path, untitled, task.result))
+
+        self._task_manager.run_thread(
+            self._build_project_doc,
+            file_path,
+            key="load-project",
+            when_done=when_done,
+        )
+
+    def _build_project_doc(self, file_path: Path):
+        """Reads a .ryp project file and builds its document."""
+        from ..core.doc import Doc
+
+        file_content = self._read_project_content(file_path)
+        doc_dict = json.loads(file_content)
+        return Doc.from_dict(doc_dict)
+
+    def _load_project(self, file_path: Path, untitled, build):
+        """
+        Replaces the current document with the one build() gives (it
+        may raise what reading and building the file raises), and
+        reports what the load found.
+        """
         try:
             if not file_path.exists():
                 msg = _("File not found: {name}").format(name=file_path.name)
                 self._editor.notification_requested.send(self, message=msg)
                 return False
 
-            file_content = self._read_project_content(file_path)
-            doc_dict = json.loads(file_content)
-
             from ..core.asset import UnknownAsset
-            from ..core.doc import Doc
 
-            new_doc = Doc.from_dict(doc_dict)
+            new_doc = build()
 
             self._editor.set_doc(new_doc)
             self._editor.set_file_path(None if untitled else file_path)
