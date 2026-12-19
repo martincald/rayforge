@@ -62,6 +62,8 @@ class RowSync:
         self._make_row = make_row
         self._on_removed = on_removed
         self.rows: dict[Hashable, Gtk.ListBoxRow] = {}
+        # Rows taken out by a removal of most rows, to be put back.
+        self._detached: dict[Hashable, Gtk.ListBoxRow] = {}
         # The keys of the rows, in the list box's order.
         self._order: list[Hashable] = []
 
@@ -72,19 +74,38 @@ class RowSync:
         have no row.
         """
         wanted = {key: n for n, key in enumerate(keys)}
+        for key in [k for k in self._detached if k not in wanted]:
+            row = self._detached.pop(key)
+            if self._on_removed is not None:
+                self._on_removed(key, row)
         kept = [key for key in self._order if key in wanted]
         stay = _stable([wanted[key] for key in kept])
         moved = {key for i, key in enumerate(kept) if i not in stay}
         gone = [
             key for key in self._order if key not in wanted or key in moved
         ]
-        for key in gone:
-            row = self.rows.pop(key)
-            self.listbox.remove(row)
-            if self._on_removed is not None:
-                self._on_removed(key, row)
-        if gone:
-            self._order = [key for key in self._order if key in self.rows]
+        if len(gone) > len(self._order) - len(gone):
+            # Most rows go: all of them at once, in one call, and the
+            # rows kept are put back (each removal alone is a call into
+            # GTK, thousands of them for a delete all).
+            self.listbox.remove_all()
+            detached = {
+                key: self.rows[key] for key in self._order if key in wanted
+            }
+            for key in gone:
+                if key not in detached and self._on_removed is not None:
+                    self._on_removed(key, self.rows[key])
+            self.rows = {}
+            self._order = []
+            self._detached.update(detached)
+        else:
+            for key in gone:
+                row = self.rows.pop(key)
+                self.listbox.remove(row)
+                if self._on_removed is not None:
+                    self._on_removed(key, row)
+            if gone:
+                self._order = [key for key in self._order if key in self.rows]
         missing = sum(1 for key in keys if key not in self.rows)
         work = self._fill(list(keys))
         if missing <= INLINE_UNITS:
@@ -103,7 +124,7 @@ class RowSync:
             if key in self.rows:
                 pos += 1
                 continue
-            row = self._make_row(key)
+            row = self._detached.pop(key, None) or self._make_row(key)
             if row is None:
                 continue
             self.listbox.insert(row, pos)
@@ -111,16 +132,6 @@ class RowSync:
             self._order.insert(pos, key)
             pos += 1
             yield
-
-    def clear(self) -> None:
-        """Removes every row (and drops pending slices)."""
-        idle_scheduler.cancel(self)
-        for key in self._order:
-            row = self.rows.pop(key)
-            self.listbox.remove(row)
-            if self._on_removed is not None:
-                self._on_removed(key, row)
-        self._order = []
 
     def cancel(self) -> None:
         """Drops the pending slices, keeping the rows made."""

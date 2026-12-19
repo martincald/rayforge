@@ -199,16 +199,11 @@ class LayersTab(Gtk.Box):
         return list(self._selected_items)
 
     def get_ordered_items(self) -> list:
-        items = []
-        for col in self._columns:
-            child = col.listbox.get_first_child()
-            while child:
-                if isinstance(child, Gtk.ListBoxRow):
-                    item = col._row_items.get(child)
-                    if item:
-                        items.append(item)
-                child = child.get_next_sibling()
-        return items
+        """
+        Every layer card's items in order: the layers', also those
+        whose rows are still being made.
+        """
+        return [item for col in self._columns for item in col._ordered_items]
 
     def _on_add_clicked(self, button):
         self.editor.layer.add_layer_and_set_active()
