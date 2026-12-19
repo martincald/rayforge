@@ -491,3 +491,16 @@ def test_an_item_placed_twice_is_added_once_where_first_placed():
     assert other.get_content_items() == []
     cmd.undo()
     assert layer.get_content_items() == []
+
+
+@pytest.mark.asyncio
+async def test_a_shape_listed_twice_is_split_once(doc_editor):
+    layer = doc_editor.doc.active_layer
+    shape = _many_paths(4)
+    layer.add_child(shape)
+    doc_editor.history_manager.clear()
+
+    pieces = doc_editor.group.ungroup_items([shape, shape])
+
+    assert len(pieces) == 4
+    assert layer.get_content_items() == pieces

@@ -155,10 +155,13 @@ class SplitCmd:
         newly_created_items: list[DocItem] = []
         originals: list[DocItem] = []
         placements: list[tuple[DocItem, DocItem]] = []
+        split_ids: set[int] = set()
         for item in items:
             parent = item.parent
             if not isinstance(item, WorkPiece) or not parent:
                 continue
+            if id(item) in split_ids:
+                continue  # listed twice: split once
 
             fragments = strategy.calculate_fragments(item)
             new_pieces = item.apply_split(fragments, drop_dust=drop_dust)
@@ -169,6 +172,7 @@ class SplitCmd:
                 continue
 
             originals.append(item)
+            split_ids.add(id(item))
             for piece in new_pieces:
                 # Assign a unique ID to each new piece
                 piece.uid = str(uuid.uuid4())
