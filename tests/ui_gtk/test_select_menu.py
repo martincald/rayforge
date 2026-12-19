@@ -58,7 +58,12 @@ def win(ui_context_initializer, request):
             self.win.set_default_size(1280, 800)
 
     test_name = request.node.name.replace("_", "-")
-    app = TestApp(application_id=f"org.swiftcut.swiftcut.test.{test_name}")
+    # The process id keeps two runs on one session bus (other agents,
+    # a stuck earlier run) from sharing the name: the second would hand
+    # activate() to the first and never get its window.
+    app = TestApp(
+        application_id=f"org.swiftcut.swiftcut.test.p{os.getpid()}.{test_name}"
+    )
     app.register(None)
     app.activate()
     window = app.win
