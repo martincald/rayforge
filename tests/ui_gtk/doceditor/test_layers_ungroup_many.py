@@ -16,7 +16,7 @@ from swiftcut.doceditor.array import (
     GridArrayParams,
 )
 from swiftcut.doceditor.editor import DocEditor
-from swiftcut.ui_gtk.doceditor import groups_column, layer_column, row_sync
+from swiftcut.ui_gtk.doceditor import groups_column, layer_column
 from swiftcut.ui_gtk.doceditor.layers_tab import LayersTab
 
 pytestmark = pytest.mark.ui
@@ -100,6 +100,8 @@ def test_ungroup_into_hundreds_makes_each_row_once(
 @pytest.fixture
 def syncs(monkeypatch):
     """Every row sync of a card, in either column."""
+    from swiftcut.ui_gtk.doceditor import row_sync
+
     made = []
     real = row_sync.RowSync.sync
 
