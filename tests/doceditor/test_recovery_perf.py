@@ -1,12 +1,15 @@
 """
-The recovery snapshot does not stall the main thread: at 3000 shapes
-(the bench's fixture, imported as separate shapes) the main-thread step
-takes well under the 50 ms gate, and while the worker writes the main
-thread is never kept waiting for the interpreter lock that long.
+The recovery snapshot does not stall the main thread: its capture runs
+in slices of about SLICE_S, and while the worker writes the main thread
+is never kept waiting for the interpreter lock for the 50 ms gate.
 
-The gate is 50 ms: no run may reach it, and the median must stay
-under two thirds of it, so a loaded machine (wall times +-30 %) does
-not make the tests flaky. Run with -s to see the numbers.
+In the default suite, at 3000 shapes (the bench's fixture, imported as
+separate shapes), the slices are gated on their main-thread CPU time,
+which a loaded machine does not inflate as it does wall time. The wall
+time gates (slices at 3000 and 10000 shapes, gaps while writing, large
+images) are stress tests: ``pytest -m stress -n 0 <this file>``. Their
+gate is 50 ms: no run may reach it, and the median must stay under two
+thirds of it. Run with -s to see the numbers.
 """
 
 import asyncio
@@ -77,12 +80,8 @@ def _longest_main_thread_gap(work) -> float:
     return worst * 1000
 
 
-@pytest_asyncio.fixture(params=[N, 10000], ids=lambda n: f"n{n}")
-async def big_editor(
-    request, doc_editor, task_mgr, tmp_path, test_machine_and_config
-):
-    n = request.param
-    machine, _config = test_machine_and_config
+async def _with_shapes(doc_editor, task_mgr, tmp_path, machine, n):
+    """The editor with the bench's fixture of n shapes imported."""
     machine.set_axis_extents(*scaling_fixture.BED_MM)
     dxf = tmp_path / "shapes.dxf"
     scaling_fixture.make_dxf(dxf, n)
@@ -99,6 +98,62 @@ async def big_editor(
     return doc_editor
 
 
+@pytest_asyncio.fixture
+async def shapes_editor(
+    doc_editor, task_mgr, tmp_path, test_machine_and_config
+):
+    machine, _config = test_machine_and_config
+    return await _with_shapes(doc_editor, task_mgr, tmp_path, machine, N)
+
+
+@pytest_asyncio.fixture(params=[N, 10000], ids=lambda n: f"n{n}")
+async def big_editor(
+    request, doc_editor, task_mgr, tmp_path, test_machine_and_config
+):
+    machine, _config = test_machine_and_config
+    return await _with_shapes(
+        doc_editor, task_mgr, tmp_path, machine, request.param
+    )
+
+
+@pytest.mark.asyncio
+async def test_snapshot_capture_slices_in_cpu_time(shapes_editor):
+    """
+    Each slice ends once SLICE_S of wall time is spent, after the unit
+    in hand, so its CPU time stays under twice that however loaded the
+    machine (the whole capture at once: 17-30 ms); and the slices make
+    the whole document.
+    """
+    doc = shapes_editor.doc
+    budget_ms = recovery.SLICE_S * 1000
+    longest, recorded, counts = [], [], []
+    for _ in range(5):
+        sliced = recovery.SlicedCapture(shapes_editor)
+        cpu = []
+        done = False
+        while not done:
+            start = time.thread_time()
+            done = sliced.step()
+            cpu.append((time.thread_time() - start) * 1000)
+        assert sliced.restarts == 0 and sliced.complete
+        longest.append(max(cpu))
+        recorded.append(sliced.longest_slice_cpu_s * 1000)
+        counts.append(sliced.slices)
+    print(
+        f"\nslices at N={N}: longest in CPU time "
+        f"{[round(t, 1) for t in longest]} ms (the longest by wall time: "
+        f"{[round(t, 1) for t in recorded]} ms), slices {counts}"
+    )
+    assert min(counts) > 1
+    assert max(longest) < 2 * budget_ms
+    assert max(recorded) < 2 * budget_ms
+    assert sliced.result is not None
+    assert recovery.encode(sliced.result[0]) == recovery.encode(
+        recovery.freeze(doc.to_dict())
+    )
+
+
+@pytest.mark.stress
 @pytest.mark.asyncio
 async def test_snapshot_capture_slices(big_editor):
     """
@@ -138,6 +193,7 @@ async def test_snapshot_capture_slices(big_editor):
     assert restarted < LIMIT_MS
 
 
+@pytest.mark.stress
 @pytest.mark.asyncio
 async def test_snapshot_write_does_not_hold_the_main_thread(
     big_editor, tmp_path
@@ -168,6 +224,7 @@ async def test_snapshot_write_does_not_hold_the_main_thread(
     store.finish()
 
 
+@pytest.mark.stress
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mib", [8, 32, 96])
 async def test_snapshot_with_a_large_embedded_image(doc_editor, tmp_path, mib):
