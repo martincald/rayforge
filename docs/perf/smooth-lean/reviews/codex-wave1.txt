@@ -1,0 +1,121 @@
+codex
+1. HIGH — Restoring an old snapshot can overwrite a newer real project.
+
+swiftcut/doceditor/recovery.py:914–918
+swiftcut/ui_gtk/project_cmd.py:166–175
+swiftcut/doceditor/file_cmd.py:119–130
+
+Sequence: Instance A snapshots unsaved changes to project X. Instance B saves a newer version of X. A crashes. On restart, the user accepts recovery and subsequently presses Ctrl+S.
+
+Recovery reinstates X as the editor's writable file path without checking whether X changed since the snapshot. Ordinary Save opens X in ZIP write mode, truncating the newer project without an overwrite prompt.
+
+Consequence: Permanent loss of the newer saved project. The same problem occurs if another application or a synchronization service updates X after the snapshot.
+
+Confidence: Confirmed by reading the complete restore and save paths.
+
+
+2. HIGH — Coalescing across a save checkpoint silently defeats both dirty tracking and recovery.
+
+swiftcut/core/undo/history.py:107–117, 284–322
+swiftcut/core/undo/property_cmd.py:54–71
+swiftcut/doceditor/recovery.py:755–765
+
+Sequence: Change a property, save immediately, then change the same property again within the 0.5-second coalescing window. Layer visibility is one concrete example.
+
+The checkpoint references the last command object. Coalescing mutates that object in place, so the history still considers the current state identical to the checkpoint. The editor remains saved, and Autosaver does not schedule a snapshot.
+
+Consequence: The second edit can disappear on New, Open, normal exit, or crash. Undo also crosses the saved state instead of restoring it.
+
+Confidence: Confirmed. The underlying coalescing defect predates this diff, but the new recovery implementation inherits it directly.
+
+
+3. HIGH — A failed asynchronous view render leaks its retained artifact and suppresses retries.
+
+swiftcut/pipeline/view/view_manager.py:440–447, 748–795
+swiftcut/shared/tasker/task.py:156–173
+
+Sequence: A visible workpiece requests a view. The manager records the wanted key and retains the source handle. The render task fails, for example because the native renderer raises or bitmap allocation fails. Its completion callback reaches task.result().
+
+Task.result() raises for a failed task. The callback exits before releasing task_source_handle. It also leaves the wanted key registered. Subsequent requests for the same source and context return immediately.
+
+Consequence: The artifact remains retained even after ordinary cleanup releases the manager's ownership. The canvas can remain blank or display an old bitmap indefinitely until something changes the request key. Repeated failures accumulate leaked artifacts precisely when memory is already under pressure.
+
+Confidence: Confirmed for a failed task reaching the completion callback.
+
+
+4. HIGH — Removing a step leaves its previous operations visible on grouped workpieces.
+
+swiftcut/ui_gtk/canvas2d/elements/layer.py:363–383
+swiftcut/ui_gtk/canvas2d/elements/workpiece.py:1392–1405, 1619–1629
+swiftcut/ui_gtk/canvas2d/elements/group.py:127–133
+
+Sequence: Group two workpieces, let their operations finish rendering, then delete the workflow's only step.
+
+LayerElement._sync_steps collects only immediate WorkPieceElement children when clearing the removed step's surfaces. The grouped workpieces are children of GroupElement. StepElement.remove disconnects its visibility listener, and the subsequent visibility broadcast covers only surviving steps.
+
+The nested workpieces therefore retain their existing clean composites. Drawing continues to paint those composites without rebuilding them against the empty workflow.
+
+Consequence: The resting canvas can show laser operations that no longer exist in the workflow. This is particularly misleading when the user checks the preview before sending a job.
+
+Confidence: Confirmed for the grouped, single-step case. The direct-child cleanup omission also exists in the previous implementation.
+
+
+5. MEDIUM — Deleted workflow steps retain their full source artifacts outside the render budget.
+
+swiftcut/ui_gtk/canvas2d/elements/workpiece.py:362–392, 1392–1405, 1490–1493
+swiftcut/ui_gtk/canvas2d/elements/layer.py:371–383
+
+Sequence: Generate a large engraving step, wait for its artifacts, delete the step, then repeat with newly created steps on the same workpieces.
+
+The element stores each WorkPieceArtifact in _artifact_cache under its step UID. The model's persistent _view_cache also references that dictionary. Removing a step clears its Cairo surfaces but never removes the corresponding artifact entry. Releasing the pipeline and ViewManager handles consequently does not release the artifact itself.
+
+Consequence: Each deleted step can leave its complete operations data resident for every affected workpiece. The global LRU cannot reclaim these references. Rebuilding the element copies them back from the model.
+
+Confidence: Confirmed. Full workpiece invalidation clears the dictionary, but ordinary step deletion does not.
+
+
+6. MEDIUM — A completed base render can repopulate the cache after its element has been detached.
+
+swiftcut/ui_gtk/canvas/element.py:479–491
+swiftcut/ui_gtk/canvas2d/elements/workpiece.py:480–521, 1329–1341
+
+Sequence: A background base render finishes and passes its generation check. Before its GLib idle callback runs, the user deletes, regroups, or replaces the document containing that workpiece. Teardown drops the old render. The queued _apply_surface callback then executes on the detached element.
+
+The callback does not recheck generation or canvas membership before writing the model cache and registering the surface under ("base", uid). If a replacement element already registered its own surface under that UID, RenderBudget.put replaces its accounting without invoking the previous drop callback.
+
+Consequence: A detached element can restore obsolete cache contents, and the replacement element can retain a surface that the budget no longer accounts for. With undo or rapid regrouping, an old surface can also become the model's hydration source.
+
+Confidence: Confirmed for late cache insertion. The visible stale-pixel outcome depends on callback ordering and subsequent hydration.
+
+
+7. MEDIUM — Restoring recovery after choosing Save for an untitled document silently abandons the restore operation.
+
+swiftcut/ui_gtk/recovery_offer.py:95–104
+swiftcut/ui_gtk/project_cmd.py:166–195
+
+Sequence: The recovery offer appears while the current document has unsaved changes and no file path. The user chooses Restore, then Save in the unsaved-changes dialog.
+
+on_save_project starts the asynchronous Save As dialog. The recovery callback immediately checks editor.is_saved, finds it false, and returns. Completing Save As never resumes restore_now.
+
+Consequence: The user successfully saves the current document but never receives the requested recovered document. The candidate remains claimed until shutdown and can be offered again on the next launch.
+
+Confidence: Confirmed by the asynchronous dialog control flow.
+
+
+8. MEDIUM — Moving a group between layers can retain obsolete per-step artifacts indefinitely.
+
+swiftcut/doceditor/layer_cmd.py:83–91
+swiftcut/pipeline/pipeline.py:288–298, 321–327
+swiftcut/pipeline/view/view_manager.py:217–241
+swiftcut/core/doc.py:321–326
+
+Sequence: Generate operations for a group on layer A. Move the group to layer B, which has different workflow steps, through the batched history command.
+
+At batch announcement time the group already belongs to B. The container-removal cleanup in both Pipeline and ViewManager checks only whether each workpiece UID still exists anywhere in the document. Every moved workpiece passes that test. Neither cleanup verifies that the old (workpiece UID, step UID) pair is still valid.
+
+Consequence: The old layer's source artifacts remain retained alongside the new layer's artifacts. Moving groups through multiple layers with distinct workflows accumulates obsolete handle pairs that bitmap eviction cannot reclaim.
+
+Confidence: Confirmed for the removal and retention paths. The new batched announcement timing makes the workpieces live in their destination when cleanup runs.
+
+
+Review scope: Read-only source review of 37cf2b47d against fix/ui-polish. No files were modified and no runtime tests were run. I did not establish a direct change to Ruida job bytes.

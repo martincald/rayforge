@@ -114,3 +114,50 @@ undo_job_bytes: equal at 1000 and 3000.
 - Wave 2 launched: P3-A, P3-B from 30b3a1d26; P1-N (File > New memory,
   auto_layout tree peak) and P2-R (P2/P4 stalls, add-tabs-cardinal
   hang) from 6a3e0bbbc.
+
+## Merged head 6a3e0bbbc measurements (lead, shared machine with 4 agents)
+- rd_sha256 at 100/300/1000/3000 identical to many-shapes-baseline.json
+  (7167d957 / 31b867e3 / 5cc37154 / 70b727a9). undo_job_bytes equal at
+  all four N (delete+undo, group+ungroup+undo).
+- Memory scenario (zoom_sweep, file_new), cgroup 6G:
+  300: zoom peak 505 MB (before 2578), after New 446 vs fresh 321 = 1.39x
+  3000: zoom peak 790 MB (before 12851), after New 656 vs 323 = 2.03x
+  10000: zoom peak 1603 MB (before OOM at 28 GB), after New 1125 = 3.48x
+  Peaks met; File > New ratio missed (P1-N).
+- Monkey smoke under 4G (--sim): seed 44 done 600 steps, peak 2738 MB,
+  oom 0; seed 1 stopped by the monkey's 3500 MB watchdog at step 386
+  (peak 3594, oom 0): creep 384 -> 1941 MB over 360 steps with <= 82
+  shapes, import_many of 772 shapes +1076 MB that stays after the doc
+  empties (sent to P1-N). Seed 61 zoom 400 steps done, peak 2434, oom 0,
+  one hang: add-tabs-cardinal at 1000 shapes, 11 s (sent to P2-R).
+
+## Codex adversarial review of the wave-1 merge (lead launched)
+- `codex exec -s read-only` (default Codex model, not Astra) on
+  `git diff fix/ui-polish..37cf2b47d -- swiftcut`; 8 findings, saved in
+  docs/perf/smooth-lean/reviews/codex-wave1.txt: 4 HIGH (recovery restores
+  a stale path and a later Save overwrites a newer file; coalescing into
+  the save checkpoint hides a change from dirty tracking and recovery
+  (pre-existing); failed view render leaks its handle and blocks retries;
+  removing a step leaves ops on grouped workpieces (pre-existing)), 4
+  MEDIUM (deleted step's artifacts kept outside the budget; late base
+  render after detach re-registers under the uid; Restore lost after Save
+  As on an untitled doc; moved group keeps old (wp, step) handles).
+- Sent to package CX (sl/cx from 37cf2b47d): reproduce each with a test,
+  fix the confirmed ones; lead decisions on 1, 2, 7 in brief_cx.md.
+
+## PAUSED 2026-12-19 04:15 EST: account usage limit (resets 05:30 EST)
+All wave-2 agents stopped by the lead mid-work. Their worktrees keep
+their work; none of it is reviewed or merged:
+- sl-p3a (P3-A run bitmaps): 0 commits, 5 dirty files (MIN_UNITS step).
+- sl-p3b (P3-B layered textures): 0 commits, 5 dirty (canvas tests next).
+- sl-p1n (P1-N memory after New): 1 diag commit 56dfba3f6, 4 dirty
+  (release-on-close in ImportDialog in progress).
+- sl-p2r (P2-R stalls): 3 commits (tabs one undo step 18c46f560, rows
+  marked by change b3e61c6ee, tab lookup c7ef7e6ec), 2 dirty;
+  add-tabs-cardinal 19.2 s -> 3.0 s at 1000 but 26.6 s at 3000: another
+  quadratic term left.
+- sl-cx (Codex findings): 0 commits, nothing written yet.
+Next: resume each agent (or redo in its worktree), merge P3 winner,
+P1-N, P2-R, CX; full suite + all UI files; serial before/after bench;
+monkey campaign >= 50k steps under 4G; Codex review of the final diff;
+Astra vs Fable review; SMOOTH_AND_LEAN_REPORT.md + STATUS.md.
