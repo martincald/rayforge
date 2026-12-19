@@ -368,7 +368,11 @@ def answer_dialogs(r):
         if too_young(d):
             continue
         try:
-            if kind.endswith("MessageDialog"):
+            # The unsaved-changes question is an Adw.AlertDialog: closed
+            # without an answer it gives its close response, Cancel, so a
+            # quit never went through and the quit profile never reached
+            # a clean exit.
+            if kind.endswith(("MessageDialog", "AlertDialog")):
                 ids = [
                     i
                     for i in ("cancel", "scale", "discard", "save", "close")
@@ -376,6 +380,10 @@ def answer_dialogs(r):
                 ]
                 rid = r.choice(ids) if ids and r.random() < 0.7 else None
                 d.response(rid or d.get_close_response())
+                if kind.endswith("AlertDialog"):
+                    # response() only announces the answer; a button
+                    # click also closes the dialog.
+                    d.force_close()
             elif hasattr(d, "_on_import_clicked") and r.random() < 0.6:
                 d._on_import_clicked(None)
             elif hasattr(d, "force_close"):
