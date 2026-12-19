@@ -131,8 +131,10 @@ Never invent opcodes or byte layouts.
     one worker per core, at most one per 3 GB of RAM and 12; about
     60 s here, 8 GB laptop: 2 workers). `pixi run test -n 0` runs it
     serially (about 280 s). Pass, skip and xfail counts are the same.
-  - Lint without rewriting files (`pixi run lint` reformats the tree,
-    protected paths included): `pixi run python -m ruff check swiftcut
+  - `pixi run lint` is read-only (alias of `lint-check`: ruff format
+    --check, ruff check, flake8, pyflakes, pyright). `pixi run lint-fix`
+    reformats the tree, protected paths included: never run it on a
+    shared tree. Single tool: `pixi run python -m ruff check swiftcut
     tests scripts`; `pixi run python -m pyright`.
   - Headless display: `scripts/with_xvfb.sh <command>` (needs `pixi
     global install xorg-xvfb-server`).

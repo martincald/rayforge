@@ -110,7 +110,11 @@ workdir = "."
 
 [tasks]
 pre-commit-install = "pre-commit install"
-lint = { depends-on = ["ruff", "flake", "pyflakes", "pyright"] }
+# `lint` is read-only (nothing is rewritten). `lint-fix` is the old
+# behaviour: it formats the tree (protected paths included) first.
+lint = { depends-on = ["lint-check"] }
+lint-check = { depends-on = ["format-check", "ruff-check", "flake-check", "pyflakes-check", "pyright-check"] }
+lint-fix = { depends-on = ["ruff", "flake", "pyflakes", "pyright"] }
 update-translations = "bash scripts/update_translations.sh"
 compile-translations = "bash scripts/update_translations.sh --compile-only"
 print-untranslated = "bash scripts/print_untranslated.sh"
@@ -124,6 +128,23 @@ cmd = "bash scripts/clean.sh"
 
 [tasks.format]
 cmd = "ruff format swiftcut tests scripts && ruff check --select I --fix swiftcut tests scripts"
+
+[tasks.format-check]
+cmd = "ruff format --check swiftcut tests scripts && ruff check --select I swiftcut tests scripts"
+
+[tasks.ruff-check]
+cmd = "ruff check swiftcut tests scripts"
+
+[tasks.flake-check]
+cmd = "flake8 --ignore=E127,E128,E121,E123,E126,E203,E226,E24,E704,W503,W504 --builtins=_ swiftcut tests"
+
+[tasks.pyflakes-check]
+env = { PYFLAKES_BUILTINS = "_" }
+cmd = "pyflakes swiftcut tests"
+
+[tasks.pyright-check]
+env = { VIRTUAL_ENV = ".pixi/envs/default" }
+cmd = "pyright"
 
 [tasks.flake]
 depends-on = ["format"]

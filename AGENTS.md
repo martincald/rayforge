@@ -7,7 +7,7 @@
    o `pixi run format`: Apply automatic code formatting
    o `pixi run test`: Run backend tests
    o `pixi run uitest`: Run UI tests
-   o `pixi run lint`. Performs linting and static code analysis
+   o `pixi run lint`. Read-only linting and static code analysis (`lint-check`); `pixi run lint-fix` rewrites files
    o `pixi run print-untranslated list`: List languages with untranslated strings
    o `pixi run print-untranslated <lang>`: Print untranslated strings from po file
 
