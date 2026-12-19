@@ -441,6 +441,29 @@ class TestBySourceReadsTheFilesLayers:
         spec = dialog._get_current_spec()
         assert spec.layer_import_mode is LayerImportMode.FLATTEN
 
+    def test_listing_the_layers_again_keeps_the_mode_row_in_the_dialog(
+        self, open_dialog, tmp_path, capfd
+    ):
+        """
+        The mode row outlives the layer list's expander: it stayed the
+        old expander's child, so the next list could not take it
+        ("adw_expander_row_add_row: gtk_widget_get_parent (child) == NULL").
+        """
+        dialog, _ = open_dialog(
+            _layer_svg(tmp_path / "two.svg", 2), SvgImporter
+        )
+        capfd.readouterr()
+
+        dialog._populate_layers_ui()
+        dialog._populate_layers_ui()
+        _iterate_until_idle()
+
+        assert "adw_expander_row_add_row" not in capfd.readouterr().err
+        assert (
+            dialog.layer_import_mode_row.get_ancestor(Adw.ExpanderRow)
+            is dialog._layers_expander
+        )
+
     def test_other_modes_get_the_rows_back(self, open_dialog, tmp_path):
         dialog, _ = open_dialog(
             _layer_svg(tmp_path / "two.svg", 2), SvgImporter
