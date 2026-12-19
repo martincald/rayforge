@@ -295,8 +295,9 @@ class HistoryManager:
     def set_unreachable_checkpoint(self):
         """
         Makes no state the checkpoint: neither the current one nor any
-        that undo or redo leads to, until set_checkpoint (a document
-        changed outside the history, or never saved as it is now).
+        that undo or redo leads to, until set_checkpoint or clear (which
+        takes the state it leaves as the checkpoint, as always): a
+        document changed outside the history, or never saved as it is.
         """
         self._checkpoint = _NoState()
 
