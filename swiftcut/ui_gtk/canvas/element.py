@@ -35,6 +35,10 @@ MAX_BUFFER_DIM = 8192
 # the process past 30 GB. 16 million pixels (64 MB) is still sharper than
 # the screen shows a single shape at the largest zoom.
 MAX_BUFFER_PIXELS = 4096 * 4096
+# Together the buffers of all the shapes may take this many pixels (2 GB):
+# with 75 shapes at the largest zoom each gets a share, not 64 MB.
+TOTAL_BUFFER_PIXELS = 512 * 1024 * 1024
+MIN_BUFFER_PIXELS = 1024 * 1024
 # An axis whose on-screen extent is smaller than this many pixels is treated
 # as flat for hit-testing, e.g. a perfectly horizontal line has zero height.
 FLAT_HIT_THRESHOLD_PX = 1.0
@@ -368,6 +372,16 @@ class CanvasElement:
         for child in self.children:
             child.trigger_update()
 
+    def _buffer_pixel_budget(self) -> int:
+        """
+        The most pixels this element's buffer may have: its share of
+        TOTAL_BUFFER_PIXELS among the elements of the canvas that have
+        one, between MIN_BUFFER_PIXELS and MAX_BUFFER_PIXELS.
+        """
+        count = self.canvas.buffered_element_count() if self.canvas else 1
+        share = TOTAL_BUFFER_PIXELS // max(1, count)
+        return max(MIN_BUFFER_PIXELS, min(MAX_BUFFER_PIXELS, share))
+
     def _start_update(self) -> bool:
         """
         Submits the rendering task to the background thread pool.
@@ -400,10 +414,9 @@ class CanvasElement:
         unclamped_width = render_width
         render_width = min(render_width, MAX_BUFFER_DIM)
         render_height = min(render_height, MAX_BUFFER_DIM)
-        if render_width * render_height > MAX_BUFFER_PIXELS:
-            shrink = (
-                MAX_BUFFER_PIXELS / (render_width * render_height)
-            ) ** 0.5
+        budget = self._buffer_pixel_budget()
+        if render_width * render_height > budget:
+            shrink = (budget / (render_width * render_height)) ** 0.5
             render_width = max(1, int(render_width * shrink))
             render_height = max(1, int(render_height * shrink))
         # The resolution this render is made for, in pixels per world
