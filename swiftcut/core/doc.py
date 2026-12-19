@@ -430,11 +430,29 @@ class Doc(DocItem):
         return child
 
     def remove_child(self, child: DocItem):
-        if isinstance(child, Layer) and child.workflow:
+        if not isinstance(child, Layer):
+            super().remove_child(child)
+            return
+        if child.workflow:
             child.per_step_transformer_changed.disconnect(
                 self._on_layer_per_step_transformer_changed
             )
+        # The active index follows the removal (whoever removes a layer:
+        # remove_layer, or the undo of a command that added one), set
+        # before the removal is announced: its receivers read
+        # active_layer.
+        layers = self.layers
+        active_changed = False
+        if child in layers:
+            index = layers.index(child)
+            if index == self._active_layer_index:
+                self._active_layer_index = max(0, index - 1)
+                active_changed = True
+            elif index < self._active_layer_index:
+                self._active_layer_index -= 1
         super().remove_child(child)
+        if active_changed:
+            self.active_layer_changed.send(self)
 
     def _bulk_ok(self, children: Sequence[DocItem]) -> bool:
         # add_child / remove_child above wire up a Layer only.
@@ -475,27 +493,10 @@ class Doc(DocItem):
             logger.warning(msg)
             return
 
-        # Safely adjust active layer index before removal
-        old_active_layer = self.active_layer
-        layers_before_remove = self.layers
-        layer_index_to_remove = layers_before_remove.index(layer)
-
-        # Remove the child. This will trigger signals.
+        # remove_child moves the active index: to the layer before a
+        # removed active one (or the first), down by one for a layer
+        # removed before it.
         self.remove_child(layer)
-
-        # After removal, the list of layers is shorter. We need to ensure
-        # _active_layer_index is still valid.
-        if old_active_layer is layer:
-            # The active layer was deleted. Choose the one before it, or 0.
-            new_index = max(0, layer_index_to_remove - 1)
-            self._active_layer_index = new_index
-            self.active_layer_changed.send(self)
-        elif layer_index_to_remove < self._active_layer_index:
-            # A layer before the active one was removed, so the active index
-            # must shift.
-            self._active_layer_index -= 1
-            # The active layer instance hasn't changed, so no change signal
-            # needed.
 
     def set_layers(self, layers: list[Layer]):
         new_layers_list = list(layers)

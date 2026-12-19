@@ -1123,3 +1123,45 @@ def test_a_contour_document_converts_nothing(context_initializer):
     assert step.typelabel == "Cut"
     assert doc.converted_step_types == set()
     assert doc.missing_step_types == set()
+
+
+@pytest.mark.parametrize("batched", [False, True])
+def test_an_active_layer_removed_as_a_child_leaves_a_valid_active_layer(
+    batched,
+):
+    # The undo of an import that added a layer (a ListItemCommand)
+    # removes it with remove_child, not remove_layer: the active index
+    # stayed past the end and every read of active_layer raised
+    # IndexError (monkey seed 5, undo of 'Import illustrator_two_layers').
+    doc = Doc()
+    first = doc.layers[0]
+    added = Layer(name="added")
+    doc.add_child(added)
+    doc.active_layer = added
+    seen = []
+
+    def read_active(sender, **kwargs):
+        seen.append(doc.active_layer)
+
+    doc.descendant_removed.connect(read_active, weak=False)
+    if batched:
+        with doc.batch():
+            doc.remove_child(added)
+    else:
+        doc.remove_child(added)
+
+    assert doc.active_layer is first
+    assert seen and all(layer is first for layer in seen)
+
+
+def test_a_layer_removed_before_the_active_one_keeps_it_active():
+    doc = Doc()
+    first = doc.layers[0]
+    second, third = Layer(name="2"), Layer(name="3")
+    doc.add_child(second)
+    doc.add_child(third)
+    doc.active_layer = third
+    doc.remove_child(first)
+    assert doc.active_layer is third
+    doc.remove_layer(second)
+    assert doc.active_layer is third
