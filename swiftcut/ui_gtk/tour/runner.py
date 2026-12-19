@@ -123,7 +123,8 @@ class TourRunner:
         self.bubble.back_button.connect("clicked", lambda b: self.back())
         self.bubble.skip_button.connect("clicked", lambda b: self.skip())
         self.bubble.next_button.connect("clicked", lambda b: self.next())
-        # Esc ends the tour before anything in the window sees it.
+        # Esc ends the tour, and Enter moves it on, before anything in
+        # the window sees them.
         self.keys = Gtk.EventControllerKey(
             propagation_phase=Gtk.PropagationPhase.CAPTURE
         )
@@ -313,13 +314,28 @@ class TourRunner:
         self._layout = None
 
     def _on_key_pressed(self, controller, keyval, keycode, state) -> bool:
-        # A page the tour is hidden behind keeps its own Esc.
-        if keyval != Gdk.KEY_Escape or self.suspended:
+        # A page the tour is hidden behind keeps its own keys.
+        if self.suspended:
+            return False
+        # Enter is the bubble's Next, not a press of whichever toolbar
+        # button holds the keyboard focus under it; a text field keeps
+        # its Enter.
+        if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            if isinstance(self.win.get_focus(), Gtk.Editable):
+                return False
+            GLib.idle_add(self._next_once)
+            return True
+        if keyval != Gdk.KEY_Escape:
             return False
         # Not from inside the controller's own handler, which skip
         # removes from the window.
         GLib.idle_add(self._skip_once)
         return True
+
+    def _next_once(self) -> bool:
+        if self.active:
+            self.next()
+        return GLib.SOURCE_REMOVE
 
     def _skip_once(self) -> bool:
         self.skip()

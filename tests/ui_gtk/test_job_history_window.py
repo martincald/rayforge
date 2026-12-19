@@ -616,7 +616,7 @@ def test_the_list_shows_the_machines_jobs_newest_first(
 
     rows = _rows(window)
     assert [labels[0] for labels in rows] == ["second", "first"]
-    date = first.date.astimezone().strftime("%Y-%m-%d %H:%M")
+    date = first.date.astimezone().strftime("%Y-%m-%d %H:%M:%S")
     assert rows[1][1] == " · ".join(
         [date, format_clock(125.0), _machine().name]
     )
@@ -719,23 +719,25 @@ def test_load_asks_about_unsaved_changes_then_opens_a_copy(
     load = next(
         w
         for w in _descendants(window.list)
-        if isinstance(w, Gtk.Button) and w.get_label() == "Load"
+        if isinstance(w, Gtk.Button) and w.get_label() == "Open Copy"
     )
 
     with patch.object(
         win.project_cmd,
         "show_unsaved_changes_dialog",
-        side_effect=lambda answer: answer("cancel"),
+        side_effect=lambda answer, **kw: answer("cancel"),
     ) as ask:
         load.emit("clicked")
     ask.assert_called_once()
+    # The prompt names the job that would replace the project.
+    assert "from history" in ask.call_args.kwargs["body"]
     assert editor.doc is before
     assert window.get_visible()
 
     with patch.object(
         win.project_cmd,
         "show_unsaved_changes_dialog",
-        side_effect=lambda answer: answer("discard"),
+        side_effect=lambda answer, **kw: answer("discard"),
     ):
         load.emit("clicked")
     _pump()
@@ -833,14 +835,14 @@ def test_a_job_run_from_the_history_keeps_its_name(
     load = next(
         w
         for w in _descendants(window.list)
-        if isinstance(w, Gtk.Button) and w.get_label() == "Load"
+        if isinstance(w, Gtk.Button) and w.get_label() == "Open Copy"
     )
 
     with (
         patch.object(
             win.project_cmd,
             "show_unsaved_changes_dialog",
-            side_effect=lambda answer: answer("discard"),
+            side_effect=lambda answer, **kw: answer("discard"),
         ),
         _fake_send(win),
     ):

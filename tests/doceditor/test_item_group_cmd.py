@@ -227,3 +227,18 @@ async def test_ungroup_items_outside_a_group_splits_as_before(
     assert len(pieces) == 2
     assert shape not in layer.children
     assert list(doc_editor.doc.item_groups) == [group]
+
+
+@pytest.mark.asyncio
+async def test_a_new_group_never_takes_a_name_in_use(doc_editor: DocEditor):
+    a, b, c, d = _pieces(doc_editor, 0, 0, 0, 0)
+
+    first = doc_editor.group.group_items([a, b])
+    second = doc_editor.group.group_items([c, d])
+    # Group 1 goes; the next group must not repeat "Group 2".
+    doc_editor.group.ungroup_groups([first])
+    third = doc_editor.group.group_items([a, b])
+
+    assert first is not None and second is not None and third is not None
+    names = [g.name for g in doc_editor.doc.item_groups]
+    assert sorted(names) == ["Group 2", "Group 3"]
