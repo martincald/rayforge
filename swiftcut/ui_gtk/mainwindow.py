@@ -1309,6 +1309,8 @@ class MainWindow(Adw.ApplicationWindow):
         Reconnects signal handlers to the new document and updates the UI.
         """
         self._exit_job_preview()
+        # The old document's estimate; the new one sends its own.
+        self._time_estimate_overlay.set_estimated_time(None)
         new_doc = self.doc_editor.doc
 
         # Disconnect from old document signals if they were connected
@@ -1357,6 +1359,15 @@ class MainWindow(Adw.ApplicationWindow):
 
         # Update the UI with the new document's content
         self.on_doc_changed(new_doc)
+
+        # The old document's items are gone from the canvas without a
+        # selection change: the properties panel must not keep them.
+        if self.item_props_widget.items:
+            self._on_selection_changed(
+                self.surface,
+                elements=self.surface.get_selected_elements(),
+                active_element=None,
+            )
 
     def _on_editor_notification(
         self,
