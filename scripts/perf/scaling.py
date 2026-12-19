@@ -62,6 +62,7 @@ ACTIONS = (
     "pan",
     "zoom",
     "zoom_sweep",
+    "pan_zoomed",
     "rubber_band",
     "layer_step_change",
     "layer_hide",

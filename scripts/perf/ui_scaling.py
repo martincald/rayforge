@@ -1246,6 +1246,35 @@ def nudge_repeat():
     return run
 
 
+def shape_targets():
+    """Two shapes to centre on: the one nearest the bed's centre and
+    the first one (a corner of the grid)."""
+    wps = list(editor.doc.all_workpieces)
+    xs = [wp.pos[0] + wp.size[0] / 2 for wp in wps]
+    ys = [wp.pos[1] + wp.size[1] / 2 for wp in wps]
+    mx = (min(xs) + max(xs)) / 2
+    my = (min(ys) + max(ys)) / 2
+    near = min(
+        range(len(wps)),
+        key=lambda i: (xs[i] - mx) ** 2 + (ys[i] - my) ** 2,
+    )
+    return [(xs[near], ys[near]), (xs[0], ys[0])]
+
+
+def center_on(pt):
+    """Pans world point pt to the canvas centre (main thread)."""
+    cx, cy = surface.get_width() / 2.0, surface.get_height() / 2.0
+    for _ in range(6):
+        sx, sy = surface.view_transform.transform_point(pt)
+        dx, dy = sx - cx, sy - cy
+        if abs(dx) < 2 and abs(dy) < 2:
+            return
+        surface._pan_by_scroll_delta(dx, dy)
+        sx2, sy2 = surface.view_transform.transform_point(pt)
+        if (sx2 - cx) ** 2 + (sy2 - cy) ** 2 > dx * dx + dy * dy:
+            surface._pan_by_scroll_delta(-2 * dx, -2 * dy)
+
+
 def zoom_sweep():
     """
     From the whole bed to the highest zoom the canvas allows, doubling
@@ -1273,32 +1302,6 @@ def zoom_sweep():
                 )
         return out
 
-    def targets():
-        """Two shapes to centre on: the one nearest the bed's centre
-        and the first one (a corner of the grid)."""
-        wps = list(editor.doc.all_workpieces)
-        xs = [wp.pos[0] + wp.size[0] / 2 for wp in wps]
-        ys = [wp.pos[1] + wp.size[1] / 2 for wp in wps]
-        mx = (min(xs) + max(xs)) / 2
-        my = (min(ys) + max(ys)) / 2
-        near = min(
-            range(len(wps)),
-            key=lambda i: (xs[i] - mx) ** 2 + (ys[i] - my) ** 2,
-        )
-        return [(xs[near], ys[near]), (xs[0], ys[0])]
-
-    def center_on(pt):
-        cx, cy = surface.get_width() / 2.0, surface.get_height() / 2.0
-        for _ in range(6):
-            sx, sy = surface.view_transform.transform_point(pt)
-            dx, dy = sx - cx, sy - cy
-            if abs(dx) < 2 and abs(dy) < 2:
-                return
-            surface._pan_by_scroll_delta(dx, dy)
-            sx2, sy2 = surface.view_transform.transform_point(pt)
-            if (sx2 - cx) ** 2 + (sy2 - cy) ** 2 > dx * dx + dy * dy:
-                surface._pan_by_scroll_delta(-2 * dx, -2 * dy)
-
     def visible_count():
         w, h = surface.get_width(), surface.get_height()
         count = 0
@@ -1322,7 +1325,7 @@ def zoom_sweep():
         fit()
         levels = []
         zoom = 1.0
-        shapes = on_main(targets)
+        shapes = on_main(shape_targets)
         while True:
             on_main(lambda z=zoom: surface.set_zoom(z))
             reached = on_main(lambda: surface.zoom_level)
@@ -1380,6 +1383,28 @@ def file_new():
             "rss_tree_mb_after_new": rss_tree_mb(),
             "fresh_rss_mb": fresh,
             "after_over_fresh": after / fresh if fresh else None,
+        }
+
+    return run
+
+
+def pan_zoomed():
+    """
+    Zoomed in 32 times on the shape nearest the bed's centre (as
+    zoom_sweep centres), and settled; then the view panned frame by
+    frame as gesture_pan does: the pan's frame stats, and in the
+    record's settled_ms the time until all in view is rendered again.
+    """
+
+    def run():
+        on_main(surface.unselect_all)
+        on_main(lambda: surface.set_zoom(32.0))
+        on_main(lambda: center_on(shape_targets()[0]))
+        settle_quietly()
+        frames = uiperf.drive(surface, gesture_pan, FRAMES, tail_s=0.5)
+        return {
+            "zoom": on_main(lambda: surface.zoom_level),
+            **frame_stats(frames),
         }
 
     return run
@@ -1851,6 +1876,8 @@ def main():
     action("zoom", frames_of(gesture_zoom))
     fit()
     action("zoom_sweep", zoom_sweep(), opt_in=True)
+    fit()
+    action("pan_zoomed", pan_zoomed(), opt_in=True)
     fit()
     action("rubber_band", rubber_band())
     deselect()
