@@ -915,3 +915,87 @@ def test_another_page_hides_the_tour_and_keeps_its_own_esc(main_window):
     assert runner.mask.get_visible() and runner.shield.get_visible()
     assert runner.bubble.get_visible()
     assert win.tour is runner
+
+
+def _shown(runner) -> list[bool]:
+    return [
+        runner.mask.get_visible(),
+        runner.shield.get_visible(),
+        runner.bubble.get_visible(),
+    ]
+
+
+@pytest.mark.ui
+def test_a_dialog_over_the_window_hides_the_tour_until_it_closes(
+    main_window,
+):
+    """
+    The import dialog and the alerts are dialogs inside the window; a
+    modal window is one of its own. The bubble does not float over
+    either, and Esc and Enter are the dialog's.
+    """
+    win = main_window
+    runner = _start(win)
+    assert _shown(runner) == [True, True, True]
+    no_mods = Gdk.ModifierType(0)
+
+    dialog = Adw.AlertDialog(heading="Unsaved Changes")
+    dialog.add_response("cancel", "Cancel")
+    dialog.present(win)
+    _pump(0.3)
+    assert _shown(runner) == [False, False, False]
+    for key in (Gdk.KEY_Escape, Gdk.KEY_Return):
+        assert runner.keys.emit("key-pressed", key, 0, no_mods) is False
+    dialog.force_close()
+    _pump(0.3)
+    assert _shown(runner) == [True, True, True]
+
+    # A window built but not shown yet covers nothing; one hidden on
+    # close no longer does.
+    window = Gtk.Window(transient_for=win, modal=True, hide_on_close=True)
+    _pump(0.3)
+    assert _shown(runner) == [True, True, True]
+    window.present()
+    _pump(0.3)
+    assert _shown(runner) == [False, False, False]
+    window.close()
+    _pump(0.3)
+    assert _shown(runner) == [True, True, True]
+    window.destroy()
+    assert win.tour is runner
+
+
+@pytest.mark.ui
+@pytest.mark.parametrize("which", ["import", "open project"])
+def test_a_file_chooser_hides_the_tour_until_it_answers(main_window, which):
+    """
+    The chooser may be no window of this process (a portal, or the
+    Mac's own panel): the tour hides from the moment it is asked for
+    until it answers, and the answer reaches its callback unchanged.
+    """
+    from swiftcut.ui_gtk.doceditor import file_dialogs
+
+    win = main_window
+    runner = _start(win)
+    answers = []
+
+    def answer(*args):
+        answers.append(args)
+
+    with patch.object(Gtk, "FileDialog") as file_dialog:
+        if which == "import":
+            file_dialogs.show_import_dialog(win, None, answer, "data")
+        else:
+            file_dialogs.show_open_project_dialog(win, answer)
+        _pump(0.3)
+        assert _shown(runner) == [False, False, False]
+
+        chooser = file_dialog.new.return_value
+        (parent, _cancellable, done, data), _kw = chooser.open.call_args
+        assert parent is win
+        done(chooser, "result", data)
+        _pump(0.3)
+
+    expected = "data" if which == "import" else win
+    assert answers == [(chooser, "result", expected)]
+    assert _shown(runner) == [True, True, True]
