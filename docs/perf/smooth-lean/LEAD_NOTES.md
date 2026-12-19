@@ -300,3 +300,26 @@ to 4.7 ms, so 9.6 at 3000 is 2.0x by frame time although both hold the
   tab frames 4 failed / 5 invalidation guards passed.
 - Contract for P3: handles cache the view scale per view_transform
   object (the canvas assigns a new one on zoom/pan/resize).
+
+## P3-B accepted and merged
+- Drag (selection in <= 3 z-order runs): frame p95 at 3000 6-10 ms vs
+  base 59-70 (back to back); at 100 ~5 vs ~9. Ratio 3000/100: 1.39
+  (02b407cd7), 1.45 (A/B on HEAD), 1.90 (final run, heavier load): not
+  reliably within 1.5x although the 3000 value is 6-9x faster than base
+  and the interval p95 holds 60 Hz. Release stall max 67 ms at 1000, 206
+  at 3000: MET. Rubber band 3000/100 4.3 (base 5.9): MISSED (main-window
+  selection handlers 25-45 ms every 0.1 s). Nudge 1.6-2.4 (base 2.5):
+  MISSED (GIL with the pipeline rebuild, O(N) walks per press).
+  Interleaved past 3 runs: direct, p95 69-105 ms (base speed), exact.
+  zoom_sweep 3000 773 MB. rd_sha256 300 identical.
+- Stills: 24/24 default identical (drawn directly). Stepped (layered
+  path): 4_mid_drag identical; 6_mid_drag_all_2x N=300 12472 px, max 96,
+  edges only (offset 16.19 -> 16 device px); lead looked at a 3x crop
+  (docs/perf/smooth-lean/p3b-middrag-crop.png): same positions, edge
+  antialiasing only; a 1 px shift explains far less (53-56k px differ vs
+  5k). Accepted as antialiasing-only per the owner's terms.
+- Pre-existing, documented by a strict xfail: pan/zoom tile frames lay
+  text out 1-2 px off a direct frame at scale 2 (old code too: shots-
+  before have it); fixing it changes 1_fit vs shots-before.
+- Lead probe: test_move_layers 10 failed / 2 guards passed on the head;
+  test_drag_keeps_others_visible 1 failed / 7 passed.
