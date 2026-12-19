@@ -233,11 +233,18 @@ class ViewManager:
         doc = self._pipeline.doc
         if doc is None:
             return
-        live = {wp.uid for wp in doc.all_workpieces}
+        # (workpiece, step) pairs: a group moved to another layer keeps
+        # its workpieces in the document, not their old layer's steps.
+        live = {
+            (wp.uid, step.uid)
+            for wp in doc.all_workpieces
+            if wp.layer and wp.layer.workflow
+            for step in wp.layer.workflow.steps
+        }
         for composite_id in list(
             set(self._view_entries) | set(self._source_artifact_handles)
         ):
-            if composite_id[0] not in live:
+            if composite_id not in live:
                 self._remove_view_entry(composite_id)
 
     def _cleanup_views_for_workpieces(self, workpiece_uids: set[str]):

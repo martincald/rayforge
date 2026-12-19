@@ -300,3 +300,72 @@ class TestPipelineArtifacts:
 
         step = Step(typelabel="test")
         assert pipeline.get_artifact(step, real_workpiece) is None
+
+
+async def _settle(pipeline, task_mgr):
+    deadline = asyncio.get_running_loop().time() + 10.0
+    await asyncio.sleep(0.05)
+    while pipeline.is_busy and asyncio.get_running_loop().time() < deadline:
+        await asyncio.sleep(0.05)
+    await asyncio.to_thread(task_mgr.wait_until_settled, 5000)
+    await asyncio.sleep(0.1)
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("context_initializer")
+async def test_a_group_moved_to_another_layer_gives_up_the_old_steps(
+    doc, task_mgr, context_initializer, contour_step_class
+):
+    """
+    Codex finding 8: a group moved to a layer with other steps, by the
+    batched history command. The removal is announced after the move,
+    so its workpieces were all still in the document, and the old
+    (workpiece, step) artifacts stayed retained by the pipeline and the
+    view manager for the rest of the session. Undo brings them back.
+    """
+    from swiftcut.core.group import Group
+    from swiftcut.core.layer import Layer
+    from swiftcut.doceditor.layer_cmd import MoveItemsLayerCommand
+    from swiftcut.pipeline.view.view_manager import ViewManager
+
+    layer_a = doc.active_layer
+    step_a = contour_step_class.create(context_initializer)
+    layer_a.workflow.add_step(step_a)
+    layer_b = Layer("B")
+    doc.add_layer(layer_b)
+    layer_b.workflow.set_steps([])
+    step_b = contour_step_class.create(context_initializer)
+    layer_b.workflow.add_step(step_b)
+    helper = TestPipelineArtifacts()
+    wp = WorkPiece(name="grouped.svg")
+    helper._setup_doc_with_workpiece(doc, wp)
+    group = Group(name="g")
+    layer_a.add_child(group)
+    group.add_child(wp)
+
+    store = context_initializer.artifact_store
+    pipeline = Pipeline(doc, task_mgr, store, context_initializer.machine)
+    views = ViewManager(pipeline, store, context_initializer.machine)
+    await _settle(pipeline, task_mgr)
+    old = pipeline.get_artifact_handle(step_a.uid, wp.uid)
+    assert old is not None
+    assert (wp.uid, step_a.uid) in views._source_artifact_handles
+
+    doc.history_manager.execute(
+        MoveItemsLayerCommand([group], layer_b, layer_a)
+    )
+    await _settle(pipeline, task_mgr)
+
+    assert pipeline.get_artifact_handle(step_b.uid, wp.uid) is not None
+    assert pipeline.get_artifact_handle(step_a.uid, wp.uid) is None
+    assert (wp.uid, step_a.uid) not in views._source_artifact_handles
+    assert old.key not in store._handles, "nobody holds the old artifact"
+
+    doc.history_manager.undo()
+    await _settle(pipeline, task_mgr)
+    assert pipeline.get_artifact_handle(step_a.uid, wp.uid) is not None
+    assert (wp.uid, step_a.uid) in views._source_artifact_handles
+    assert pipeline.get_artifact_handle(step_b.uid, wp.uid) is None
+    assert (wp.uid, step_b.uid) not in views._source_artifact_handles
+    views.shutdown()
+    pipeline.shutdown()
