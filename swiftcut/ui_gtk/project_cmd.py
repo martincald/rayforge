@@ -202,11 +202,32 @@ class ProjectCmd:
         """
         Public method to load a project from a given path.
         Updates recent files and tracks the last opened project. The
-        document is built in the background (see
-        FileCmd.load_project_in_background).
+        document is built in the background (see _load_in_background).
         """
-        self._editor.file.load_project_in_background(
+        self._load_in_background(
             file_path, lambda success: self._project_loaded(file_path, success)
+        )
+
+    def _load_in_background(
+        self,
+        file_path: Path,
+        done: Callable[[bool], None],
+        untitled: bool = False,
+    ):
+        """
+        Loads a project with its document built in the background
+        (FileCmd.load_project_in_background); the window draws on and
+        shows the progress, but takes no input until the document is
+        in: an edit of the one it replaces would be lost.
+        """
+
+        def loaded(success: bool):
+            self._win.set_sensitive(True)
+            done(success)
+
+        self._win.set_sensitive(False)
+        self._editor.file.load_project_in_background(
+            file_path, loaded, untitled=untitled
         )
 
     def _project_loaded(self, file_path: Path, success: bool):
@@ -265,9 +286,7 @@ class ProjectCmd:
             if then is not None:
                 then()
 
-        self._editor.file.load_project_in_background(
-            file_path, loaded, untitled=True
-        )
+        self._load_in_background(file_path, loaded, untitled=True)
 
     def on_open_recent(self, action, param):
         """Action handler for opening a file from the recent menu."""

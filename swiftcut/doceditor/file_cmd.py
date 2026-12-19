@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import mimetypes
+import threading
 import warnings
 import zipfile
 from collections.abc import Callable, Collection
@@ -187,6 +188,17 @@ class FileCmd:
         # Sent once an import is in the document: items=the imported
         # content, individual=True when imported as individual shapes.
         self.items_imported = Signal()
+        # The project load building in the background, if any (see
+        # load_project_in_background), and set while there is none:
+        # imports wait for it before they place and commit their items.
+        self._load_token: object | None = None
+        self._no_load = threading.Event()
+        self._no_load.set()
+
+    @property
+    def loading(self) -> bool:
+        """Whether a project's document is building in the background."""
+        return self._load_token is not None
 
     def get_importer_info(
         self, file_path: Path, mime_type: str | None
@@ -940,7 +952,11 @@ class FileCmd:
                 # 5. Scale to fit and the search for a free spot (outlines
                 #    of the whole document) here, off the main thread; the
                 #    items are not in the document yet. Then they go in,
-                #    on the main thread, announced once (Doc.batch).
+                #    on the main thread, announced once (Doc.batch). A
+                #    project opening meanwhile is waited for: the items go
+                #    into it, not the document it replaces.
+                if not self._no_load.is_set():
+                    await asyncio.to_thread(self._no_load.wait)
                 await asyncio.to_thread(
                     self._position_newly_imported_items, payload.items, pos_mm
                 )
@@ -1458,19 +1474,33 @@ class FileCmd:
         freezing the window: the file is read and its document built in
         a background task (reading and building 3000 shapes takes
         longer than a quarter second); the document replaces the
-        current one on the main thread, and then(success) runs there.
-        A load asked for while one is building replaces it; then is
-        not called for the replaced one.
+        current one on the main thread, and then(success) runs there
+        (success False when the load was cancelled). A load asked for
+        while one is building replaces it; then is not called for the
+        replaced one. Imports wait for the load (see loading).
         """
         if not file_path.exists():
             then(self._load_project(file_path, untitled, None))
             return
+        token = self._load_token = object()
+        self._no_load.clear()
 
         def when_done(task):
-            if task.is_cancelled() or task.get_status() == "canceled":
-                return
-            # task.result raises what reading and building raised.
-            then(self._load_project(file_path, untitled, task.result))
+            if token is not self._load_token:
+                return  # Replaced by a later load.
+            try:
+                if task.is_cancelled() or task.get_status() == "canceled":
+                    success = False
+                else:
+                    # task.result raises what reading and building
+                    # raised.
+                    success = self._load_project(
+                        file_path, untitled, task.result
+                    )
+            finally:
+                self._load_token = None
+                self._no_load.set()
+            then(success)
 
         self._task_manager.run_thread(
             self._build_project_doc,

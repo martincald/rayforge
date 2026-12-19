@@ -129,6 +129,7 @@ def test_a_project_is_built_in_the_background(win, tmp_path):
         win.load_project(path)
         assert editor.doc is old_doc, "built in the background"
         assert task_mgr.has_tasks(), "shown as a task"
+        assert not win.get_sensitive(), "no edit of the old document"
         deadline = time.monotonic() + 30
         while editor.doc is old_doc or _element_count(win) < MANY:
             assert time.monotonic() < deadline
@@ -137,3 +138,69 @@ def test_a_project_is_built_in_the_background(win, tmp_path):
     assert editor.file_path == path
     assert len(editor.doc.all_workpieces) == MANY
     assert _element_count(win) == MANY
+    assert win.get_sensitive()
+
+
+SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="20mm"'
+    ' viewBox="0 0 20 20"><rect x="2" y="2" width="16" height="16"'
+    ' fill="none" stroke="black"/></svg>'
+)
+
+
+def test_a_load_while_elements_come_and_an_import_meanwhile(win, tmp_path):
+    """
+    A project opened while the canvas still makes elements of the
+    current document: no element of the old document stays, nothing
+    stays busy, and a file imported while the project builds goes into
+    the project (as `swiftcut project.ryp shape.svg` does).
+    """
+    from swiftcut.shared.tasker import task_mgr
+    from swiftcut.shared.util.idle_scheduler import idle_scheduler
+
+    editor = win.doc_editor
+    editor.doc.active_layer.add_children(_pieces(MANY))
+    path = tmp_path / "many.ryp"
+    assert editor.file.save_project_to_path(path)
+    _iterate()
+    svg = tmp_path / "shape.svg"
+    svg.write_text(SVG)
+    editor.doc.active_layer.add_children(_pieces(MANY))
+    assert idle_scheduler.busy, "the old document's elements still come"
+    old_doc = editor.doc
+
+    build = type(editor.file)._build_project_doc
+
+    def slow_build(self, file_path):
+        # A big project: the import is done well before it is built.
+        time.sleep(1.5)
+        return build(self, file_path)
+
+    with (
+        patch.object(win.project_cmd, "add_to_recent_manager"),
+        patch.object(type(editor.file), "_build_project_doc", slow_build),
+    ):
+        win.load_project(path)
+        editor.file.load_file_from_path(svg, "image/svg+xml", None)
+        deadline = time.monotonic() + 60
+        while (
+            editor.doc is old_doc
+            or len(editor.doc.all_workpieces) < MANY + 1
+            or idle_scheduler.busy
+            or task_mgr.has_tasks()
+        ):
+            assert time.monotonic() < deadline
+            GLib.main_context_default().iteration(False)
+    _iterate()
+
+    assert len(editor.doc.all_workpieces) == MANY + 1
+    uids = {wp.uid for wp in editor.doc.all_workpieces}
+    elements = [
+        e
+        for e in win.surface.root.get_all_children_recursive()
+        if isinstance(e, WorkPieceElement)
+    ]
+    assert {e.data.uid for e in elements} == uids
+    assert all(e.data.doc is editor.doc for e in elements)
+    assert editor._busy_task_count == 0
+    assert win.get_sensitive()
