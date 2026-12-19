@@ -1,7 +1,7 @@
 # flake8: noqa: E402
 """
 The import dialog's "Import as", above the layer list. A file with
-structure (SVG, DXF): By source layers and groups (the default, every
+structure (SVG, DXF): By layers and groups (the default, every
 time), Pieces, Individual shapes or Single shape, with their options;
 any other file: Single shape (the default, every time) or Individual
 shapes. Individual shapes are selected once imported. Direct vector
@@ -431,7 +431,7 @@ class TestBySourceReadsTheFilesLayers:
         assert not dialog.layer_source_row.get_sensitive()
         assert not dialog.layer_import_mode_row.get_sensitive()
         # A locked row says why it is grey.
-        assert "By source" in dialog.layer_import_mode_row.get_subtitle()
+        assert "By layers and groups" in dialog.layer_import_mode_row.get_subtitle()
         assert "By source" in dialog.layer_source_row.get_subtitle()
         assert _listed_layers(dialog) == ["L0", "L1"]
         spec = dialog._get_current_spec()

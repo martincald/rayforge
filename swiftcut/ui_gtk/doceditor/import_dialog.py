@@ -527,7 +527,7 @@ class ImportDialog(Adw.Dialog):
         self.layer_source_row.set_sensitive(not by_source)
         self.layer_import_mode_row.set_sensitive(not by_source)
         # A locked row says why, instead of only being grey.
-        locked = _("Set by Import as: By source layers and groups")
+        locked = _("Set by Import as: By layers and groups")
         self.layer_source_row.set_subtitle(
             locked
             if by_source
