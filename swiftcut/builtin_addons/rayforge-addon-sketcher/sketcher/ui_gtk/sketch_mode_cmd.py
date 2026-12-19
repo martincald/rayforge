@@ -225,4 +225,4 @@ class SketchModeCmd:
             self._editor.file.export_object_to_path(file_path, selected[0])
 
         except GLib.Error as e:
-            logger.error(f"Error saving file: {e.message}")
+            file_dialogs.log_dialog_error("Error saving file", e)

@@ -2157,7 +2157,7 @@ class MainWindow(Adw.ApplicationWindow):
                 return
             file_path = Path(file.get_path())
         except GLib.Error as e:
-            logger.error(f"Error saving file: {e.message}")
+            file_dialogs.log_dialog_error("Error saving file", e)
             return
 
         # This is a non-blocking call.
@@ -2196,7 +2196,7 @@ class MainWindow(Adw.ApplicationWindow):
             self.doc_editor.file.export_object_to_path(file_path, selected[0])
 
         except GLib.Error as e:
-            logger.error(f"Error exporting object: {e.message}")
+            file_dialogs.log_dialog_error("Error exporting object", e)
 
     def _on_export_document_response(self, dialog, result, user_data):
         try:
@@ -2205,7 +2205,7 @@ class MainWindow(Adw.ApplicationWindow):
                 return
             file_path = Path(file.get_path())
         except GLib.Error as e:
-            logger.error(f"Error exporting document: {e.message}")
+            file_dialogs.log_dialog_error("Error exporting document", e)
             return
 
         self.doc_editor.file.export_document_to_path(file_path)

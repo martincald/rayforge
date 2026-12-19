@@ -350,3 +350,29 @@ def test_a_file_that_cannot_be_imported_says_so(kind, tmp_path):
     assert infos == []
     assert len(messages) == 1
     assert "thing" in messages[0]
+
+
+def test_pressing_cancel_in_a_file_dialog_is_not_an_error(caplog):
+    """GTK reports Cancel as an error; it is not logged as one."""
+    import logging
+
+    from gi.repository import GLib
+
+    from swiftcut.ui_gtk.doceditor import file_dialogs
+
+    dismissed = GLib.Error.new_literal(
+        Gtk.dialog_error_quark(),
+        "Dismissed by user",
+        int(Gtk.DialogError.DISMISSED),
+    )
+    failed = GLib.Error.new_literal(
+        Gtk.dialog_error_quark(), "disk full", int(Gtk.DialogError.FAILED)
+    )
+
+    with caplog.at_level(logging.INFO):
+        file_dialogs.log_dialog_error("Error saving file", dismissed)
+        file_dialogs.log_dialog_error("Error saving file", failed)
+
+    levels = {r.getMessage(): r.levelno for r in caplog.records}
+    assert levels["Error saving file: dismissed by the user"] == logging.INFO
+    assert levels["Error saving file: disk full"] == logging.ERROR

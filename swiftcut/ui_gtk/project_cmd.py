@@ -173,7 +173,7 @@ class ProjectCmd:
                 self._win.on_doc_changed(self._editor.doc)
                 self.add_to_recent_manager(file_path)
         except GLib.Error as e:
-            logger.error(f"Error saving file: {e.message}")
+            file_dialogs.log_dialog_error("Error saving file", e)
             return
 
     def load_project(self, file_path: Path):

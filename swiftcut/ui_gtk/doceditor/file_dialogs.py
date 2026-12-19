@@ -17,6 +17,18 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def log_dialog_error(what: str, error: GLib.Error) -> None:
+    """
+    Logs a file dialog's failure. Pressing Cancel is not one: GTK
+    reports it as an error ("Dismissed by user"), which is logged as
+    information, not as ERROR.
+    """
+    if error.matches(Gtk.dialog_error_quark(), Gtk.DialogError.DISMISSED):
+        logger.info(f"{what}: dismissed by the user")
+    else:
+        logger.error(f"{what}: {error.message}")
+
+
 def show_import_dialog(
     win: "MainWindow",
     editor: "DocEditor",
