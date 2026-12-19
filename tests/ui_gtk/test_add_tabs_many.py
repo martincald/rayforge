@@ -34,6 +34,7 @@ from raygeo.geo import Geometry
 
 from swiftcut.core.stock import StockItem
 from swiftcut.core.workpiece import WorkPiece
+from swiftcut.ui_gtk.canvas2d.surface import WorkSurface
 from swiftcut.ui_gtk.doceditor.layers_tab import LayersTab
 from swiftcut.ui_gtk.mainwindow import MainWindow
 
@@ -95,7 +96,10 @@ def _shapes(win, n) -> list[WorkPiece]:
 
 
 class _Counts:
-    """History changes and selection passes of the Layers tab."""
+    """
+    History changes, selection passes of the Layers tab and the window's
+    syncs with the document (each a pass over every shape).
+    """
 
     def __init__(self, win, monkeypatch):
         self.changes = 0
@@ -110,6 +114,14 @@ class _Counts:
             return mark(tab, selected_uids)
 
         monkeypatch.setattr(LayersTab, "update_row_selection", counting)
+        self.doc_syncs = 0
+        sync = WorkSurface.update_from_doc
+
+        def counting_sync(surface):
+            self.doc_syncs += 1
+            return sync(surface)
+
+        monkeypatch.setattr(WorkSurface, "update_from_doc", counting_sync)
 
     def _changed(self, sender, **kwargs):
         self.changes += 1
@@ -130,10 +142,12 @@ def test_add_cardinal_tabs_is_one_step(win, monkeypatch, selected):
     counts = _Counts(win, monkeypatch)
 
     _activate(win, "add-tabs-cardinal")
+    _iterate()
 
     assert all(wp.tabs for wp in shapes)
     steps = len(history.undo_stack) - depth
     assert (steps, counts.changes, counts.row_passes) == (1, 1, 1)
+    assert counts.doc_syncs <= 2
     assert history.undo_stack[-1].name == "Add Cardinal Tabs"
 
     history.undo()
@@ -153,6 +167,7 @@ def test_convert_to_stock_is_one_step(win, monkeypatch):
     counts = _Counts(win, monkeypatch)
 
     _activate(win, "convert-to-stock")
+    _iterate()
 
     assert not doc.all_workpieces
     assert len(doc.get_descendants(StockItem)) == SHAPES

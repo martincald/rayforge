@@ -80,6 +80,7 @@ ACTIONS = (
     "undo_delete",
     "redo_delete",
     "undo_job_bytes",
+    "add_tabs_cardinal",
     "save_ryp",
     "load_ryp",
     "auto_layout",

@@ -1759,6 +1759,22 @@ def undo_job_bytes():
     return run
 
 
+def add_tabs_cardinal():
+    """
+    Add Cardinal Tabs on every shape, selected, as the Tabs menu runs it
+    (opt-in: monkey seed 61 hung 19 s there on 1000 shapes).
+    """
+
+    def run():
+        _r, ms = timed_main(act("add-tabs-cardinal"))
+        tabbed = on_main(
+            lambda: sum(1 for wp in editor.doc.all_workpieces if wp.tabs)
+        )
+        return {"call_ms": ms, "tabbed": tabbed}
+
+    return run
+
+
 def preview():
     """The Preview toggle on, until the model exists and plays."""
     bar = win._time_estimate_overlay.preview_bar
@@ -2050,6 +2066,11 @@ def main():
     restore(mark)
     deselect()
     action("undo_job_bytes", undo_job_bytes(), opt_in=True)
+    if "add_tabs_cardinal" in ONLY:
+        select_everything()
+        action("add_tabs_cardinal", add_tabs_cardinal(), opt_in=True)
+        restore(mark)
+        deselect()
 
     path = Path(tempfile.mkdtemp(prefix="scaling-")) / "scaling.ryp"
     action("save_ryp", save_project(path))
