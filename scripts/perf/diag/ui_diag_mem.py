@@ -663,6 +663,7 @@ def attr(label):
 
 
 _attr_ref = {}
+_memray: list = []
 
 
 def tm_survivors(k=25):
@@ -1281,6 +1282,21 @@ def main():
             continue
         elif name.startswith("ablate_"):
             ablate(name[len("ablate_") :])
+        elif name == "mrstart":
+            # memray (in $MEMDIAG_MEMRAY, a pip --target directory) from
+            # here to mrstop, native stacks: what was allocated and not
+            # freed in between, C side too.
+            sys.path.insert(0, os.environ["MEMDIAG_MEMRAY"])
+            import memray
+
+            path = OUT.parent / f"{OUT.stem}.memray"
+            path.unlink(missing_ok=True)
+            _memray.append(memray.Tracker(path, native_traces=True))
+            _memray[-1].__enter__()
+            continue
+        elif name == "mrstop":
+            _memray.pop().__exit__(None, None, None)
+            continue
         elif name.startswith("who_"):
             # who_<Type>: the live objects of that class (by name), and
             # the chains that hold the first two.

@@ -101,6 +101,9 @@ def dialog_refs():
     }
 
 
+_tracker: list = []
+
+
 def main():
     uiperf.settle(extra_s=1.0)
     files = pool.make_pool(Path(tempfile.mkdtemp(prefix="diagimp-")))
@@ -153,7 +156,41 @@ def main():
                 "toplevels": on_main(lambda: len(Gtk.Window.list_toplevels())),
                 "dialog_refs": on_main(dialog_refs),
             }
+            if os.environ.get("DIAGIMP_VIPS_DROP") == "1":
+                # What libvips's operation cache held: emptied, trimmed.
+                def drop():
+                    import pyvips
+
+                    from swiftcut.shared.util import memory
+
+                    stats = {
+                        "ops": pyvips.cache_get_size(),
+                        "max_mem_mb": pyvips.cache_get_max_mem() / 2**20,
+                    }
+                    pyvips.cache_set_max(0)
+                    pyvips.cache_set_max(100)
+                    memory.trim_allocator(wait=True)
+                    return stats
+
+                new["vips_before"] = on_main(drop)
+                new["after_vips_drop"] = memattr.brief(
+                    on_main(memattr.snapshot)
+                )
             result["news"].append(new)
+            if os.environ.get("DIAGIMP_MEMRAY"):
+                # memray (a pip --target directory) from the first New to
+                # the second: what the rounds between kept, native too.
+                sys.path.insert(0, os.environ["DIAGIMP_MEMRAY"])
+                import memray
+
+                if not _tracker:
+                    path = Path(os.environ["PERF_OUT"]).with_suffix(".memray")
+                    path.unlink(missing_ok=True)
+                    _tracker.append(memray.Tracker(path, native_traces=True))
+                    _tracker[0].__enter__()
+                elif _tracker[0] is not None:
+                    _tracker[0].__exit__(None, None, None)
+                    _tracker[0] = None
             d = new["diff"]
             print(
                 "[diagimp] NEW",
