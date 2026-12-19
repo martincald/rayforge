@@ -1312,3 +1312,32 @@ def test_draining_many_valid_queued_views_does_not_recurse(
     # every slot taken for a valid view was given back
     for _ in range(MAX_CONCURRENT_VIEW_RENDERS):
         assert view_manager._render_semaphore.acquire(blocking=False)
+
+
+def test_swapping_the_document_lets_go_of_the_old_views(
+    view_manager, source_handle, mock_store
+):
+    """
+    File > New and Open swap the pipeline's document. The views and
+    source handles of the old document's parts stayed for the session
+    (monkey seeds 11-13: hundreds of artifacts for an empty document),
+    and removals in the new document were not heard.
+    """
+    old_doc, new_doc = MagicMock(), MagicMock()
+    key = ("wp-old", "step-old")
+    view_manager._source_artifact_handles[key] = source_handle
+    view_manager._view_entries[key] = ViewEntry(handle=None)
+
+    view_manager._on_pipeline_doc_changed(
+        None, old_doc=old_doc, new_doc=new_doc
+    )
+
+    assert not view_manager._view_entries
+    assert not view_manager._source_artifact_handles
+    mock_store.release.assert_called_with(source_handle)
+    old_doc.descendant_removed.disconnect.assert_called_once_with(
+        view_manager._on_doc_item_removed
+    )
+    new_doc.descendant_removed.connect.assert_called_once_with(
+        view_manager._on_doc_item_removed
+    )

@@ -69,6 +69,32 @@ DIAG_RSS_MB = int(os.environ.get("MONKEY_DIAG_MB", "6000"))
 _diag_done = False
 
 
+def store_counts():
+    """(artifacts in the store, workpieces, artifacts nothing refers to)."""
+    store = editor.pipeline.artifact_store
+    held = {h.key for h in editor.pipeline._wp_handles.values()}
+    vm = editor.view_manager
+    held |= {h.key for h in vm._source_artifact_handles.values() if h}
+    held |= {
+        e.handle.key
+        for e in vm._view_entries.values()
+        if getattr(e, "handle", None) is not None
+    }
+    last = editor.pipeline._last_job_handle
+    if last is not None:
+        held.add(last.key)
+    return (
+        len(store._artifacts),
+        len(editor.doc.all_workpieces),
+        len(set(store._handles) - held),
+        (
+            len(editor.pipeline._wp_handles),
+            len(vm._source_artifact_handles),
+            len(vm._view_entries),
+        ),
+    )
+
+
 def memory_diagnosis(step, name):
     """Once, when the process first passes DIAG_RSS_MB: what holds it."""
     global _diag_done
@@ -761,14 +787,9 @@ def run_step(step, name):
     except BaseException:  # noqa: BLE001
         finding("exception", traceback.format_exc())
     try:
-        counts = on_main(
-            lambda: (
-                len(editor.pipeline.artifact_store._artifacts),
-                len(editor.doc.all_workpieces),
-            )
-        )
+        counts = on_main(store_counts)
     except BaseException:  # noqa: BLE001
-        counts = (-1, -1)
+        counts = (-1, -1, -1, None)
     log_file.write(
         json.dumps(
             {
@@ -777,6 +798,8 @@ def run_step(step, name):
                 "rss_mb": rss_mb(),
                 "store": counts[0],
                 "workpieces": counts[1],
+                "orphans": counts[2],
+                "held": counts[3] if len(counts) > 3 else None,
             }
         )
         + "\n"

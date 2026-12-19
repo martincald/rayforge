@@ -97,6 +97,8 @@ class Pipeline:
         self.data_stale = Signal()
         self.pipeline_error = Signal()
         self.assembly_warnings = Signal()
+        # Sent with the old and the new document after the swap.
+        self.doc_changed = Signal()
 
         self._raygeo_pipeline = RaygeoPipeline(budget_bytes=cache_budget_bytes)
         self._intent_ctl = IntentController(
@@ -169,17 +171,17 @@ class Pipeline:
     def doc(self, new_doc: Doc | None) -> None:
         if self._doc is new_doc:
             return
-        if self._doc is not None:
-            self._doc.descendant_removed.disconnect(
-                self._on_descendant_removed
-            )
+        old_doc = self._doc
+        if old_doc is not None:
+            old_doc.descendant_removed.disconnect(self._on_descendant_removed)
         self._doc = new_doc
         if new_doc is not None:
             new_doc.descendant_removed.connect(self._on_descendant_removed)
         self._release_all_handles()
-        self._last_job_handle = None
+        self._release_job_handle()
         self._last_aggregate_output = None
         self._intent_ctl.set_doc(new_doc)
+        self.doc_changed.send(self, old_doc=old_doc, new_doc=new_doc)
 
     @property
     def machine(self) -> Machine | None:
@@ -300,6 +302,16 @@ class Pipeline:
             k for k in self._wp_handles if k[0] in gone_wp or k[1] in gone_step
         ]:
             self._store.release(self._wp_handles.pop(key))
+
+    def _release_job_handle(self) -> None:
+        handle, self._last_job_handle = self._last_job_handle, None
+        if handle is None:
+            return
+        try:
+            self._store.release(handle)
+        except Exception:
+            # A document swap goes on whatever state the old job is in.
+            logger.debug("Could not release the previous job", exc_info=True)
 
     def _release_all_handles(self) -> None:
         for handle in list(self._wp_handles.values()):

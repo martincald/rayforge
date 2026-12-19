@@ -131,6 +131,7 @@ class ViewManager:
             self._pipeline.doc.descendant_removed.connect(
                 self._on_doc_item_removed
             )
+        self._pipeline.doc_changed.connect(self._on_pipeline_doc_changed)
 
     def _disconnect_pipeline_signals(self):
         """Disconnect from pipeline signals."""
@@ -147,6 +148,24 @@ class ViewManager:
             self._pipeline.doc.descendant_removed.disconnect(
                 self._on_doc_item_removed
             )
+        self._pipeline.doc_changed.disconnect(self._on_pipeline_doc_changed)
+
+    def _on_pipeline_doc_changed(self, sender, *, old_doc, new_doc):
+        """
+        Follow the pipeline to its new document: listen for removals in
+        it, and let go of every view of the old one. (File > New and
+        Open swap the document; views of its parts used to stay for the
+        rest of the session, and removals in the new document were not
+        heard at all.)
+        """
+        if old_doc is not None:
+            old_doc.descendant_removed.disconnect(self._on_doc_item_removed)
+        if new_doc is not None:
+            new_doc.descendant_removed.connect(self._on_doc_item_removed)
+        for composite_id in list(
+            set(self._view_entries) | set(self._source_artifact_handles)
+        ):
+            self._remove_view_entry(composite_id)
 
     def _on_doc_item_removed(
         self, sender, *, origin, parent_of_origin, origins=None, **kwargs
@@ -163,6 +182,20 @@ class ViewManager:
                 self._cleanup_views_for_workpiece(item.uid)
             elif isinstance(item, Step):
                 self._cleanup_views_for_step(item.uid)
+            elif item is not None:
+                # A layer or group left: its parts are not listed.
+                self._cleanup_views_not_in_doc()
+
+    def _cleanup_views_not_in_doc(self):
+        doc = self._pipeline.doc
+        if doc is None:
+            return
+        live = {wp.uid for wp in doc.all_workpieces}
+        for composite_id in list(
+            set(self._view_entries) | set(self._source_artifact_handles)
+        ):
+            if composite_id[0] not in live:
+                self._remove_view_entry(composite_id)
 
     def _cleanup_views_for_workpiece(self, workpiece_uid: str):
         """Remove all view entries for a workpiece."""
