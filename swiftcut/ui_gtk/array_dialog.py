@@ -255,7 +255,7 @@ class _BaseArrayDialog(PatchedDialogWindow):
         params = self._current_params()
         created = self._editor.array.create_array(self._items, params)
         if created:
-            self._surface.select_items(list(self._items) + created)
+            self._surface.select_items(created)
         self._detach_preview()
         self.close()
 
