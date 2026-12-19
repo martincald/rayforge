@@ -386,10 +386,11 @@ class MainWindow(Adw.ApplicationWindow):
         doc = self.doc_editor.doc
         self._old_doc = doc  # Track initial document for signal reconnection
         self._initialize_document()
+        self._doc_change_due = False
         doc.updated.connect(self.on_doc_changed)
         doc.descendant_added.connect(self.on_doc_changed)
         doc.descendant_removed.connect(self.on_doc_changed)
-        doc.descendant_updated.connect(self.on_doc_changed)
+        doc.descendant_updated.connect(self._on_descendant_updated)
         doc.active_layer_changed.connect(self._on_active_layer_changed)
         doc.history_manager.changed.connect(self.on_history_changed)
 
@@ -1272,7 +1273,35 @@ class MainWindow(Adw.ApplicationWindow):
         # that require a full UI sync (e.g., layer visibility).
         self.on_doc_changed(self.doc_editor.doc)
 
+    def _on_descendant_updated(self, sender, **kwargs):
+        """
+        An item changed. In a batch (a command or an undo over many
+        items) each item sends its own: the window follows once, when
+        the history announces the command, or at the next idle call for
+        a batch outside the history (Add Cardinal Tabs on 1000 shapes
+        was 1000 syncs, each a pass over every shape).
+        """
+        if not self.doc_editor.doc.in_batch:
+            self.on_doc_changed(sender)
+            return
+        if not self._doc_change_due:
+            self._doc_change_due = True
+            idle_scheduler.call_soon(self._on_doc_change_due)
+
+    def _on_doc_change_due(self) -> bool:
+        if not self._doc_change_due:
+            return GLib.SOURCE_REMOVE
+        if self.doc_editor.doc.in_batch:
+            # The main loop runs inside the batch (a dialog, a progress
+            # pump): look again a little later, not at once (the idle
+            # calls would spin until the batch ends).
+            GLib.timeout_add(50, self._on_doc_change_due)
+            return GLib.SOURCE_REMOVE
+        self.on_doc_changed(self.doc_editor.doc)
+        return GLib.SOURCE_REMOVE
+
     def on_doc_changed(self, sender, **kwargs):
+        self._doc_change_due = False
         self._exit_job_preview()
         # Synchronize UI elements that depend on the document model
         self.surface.update_from_doc()
@@ -1337,7 +1366,9 @@ class MainWindow(Adw.ApplicationWindow):
             self._old_doc.updated.disconnect(self.on_doc_changed)
             self._old_doc.descendant_added.disconnect(self.on_doc_changed)
             self._old_doc.descendant_removed.disconnect(self.on_doc_changed)
-            self._old_doc.descendant_updated.disconnect(self.on_doc_changed)
+            self._old_doc.descendant_updated.disconnect(
+                self._on_descendant_updated
+            )
             self._old_doc.active_layer_changed.disconnect(
                 self._on_active_layer_changed
             )
@@ -1349,7 +1380,7 @@ class MainWindow(Adw.ApplicationWindow):
         new_doc.updated.connect(self.on_doc_changed)
         new_doc.descendant_added.connect(self.on_doc_changed)
         new_doc.descendant_removed.connect(self.on_doc_changed)
-        new_doc.descendant_updated.connect(self.on_doc_changed)
+        new_doc.descendant_updated.connect(self._on_descendant_updated)
         new_doc.active_layer_changed.connect(self._on_active_layer_changed)
         new_doc.history_manager.changed.connect(self.on_history_changed)
 

@@ -162,6 +162,12 @@ class _RowsScroller(Gtk.ScrolledWindow):
 
 class LayerColumn(Gtk.Box):
     dragging = False
+    # The items the rows were last marked for (by uid in _uid_items)
+    # and the anchor of a Shift-click (due: the last selected, when
+    # asked).
+    _marked_items: list | None = None
+    _anchor = None
+    _anchor_due = False
 
     def __init__(
         self,
@@ -190,6 +196,7 @@ class LayerColumn(Gtk.Box):
         self._row_items = {}
         self._ordered_items: list = []
         self._selected_uids: set = set()
+        self._uid_items: dict = {}
         self._selection_anchor = None
         self._potential_drop_index = -1
         self._drop_shift_held = False
@@ -452,22 +459,72 @@ class LayerColumn(Gtk.Box):
         self._row_items.pop(row, None)
 
     def update_row_selection(self, selected_uids: set):
-        own_uids = {i.uid for i in self._ordered_items}
-        self._selected_uids = {uid for uid in selected_uids if uid in own_uids}
-        if self._selected_uids:
-            for item in reversed(self._ordered_items):
-                if item.uid in self._selected_uids:
-                    self._selection_anchor = item
-                    break
-        child = self.listbox.get_first_child()
-        while child:
-            if isinstance(child, Gtk.ListBoxRow):
-                item = self._row_items.get(child)
-                if item and item.uid in selected_uids:
-                    child.add_css_class("selected-row")
-                else:
-                    child.remove_css_class("selected-row")
-            child = child.get_next_sibling()
+        """
+        Marks the rows of the selected items. Every history change sends
+        the selection again: when the card's items are those of the last
+        call, only the rows whose mark changes are touched, none when
+        the selection is as it was (one pass over every row per change
+        made a command per shape over N shapes N passes of N rows).
+        """
+        items = self._ordered_items
+        if items is not self._marked_items:
+            self._uid_items = {i.uid: i for i in items}
+            own = {uid for uid in selected_uids if uid in self._uid_items}
+            self._set_selected(items, own)
+            child = self.listbox.get_first_child()
+            while child:
+                if isinstance(child, Gtk.ListBoxRow):
+                    item = self._row_items.get(child)
+                    if item and item.uid in selected_uids:
+                        child.add_css_class("selected-row")
+                    else:
+                        child.remove_css_class("selected-row")
+                child = child.get_next_sibling()
+            return
+        own = selected_uids & self._uid_items.keys()
+        changed = own ^ self._selected_uids
+        self._set_selected(items, own)
+        for uid in changed:
+            item = self._uid_items.get(uid)
+            row = self._rows.rows.get(item) if item is not None else None
+            if row is None:
+                continue
+            if uid in own:
+                row.add_css_class("selected-row")
+            else:
+                row.remove_css_class("selected-row")
+
+    def _set_selected(self, items: list, own: set):
+        """
+        The selected items of the card, as of items. The anchor of a
+        Shift-click becomes the last of them in order, as it is asked
+        for; none selected keeps the one there was.
+        """
+        if own:
+            self._anchor_due = True
+        elif self._anchor_due:
+            self._anchor = self._last_selected()
+            self._anchor_due = False
+        self._marked_items = items
+        self._selected_uids = own
+
+    def _last_selected(self):
+        for item in reversed(self._marked_items or ()):
+            if item.uid in self._selected_uids:
+                return item
+        return None
+
+    @property
+    def _selection_anchor(self):
+        if self._anchor_due:
+            self._anchor = self._last_selected()
+            self._anchor_due = False
+        return self._anchor
+
+    @_selection_anchor.setter
+    def _selection_anchor(self, item):
+        self._anchor = item
+        self._anchor_due = False
 
     def _update_icon(self):
         if old := self.icon_container.get_first_child():

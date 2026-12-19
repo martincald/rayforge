@@ -659,19 +659,20 @@ class ActionManager:
         if not workpieces_to_process:
             return
 
-        # 1. Execute the command to update the data model.
-        for workpiece in workpieces_to_process:
-            if not (
-                workpiece.layer
-                and workpiece.layer.workflow
-                and workpiece.layer.workflow.has_steps()
-            ):
-                continue
+        # 1. Execute the command to update the data model, one undo step.
+        with self.editor.history_manager.transaction(_("Add Cardinal Tabs")):
+            for workpiece in workpieces_to_process:
+                if not (
+                    workpiece.layer
+                    and workpiece.layer.workflow
+                    and workpiece.layer.workflow.has_steps()
+                ):
+                    continue
 
-            self.editor.tab.add_cardinal_tabs(
-                workpiece=workpiece,
-                width=2.0,
-            )
+                self.editor.tab.add_cardinal_tabs(
+                    workpiece=workpiece,
+                    width=2.0,
+                )
 
         # 2. Ensure the UI state is visible.
         show_tabs_action = self.get_action("show_tabs")
@@ -936,8 +937,9 @@ class ActionManager:
         if not selected_wps:
             return
 
-        for wp in selected_wps:
-            self.editor.stock.convert_to_stock(wp)
+        with self.editor.history_manager.transaction(_("Convert to Stock")):
+            for wp in selected_wps:
+                self.editor.stock.convert_to_stock(wp)
 
     # --- Alignment Action Handlers ---
     # Each moves a group as one object, except in edit-in-group mode.

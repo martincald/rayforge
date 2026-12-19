@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import weakref
 from copy import deepcopy
 from dataclasses import replace
 from gettext import gettext as _
@@ -31,11 +32,23 @@ class SetWorkpieceTabsCommand(Command):
         super().__init__(name=name)
         self.editor = editor
         self.workpiece_uid = workpiece.uid
+        self._workpiece = weakref.ref(workpiece)
         self.new_tabs = new_tabs
         self.old_tabs = deepcopy(workpiece.tabs)
 
     def _get_workpiece(self) -> WorkPiece | None:
-        """Helper to find the model object from the stored UID."""
+        """
+        Helper to find the model object from the stored UID: the one the
+        command was made for while it is in the document, without a walk
+        over every item (a command per shape over N shapes was N walks).
+        """
+        workpiece = self._workpiece()
+        if (
+            workpiece is not None
+            and workpiece.uid == self.workpiece_uid
+            and workpiece.doc is self.editor.doc
+        ):
+            return workpiece
         workpiece = self.editor.doc.find_descendant_by_uid(self.workpiece_uid)
         if isinstance(workpiece, WorkPiece):
             return workpiece

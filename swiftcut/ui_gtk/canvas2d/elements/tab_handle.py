@@ -1,5 +1,6 @@
 import logging
 import math
+import weakref
 from copy import deepcopy
 from gettext import gettext as _
 from typing import TYPE_CHECKING, cast
@@ -18,6 +19,36 @@ if TYPE_CHECKING:
     from .workpiece import WorkPieceElement
 
 logger = logging.getLogger(__name__)
+
+#: Per canvas, the frame its accent colours were looked up in, and them.
+_colors: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+
+
+def _accent_colors(canvas) -> tuple[Gdk.RGBA, Gdk.RGBA, Gdk.RGBA]:
+    """
+    The slot, outline and grip colours of the canvas's theme, looked up
+    once per frame: a frame draws every handle (4000 after Add Cardinal
+    Tabs on 1000 shapes, three style lookups each).
+    """
+    clock = canvas.get_frame_clock()
+    frame = clock.get_frame_counter() if clock is not None else None
+    cached = _colors.get(canvas)
+    if frame is not None and cached is not None and cached[0] == frame:
+        return cached[1]
+    style_context = canvas.get_style_context()
+    found, bg_color = style_context.lookup_color("accent_bg_color")
+    if not found:
+        bg_color = Gdk.RGBA(red=0.3, green=0.5, blue=0.9, alpha=0.8)
+    found, fg_color = style_context.lookup_color("accent_color")
+    if not found:
+        fg_color = Gdk.RGBA(red=0.5, green=0.5, blue=0.9, alpha=0.9)
+    found, grip_color = style_context.lookup_color("accent_fg_color")
+    if not found:
+        grip_color = Gdk.RGBA(red=0.9, green=0.9, blue=0.9, alpha=0.5)
+    colors = (bg_color, fg_color, grip_color)
+    if frame is not None:
+        _colors[canvas] = (frame, colors)
+    return colors
 
 
 class TabHandleElement(CanvasElement):
@@ -281,23 +312,11 @@ class TabHandleElement(CanvasElement):
         if not self.canvas:
             return
 
-        style_context = self.canvas.get_style_context()
-
-        # Define fallback RGBA colors
-        fallback_bg = Gdk.RGBA(red=0.3, green=0.5, blue=0.9, alpha=0.8)
-        fallback_fg = Gdk.RGBA(red=0.5, green=0.5, blue=0.9, alpha=0.9)
-        fallback_grip = Gdk.RGBA(red=0.9, green=0.9, blue=0.9, alpha=0.5)
-
-        # Use accent colors as required
-        found, bg_color = style_context.lookup_color("accent_bg_color")
-        bg_color = bg_color if found else fallback_bg
-        found, fg_color = style_context.lookup_color("accent_color")
-        fg_color = fg_color if found else fallback_fg
-        found, grip_color = style_context.lookup_color("accent_fg_color")
-        grip_color = grip_color if found else fallback_grip
-
+        bg_color, fg_color, grip_color = _accent_colors(self.canvas)
         if self.is_hovered:
+            bg_color = bg_color.copy()
             bg_color.alpha = min(1.0, bg_color.alpha + 0.15)
+            fg_color = fg_color.copy()
             fg_color.alpha = 1.0
 
         # Deconstruct the element's transform to find its screen geometry
