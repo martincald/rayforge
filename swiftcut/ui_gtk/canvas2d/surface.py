@@ -731,7 +731,16 @@ class WorkSurface(WorldSurface):
         if self._resizing:
             self.editor.pipeline.resume()
 
-        self._defer_restore_ops()
+        if self._moving:
+            # A move leaves the ops as they were: they show again with
+            # the release's own frame, not with one more full frame
+            # later, when the pipeline's rebuild of the moved job starts
+            # (it waits REBUILD_DEBOUNCE_MS) and holds the GIL.
+            if self._ops_restore_timer_id is not None:
+                GLib.source_remove(self._ops_restore_timer_id)
+            self._restore_ops()
+        else:
+            self._defer_restore_ops()
 
     def on_button_press(self, gesture, n_press: int, x: float, y: float):
         """
@@ -982,6 +991,11 @@ class WorkSurface(WorldSurface):
             super().view_tiles_allowed()
             and not self._job_preview_element.visible
         )
+
+    def layered_frames_allowed(self) -> bool:
+        # Inside a group, its box is drawn around its members as they
+        # move: the overlays would not stay as the layers hold them.
+        return super().layered_frames_allowed() and self._editing_group is None
 
     def draw_frame(self, ctx: cairo.Context, width: int, height: int):
         # Get offset for axis labels (where 0,0 should appear)

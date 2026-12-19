@@ -166,18 +166,46 @@ def test_a_stale_composite_is_painted_as_it_is_while_rebuilding_waits(
 
 
 def test_after_the_drag_ends_nothing_is_suppressed(dragging):
+    """A move leaves the ops as they were: they show again with the
+    release's frame, not with a full frame later that would meet the
+    pipeline's rebuild of the moved job."""
     s, elem_a, elem_b, gesture = dragging
     s.on_drag_end(gesture, 30, -20)
 
-    # The restore waits for idle; until then the moved object's ops
-    # stay hidden.
+    assert s.ops_suppressed_for(elem_a) is False
+    assert s.ops_suppressed_for(elem_b) is False
+    assert s._ops_restore_timer_id is None
+
+
+def test_the_release_frame_rebuilds_no_buffer(dragging, monkeypatch):
+    """The first frame after a move paints what the elements hold: the
+    release dirties no composite and asks for no buffer render."""
+    s, elem_a, elem_b, gesture = dragging
+    rebuilds, updates = MagicMock(), MagicMock()
+    for elem in (elem_a, elem_b):
+        elem._composited_dirty = False  # as on a settled canvas
+        monkeypatch.setattr(elem, "_rebuild_composited_surface", rebuilds)
+        monkeypatch.setattr(elem, "trigger_update", updates)
+
+    s.on_drag_end(gesture, 30, -20)
+    _render(s)
+
+    rebuilds.assert_not_called()
+    updates.assert_not_called()
+
+
+def test_after_a_pan_the_restore_waits_for_idle(surface):
+    _, s, add = surface
+    _, elem_a = add(_square(), (20, 20), (40, 30))
+    s.on_pan_begin(MagicMock(), 400, 300)
+    s.on_pan_end(MagicMock(), 400, 300)
+
     assert s.ops_suppressed_for(elem_a) is True
     assert s._ops_restore_timer_id is not None
     GLib.source_remove(s._ops_restore_timer_id)
     s._restore_ops()
 
     assert s.ops_suppressed_for(elem_a) is False
-    assert s.ops_suppressed_for(elem_b) is False
 
 
 def test_pan_holds_every_element_from_rebuilding(surface):

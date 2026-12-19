@@ -4,9 +4,10 @@ textures (canvas/view_tiles.py), and shows what drawing the canvas
 directly shows. Anything else redrawn draws directly.
 """
 
+import cairo
 import numpy as np
 import pytest
-from gi.repository import Gdk, Graphene, Gsk, Gtk
+from gi.repository import Gtk
 
 from swiftcut.ui_gtk.canvas.element import CanvasElement
 
@@ -27,29 +28,66 @@ def surface(world_surface_factory):
 
 
 def _frame(surface) -> np.ndarray:
-    """One frame of the surface, as device pixels (RGBA rows)."""
+    """
+    One frame of the surface, as device pixels (RGBA rows), drawn as
+    GTK's cairo renderer draws it on a scale-2 display: the snapshot
+    taken in widget pixels, played onto a device-scaled target.
+    """
     snapshot = Gtk.Snapshot.new()
-    snapshot.scale(SCALE, SCALE)
     surface.do_snapshot(snapshot)
     node = snapshot.to_node()
-    display = Gdk.Display.get_default()
-    assert display is not None
-    renderer = Gsk.CairoRenderer.new()
-    renderer.realize_for_display(display)
-    try:
-        width, height = WIDGET[0] * SCALE, WIDGET[1] * SCALE
-        texture = renderer.render_texture(
-            node, Graphene.Rect().init(0, 0, width, height)
+    width, height = WIDGET[0] * SCALE, WIDGET[1] * SCALE
+    image = cairo.ImageSurface(cairo.FORMAT_ARGB32, width, height)
+    image.set_device_scale(SCALE, SCALE)
+    if node is not None:
+        node.draw(cairo.Context(image))
+    image.flush()
+    rows = np.frombuffer(image.get_data(), np.uint8).reshape(
+        height, image.get_stride()
+    )
+    bgra = rows[:, : width * 4].reshape(height, width, 4)
+    return bgra[..., [2, 1, 0, 3]].reshape(height, width * 4).astype(int)
+
+
+class _Label(CanvasElement):
+    """Text, as axis labels are drawn: at a size in widget pixels."""
+
+    def draw(self, ctx):
+        super().draw(ctx)
+        ctx.save()
+        corners = (
+            ctx.user_to_device(0.0, 0.0),
+            ctx.user_to_device(self.width, self.height),
         )
-    finally:
-        renderer.unrealize()
-    downloader = Gdk.TextureDownloader.new(texture)
-    downloader.set_format(Gdk.MemoryFormat.R8G8B8A8_PREMULTIPLIED)
-    data, stride = downloader.download_bytes()
-    pixels = data.get_data()
-    assert pixels is not None
-    rows = np.frombuffer(pixels, np.uint8).reshape(height, stride)
-    return rows[:, : width * 4].astype(int)
+        x = min(c[0] for c in corners)
+        y = min(c[1] for c in corners)
+        ctx.identity_matrix()
+        ctx.set_source_rgb(1, 1, 1)
+        ctx.set_font_size(12)
+        for i, text in enumerate(("800", "1200", "60", "4000")):
+            ctx.move_to(round(x) + 4, round(y) + 16 * (i + 1))
+            ctx.show_text(text)
+        ctx.restore()
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="pan and zoom tiles draw straight onto device pixels, so text "
+    "is laid out at twice the widget's size and sits a pixel or two off "
+    "a direct frame (as before the drag work; recorded tiles, as the "
+    "drag and band frames use, would fix it but change the shots)",
+)
+def test_a_panned_frame_draws_text_as_a_direct_frame(surface):
+    surface.add(_Label(60.0, 70.0, 40.0, 40.0))
+    _frame(surface)
+    surface._pan_by_scroll_delta(37.0, -23.0)
+
+    tiled = _frame(surface)
+    assert len(surface._view_tiles) > 0
+    surface.queue_draw()
+    direct = _frame(surface)
+    assert len(surface._view_tiles) == 0
+    assert np.abs(tiled - direct).max() <= 2
 
 
 def test_a_panned_frame_is_composited_from_tiles_and_matches(surface):

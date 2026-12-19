@@ -3,8 +3,10 @@ from __future__ import annotations
 import logging
 import math
 import time
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Iterator
+from contextlib import contextmanager
 from enum import Enum, auto
+from functools import partial
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -28,7 +30,7 @@ from ..shared.keyboard import (
 from . import snapping, transform
 from .cursor import get_cursor_for_region
 from .element import CanvasElement
-from .intersect import aabb_overlaps_rect
+from .move_layers import RunPlan, moving_closure
 from .multiselect import MultiSelectionGroup
 from .overlays import (
     render_angle_readout,
@@ -45,6 +47,7 @@ from .region import (
     SHEAR_HANDLES,
     ElementRegion,
 )
+from .shrinkwrap import ShrinkWrapGroup
 from .view_tiles import ViewTiles
 
 if TYPE_CHECKING:
@@ -147,6 +150,46 @@ class Canvas(Gtk.DrawingArea):
         # What the same tiles would need a level finer (counted only
         # while tile_coarsen > 0).
         self.tile_demand_finer = 0
+
+        # --- Layered frames (see move_layers, view_tiles) ---
+        # The move in progress may be drawn from move layers: what it
+        # moves is a rigid selection whose redraws only it asks for.
+        self._move_layered = False
+        # Above zero while a drag step moves the selection: the redraws
+        # asked for meanwhile are for the move (see _move_draws).
+        self._move_draw_depth = 0
+        self._move_draw_queued = False
+        # The world offset of the moving selection from where the drag
+        # started, now and when its layer tiles were drawn.
+        self._move_offset: Point = (0.0, 0.0)
+        self._move_base: Point = (0.0, 0.0)
+        # (content key, the move's RunPlan or None when it has none).
+        self._run_plan: tuple[tuple, RunPlan | None] | None = None
+        # While a layer is drawn: the run draw_content renders, and
+        # whether it leaves the overlays (or only the selection's) out.
+        self._run_pass: tuple[RunPlan, int] | None = None
+        self._overlays_off = False
+        self._selection_overlay_off = False
+        # (content version, every element in drawing order, those with
+        # an overlay of their own): what the overlays of a layered frame
+        # walk instead of the tree (while _walk_overlays is set).
+        self._overlay_walk: (
+            tuple[int, list[CanvasElement], list[CanvasElement]] | None
+        ) = None
+        self._walk_overlays = False
+        # The render budget keys the layers' drawing used, touched again
+        # while layered frames show them (see _touch_layered).
+        self._layer_touched: dict = {}
+        self._layer_touched_at = 0.0
+        # (content version, the selectable elements, their world boxes
+        # as rows of x, y, w, h): a rubber band's hit test.
+        self._framing_boxes: (
+            tuple[int, list[CanvasElement], np.ndarray] | None
+        ) = None
+        self._framing_selectable: set[CanvasElement] = set()
+        # Set while the rubber band's own selection change is reported:
+        # its redraw is for the overlays (see _queue_overlay_draw).
+        self._band_update = False
 
         # --- Interaction State ---
         self._hovered_elem: CanvasElement | None = None
@@ -308,6 +351,13 @@ class Canvas(Gtk.DrawingArea):
         Redraws the canvas. Anything that changes what is drawn calls
         this, which is what keeps view tiles from showing stale content.
         """
+        if self._move_draw_depth:
+            # A drag step moving the selection: the move layers show it
+            # at its new offset. One request per step is enough.
+            if not self._move_draw_queued:
+                self._move_draw_queued = True
+                super().queue_draw()
+            return
         if self._view_change_depth == 0:
             # The frame this asks for draws everything there is now, so a
             # coalesced request waiting for its window is served by it.
@@ -374,6 +424,65 @@ class Canvas(Gtk.DrawingArea):
         self._view_moved = True
         super().queue_draw()
 
+    def _queue_overlay_draw(self):
+        """
+        Redraws for a change of the overlays only (the rubber band's
+        frame, the selection it makes, the hovered handle) while a
+        rubber band is dragged: band frames draw the overlays on top of
+        the content's tiles every frame, so the content stays. Otherwise
+        a plain queue_draw: other tiles hold the overlays.
+        """
+        if self._framing_selection and self.layered_frames_allowed():
+            super().queue_draw()
+        else:
+            self.queue_draw()
+
+    @contextmanager
+    def _move_draws(self) -> Iterator[None]:
+        """
+        Around a drag step that moves the selection drawn from move
+        layers: the redraws it asks for (the moving elements' new
+        transforms) are for the move, not new content. Outside such a
+        move, a plain block.
+        """
+        if not self._move_layered:
+            yield
+            return
+        self._move_draw_depth += 1
+        try:
+            yield
+        finally:
+            self._move_draw_depth -= 1
+            if not self._move_draw_depth:
+                self._move_draw_queued = False
+
+    def _apply_group_move(
+        self, group: MultiSelectionGroup, world_dx: float, world_dy: float
+    ):
+        """
+        group.apply_move(world_dx, world_dy). For a move drawn from move
+        layers, the same transforms and dirty flags with less work per
+        element: the parents, which do not react to a child's move (see
+        _move_layers_feasible), are marked once, not once per child, and
+        one redraw is asked for.
+        """
+        if not self._move_layered:
+            group.apply_move(world_dx, world_dy)
+            return
+        group.transform = Matrix.translation(world_dx, world_dy)
+        parents: dict[int, CanvasElement] = {}
+        for state in group.initial_states:
+            elem: CanvasElement = state["elem"]
+            elem.transform = state["parent_inv_world"] @ (
+                group.transform @ state["initial_world"]
+            )
+            elem.mark_dirty(ancestors=False, recursive=True)
+            if isinstance(elem.parent, CanvasElement):
+                parents[id(elem.parent)] = elem.parent
+        for parent in parents.values():
+            parent.mark_dirty(ancestors=True)
+        self.queue_draw()
+
     def view_tiles_allowed(self) -> bool:
         """
         Whether the drawing depends on nothing but the view transform
@@ -381,6 +490,61 @@ class Canvas(Gtk.DrawingArea):
         size. Subclasses add their own cases.
         """
         return self.edit_context is None
+
+    #: The most runs of moving drawing a move is drawn from layers with
+    #: (a selection interleaved in z-order with still shapes needs more);
+    #: beyond it the move draws directly, exact and slower.
+    MAX_MOVING_RUNS = 3
+
+    def layered_frames_allowed(self) -> bool:
+        """
+        Whether a drag of the selection and a rubber band may be drawn
+        from layered tiles (move layers, band tiles): whenever view
+        tiles may be, as every overlay is drawn by _render_overlays,
+        after all content. Subclasses add their own cases.
+        """
+        return self.view_tiles_allowed()
+
+    def _move_layers_feasible(self, elements: list[CanvasElement]) -> bool:
+        """
+        Whether a move of elements can be drawn from move layers: a
+        rigid move of exactly these elements (the selection's group, or
+        the one target, not draggable: such a target constrains its own
+        move), none inside another, whose parents do not react to their
+        children moving (a group's live box would change still content),
+        and every selection frame drawn moves with them.
+        """
+        if not self.layered_frames_allowed() or not elements:
+            return False
+        group = self._selection_group
+        target = self._drag_target
+        if group is not None:
+            if set(group.elements) != set(elements):
+                return False
+        elif target is None or elements != [target] or target.draggable:
+            return False
+        roots = set(elements)
+        for elem in elements:
+            parent = elem.parent
+            if (
+                isinstance(parent, CanvasElement)
+                and type(parent).on_child_transform_changed
+                is not CanvasElement.on_child_transform_changed
+            ):
+                return False
+            while isinstance(parent, CanvasElement):
+                if parent in roots:
+                    return False
+                parent = parent.parent
+        return self._selection_frames_move(elements)
+
+    def _selection_frames_move(self, elements: list[CanvasElement]) -> bool:
+        """Whether every selection frame drawn moves with elements."""
+        moving = moving_closure(elements)
+        return all(
+            elem in moving or not elem.show_selection_frame
+            for elem in self.root.get_selected()
+        )
 
     def do_snapshot(self, snapshot):
         """GTK4 snapshot-based drawing handler."""
@@ -398,28 +562,274 @@ class Canvas(Gtk.DrawingArea):
         key = None
         if self.view_tiles_allowed():
             key = (width, height, scale, self._content_version)
-        if (
-            self._view_moved
-            and key is not None
-            and key == self._last_frame_key
-        ):
-            ratio = self._view_tiles.snapshot(
-                snapshot,
-                key,
-                self.view_transform,
-                (width, height),
-                scale,
-                self._draw_with_view,
-            )
-            if ratio != 1.0:
-                self._schedule_view_settle()
-        else:
+        done = False
+        # The content is as the last frame drew it: tiles may show it.
+        if key is not None and key == self._last_frame_key:
+            done = self._snapshot_tiled(snapshot, key, width, height, scale)
+        if not done:
             self._view_tiles.clear()
+            self._layer_touched.clear()
             bounds = Graphene.Rect().init(0, 0, width, height)
             self.draw_frame(snapshot.append_cairo(bounds), width, height)
             self._settle_tile_level()
         self._view_moved = False
         self._last_frame_key = key
+
+    def _snapshot_tiled(
+        self,
+        snapshot: Gtk.Snapshot,
+        key: tuple,
+        width: int,
+        height: int,
+        scale: int,
+    ) -> bool:
+        """
+        A frame of the content as the last frame drew it, from tiles: a
+        drag of the selection from move layers, a rubber band from band
+        tiles, a moved view from view tiles. False when none applies:
+        the frame is drawn directly.
+        """
+        if self._moving and self._move_layered:
+            if not self.layered_frames_allowed():
+                return False
+            return self._snapshot_move(snapshot, key, width, height, scale)
+        if self._framing_selection and self.layered_frames_allowed():
+            self._snapshot_band(snapshot, key, width, height, scale)
+            return True
+        if not self._view_moved:
+            return False
+        ratio = self._view_tiles.snapshot(
+            snapshot,
+            ("view", key),
+            self.view_transform,
+            (width, height),
+            scale,
+            [self._draw_with_view],
+        )
+        if ratio != 1.0:
+            self._schedule_view_settle()
+        return True
+
+    def _snapshot_move(
+        self,
+        snapshot: Gtk.Snapshot,
+        key: tuple,
+        width: int,
+        height: int,
+        scale: int,
+    ) -> bool:
+        """
+        A drag frame from move layers: a layer of view tiles per run of
+        still or moving drawing (move_layers.RunPlan), the moving ones
+        at the drag's offset since they were drawn, then the selection's
+        frames moving with them, then the rest of the overlays drawn
+        live. False when the content has no plan within the run bound:
+        the frame is drawn directly, as when the view is turned (the
+        move would not be a shift of the layers on the widget's axes).
+        """
+        view = self.view_transform
+        xx, yx, xy, yy, _x0, _y0 = view.for_cairo()
+        if yx or xy:
+            return False
+        if self._run_plan is None or self._run_plan[0] != key:
+            # (Content changed since the move began, the selection too,
+            # maybe: its frames must still all move.)
+            moving = self._transforming_elements
+            self._run_plan = (
+                key,
+                RunPlan.build(self.root, moving, self.MAX_MOVING_RUNS)
+                if self._selection_frames_move(moving)
+                else None,
+            )
+        plan = self._run_plan[1]
+        if plan is None:
+            return False
+        # A zoom draws the layers anew: scaled, they would blur.
+        tiles_key = ("move", key, xx, yy)
+        if not self._view_tiles.fits(tiles_key, view):
+            # Drawn anew: at the selection's offset now.
+            self._move_base = self._move_offset
+            self._layer_touched.clear()
+        # The move since the tiles were drawn, in widget pixels.
+        moved = (
+            xx * (self._move_offset[0] - self._move_base[0]),
+            yy * (self._move_offset[1] - self._move_base[1]),
+        )
+        last = len(plan.moving) - 1
+        draws, offsets = [], []
+        for run, moving in enumerate(plan.moving):
+            draws.append(
+                partial(
+                    self._draw_move_layer,
+                    plan=plan,
+                    run=run,
+                    moving=moving,
+                    # Nothing still above the last run: the selection's
+                    # frames go into its layer.
+                    frames=moving and run == last,
+                )
+            )
+            offsets.append(moved if moving else (0.0, 0.0))
+        if not plan.moving[last]:
+            draws.append(
+                partial(
+                    self._draw_move_layer,
+                    plan=plan,
+                    run=None,
+                    moving=True,
+                    frames=True,
+                )
+            )
+            offsets.append(moved)
+        # Recorded, as a drag frame drawn directly is: text and all
+        # then match it.
+        self._view_tiles.snapshot(
+            snapshot,
+            tiles_key,
+            view,
+            (width, height),
+            scale,
+            draws,
+            offsets,
+            record=True,
+        )
+        self._touch_layered()
+        self._append_overlays(snapshot, width, height, move=True)
+        return True
+
+    def _draw_move_layer(
+        self,
+        ctx: cairo.Context,
+        view: Matrix,
+        width: int,
+        height: int,
+        plan: RunPlan,
+        run: int | None,
+        moving: bool,
+        frames: bool,
+    ):
+        """
+        Draws a move layer for a view tile: the run's elements (run 0
+        with what draw_frame draws under them), then the selection's
+        frames if frames is set; a moving layer as the selection was
+        when the tiles were started (_move_base), wherever it is now.
+        """
+        if moving:
+            view = view @ Matrix.translation(
+                self._move_base[0] - self._move_offset[0],
+                self._move_base[1] - self._move_offset[1],
+            )
+        current, self.view_transform = self.view_transform, view
+        try:
+            if run is not None:
+                self._run_pass = (plan, run)
+                self._overlays_off = True
+                try:
+                    if run == 0:
+                        self.draw_frame(ctx, width, height)
+                    else:
+                        self.draw_content(ctx)
+                finally:
+                    self._run_pass = None
+                    self._overlays_off = False
+            if frames:
+                self._render_selection_overlay(ctx, self.root)
+        finally:
+            self.view_transform = current
+
+    def _snapshot_band(
+        self,
+        snapshot: Gtk.Snapshot,
+        key: tuple,
+        width: int,
+        height: int,
+        scale: int,
+    ):
+        """
+        A rubber band frame: the content (all but the overlays) from
+        view tiles, which the band's changing selection does not touch
+        (_queue_overlay_draw), and the overlays drawn live on top.
+        """
+        tiles_key = ("band", key)
+        if not self._view_tiles.fits(tiles_key, self.view_transform):
+            self._layer_touched.clear()
+        ratio = self._view_tiles.snapshot(
+            snapshot,
+            tiles_key,
+            self.view_transform,
+            (width, height),
+            scale,
+            [self._draw_content_only],
+            record=True,
+        )
+        if ratio != 1.0:
+            self._schedule_view_settle()
+        self._touch_layered()
+        self._append_overlays(snapshot, width, height, move=False)
+
+    def _draw_content_only(
+        self, ctx: cairo.Context, view: Matrix, width: int, height: int
+    ):
+        """Draws the canvas without its overlays, for a band tile."""
+        self._overlays_off = True
+        try:
+            self._draw_with_view(ctx, view, width, height)
+        finally:
+            self._overlays_off = False
+
+    def _append_overlays(
+        self, snapshot: Gtk.Snapshot, width: int, height: int, move: bool
+    ):
+        """
+        Appends what _render_overlays draws now, as a cairo node of the
+        area it inks only; nothing when it inks nothing. A move's frames
+        are in its layers: with move set they are left out.
+        """
+        recording = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, None)
+        ctx = cairo.Context(recording)
+        walk = self._overlay_walk
+        if walk is None or walk[0] != self._content_version:
+            elems = [self.root, *self.root.get_all_children_recursive()]
+            self._overlay_walk = (
+                self._content_version,
+                elems,
+                [
+                    e
+                    for e in elems
+                    if type(e).draw_overlay is not CanvasElement.draw_overlay
+                ],
+            )
+        self._selection_overlay_off = move
+        self._walk_overlays = True
+        try:
+            self._render_overlays(ctx)
+        finally:
+            self._selection_overlay_off = False
+            self._walk_overlays = False
+        x, y, w, h = recording.ink_extents()
+        if w <= 0 or h <= 0:
+            return
+        x0, y0 = max(0, math.floor(x)), max(0, math.floor(y))
+        x1 = min(width, math.ceil(x + w))
+        y1 = min(height, math.ceil(y + h))
+        if x1 <= x0 or y1 <= y0:
+            return
+        node = snapshot.append_cairo(
+            Graphene.Rect().init(x0, y0, x1 - x0, y1 - y0)
+        )
+        node.set_source_surface(recording, 0, 0)
+        node.paint()
+
+    def _touch_layered(self):
+        """
+        Marks the render cache entries the layers' drawing used as used,
+        as drawing them every frame would (at most every TOUCH_PERIOD_S).
+        """
+        now = time.monotonic()
+        if now - self._layer_touched_at >= self.TOUCH_PERIOD_S:
+            self._layer_touched_at = now
+            if self._layer_touched:
+                budget.touch_many(list(self._layer_touched))
 
     def _schedule_view_settle(self):
         """Draws sharp at rest the view that scaled tiles showed."""
@@ -506,11 +916,19 @@ class Canvas(Gtk.DrawingArea):
             else 0.0
         )
         now = time.monotonic()
-        if now - self._render_epoch_at >= self.TOUCH_PERIOD_S:
+        if (
+            now - self._render_epoch_at >= self.TOUCH_PERIOD_S
+            or self._overlays_off
+        ):
+            # (A layer's pass notes every entry it draws: layered frames
+            # touch them again, see _touch_layered.)
             self._render_epoch_at = now
             self.render_epoch += 1
         try:
-            if self.edit_context:
+            if self._run_pass is not None:
+                plan, run = self._run_pass
+                plan.render(ctx, run)
+            elif self.edit_context:
                 # 1. Render everything with low alpha
                 ctx.push_group()
                 self.root.render(ctx)
@@ -525,13 +943,16 @@ class Canvas(Gtk.DrawingArea):
             self.cull_box = None
             if self.touched:
                 budget.touch_many(self.touched)
+                if self._overlays_off:
+                    self._layer_touched.update(dict.fromkeys(self.touched))
                 self.touched = []
         ctx.restore()
 
         # After restoring the context, we are now in pure pixel space.
         # All overlays are drawn here so they are not affected by
-        # view zoom/pan.
-        self._render_overlays(ctx)
+        # view zoom/pan. (A layer of a layered frame leaves them out.)
+        if not self._overlays_off:
+            self._render_overlays(ctx)
 
     def _drawn_world_box(
         self, ctx: cairo.Context
@@ -549,14 +970,22 @@ class Canvas(Gtk.DrawingArea):
         self, ctx: cairo.Context, elem: CanvasElement
     ):
         """Recursively calls the draw_overlay method for all elements."""
+        walk = self._overlay_walk
+        if self._walk_overlays and elem is self.root and walk is not None:
+            # The same calls, in the same order, without the tree walk.
+            for each in walk[2]:
+                each.draw_overlay(ctx)
+            return
         elem.draw_overlay(ctx)
         for child in elem.children:
             self._render_element_overlays(ctx, child)
 
     def _render_overlays(self, ctx: cairo.Context):
         """Renders all non-content overlays in pixel space."""
-        # Draw selection frames and handles on top of everything.
-        self._render_selection_overlay(ctx, self.root)
+        # Draw selection frames and handles on top of everything. (A
+        # move's layers hold them: see _snapshot_move.)
+        if not self._selection_overlay_off:
+            self._render_selection_overlay(ctx, self.root)
 
         # If in edit mode, the context element draws its own special overlay.
         if self.edit_context:
@@ -620,6 +1049,24 @@ class Canvas(Gtk.DrawingArea):
         space.
         """
         is_multi_select = self._selection_group is not None
+
+        walk = self._overlay_walk
+        if self._walk_overlays and elem is self.root and walk is not None:
+            # The same frames, in the same order, without the tree walk.
+            for each in walk[1]:
+                if (
+                    each.selected
+                    and each.show_selection_frame
+                    and each is not self.edit_context
+                ):
+                    self._draw_selection_frame(ctx, each)
+                    if not is_multi_select:
+                        self._render_single_selection_overlay(ctx, each)
+            if self._selection_group:
+                self._render_multi_selection_overlay(
+                    ctx, self._selection_group
+                )
+            return
 
         # Draw frame for any selected element, respecting show_selection_frame,
         # but hide it if the element is the one currently being edited.
@@ -950,7 +1397,8 @@ class Canvas(Gtk.DrawingArea):
         if not is_dragging:
             world_x, world_y = self._get_world_coords(x, y)
             if self._update_hover_state(world_x, world_y):
-                self.queue_draw()
+                # The hovered handle is drawn by the overlays only.
+                self._queue_overlay_draw()
 
         # Determine the relevant region: the one being dragged or the one
         # hovered.
@@ -1043,7 +1491,7 @@ class Canvas(Gtk.DrawingArea):
             abs(y1 - y2),
         )
         self._update_framing_selection()  # Update selection live
-        self.queue_draw()
+        self._queue_overlay_draw()
 
     def _extend_lasso(self, offset_x: float, offset_y: float):
         """
@@ -1058,7 +1506,7 @@ class Canvas(Gtk.DrawingArea):
         if math.hypot(x - last_x, y - last_y) < LASSO_STEP_PX:
             return
         self._lasso_points.append((x, y))
-        self.queue_draw()
+        self._queue_overlay_draw()
 
     def _calculate_snap_offset(
         self, target_pos: float, size: float, grid_size: float
@@ -1178,6 +1626,10 @@ class Canvas(Gtk.DrawingArea):
             self._transforming_elements = elements_to_transform
             for elem in self._transforming_elements:
                 elem.begin_interactive_transform()
+            self._move_offset = self._move_base = (0.0, 0.0)
+            self._move_layered = self._moving and self._move_layers_feasible(
+                elements_to_transform
+            )
 
         # If we reach here, the drag is confirmed and active.
         # Calculate drag delta in WORLD coordinates
@@ -1209,7 +1661,9 @@ class Canvas(Gtk.DrawingArea):
             origin = self._active_origin
             pivot = self._rotation_pivot
             if self._moving:
-                self._selection_group.apply_move(world_dx, world_dy)
+                with self._move_draws():
+                    self._apply_group_move(group, world_dx, world_dy)
+                self._move_offset = (world_dx, world_dy)
                 self.transform_moved.send(
                     self, elements=self._selection_group.elements
                 )
@@ -1245,7 +1699,8 @@ class Canvas(Gtk.DrawingArea):
                             origin,
                         )
                     )
-            self.queue_draw()
+            with self._move_draws():
+                self.queue_draw()
         elif self._drag_target:
             if self._moving:
                 if self._drag_target and self._initial_world_transform:
@@ -1276,16 +1731,19 @@ class Canvas(Gtk.DrawingArea):
                         self.queue_draw()
                     else:
                         # Standard, unconstrained move.
-                        transform.move_element(
-                            self._drag_target,
-                            world_dx,
-                            world_dy,
-                            self._initial_world_transform,
-                        )
+                        with self._move_draws():
+                            transform.move_element(
+                                self._drag_target,
+                                world_dx,
+                                world_dy,
+                                self._initial_world_transform,
+                            )
+                        self._move_offset = (world_dx, world_dy)
                         self.transform_moved.send(
                             self, elements=[self._drag_target]
                         )
-                        self.queue_draw()
+                        with self._move_draws():
+                            self.queue_draw()
             elif self._resizing:
                 target = self._drag_target
                 initial = self._initial_transform
@@ -1727,6 +2185,8 @@ class Canvas(Gtk.DrawingArea):
             False,
             False,
         )
+        self._move_layered = False
+        self._run_plan = None
         self._active_region = ElementRegion.NONE
         self._initial_transform = None
         self._initial_world_transform = None
@@ -1853,7 +2313,11 @@ class Canvas(Gtk.DrawingArea):
 
         if notify:
             self._send_selection_changed(selected)
-        self.queue_draw()
+        if self._band_update:
+            # The rubber band's selection: frames and handles only.
+            self._queue_overlay_draw()
+        else:
+            self.queue_draw()
 
     def _send_selection_changed(self, selected: list[CanvasElement]):
         self._cancel_framing_notice()
@@ -1924,34 +2388,69 @@ class Canvas(Gtk.DrawingArea):
         if world_frame_w < 2 and world_frame_h < 2:
             return
 
-        selection_rect = Graphene.Rect().init(
-            world_frame_x, world_frame_y, world_frame_w, world_frame_h
-        )
         selection_changed = False
+        # Whether an element whose own drawing shows its selection (a
+        # group's box: see ShrinkWrapGroup.draw) changed: content, then.
+        content_changed = False
 
-        selectable = [
+        selectable, boxes = self._framing_hit_boxes()
+        # Select if it intersects or was part of the initial set in
+        # shift-mode. (The box is axis-aligned: the plain overlap test
+        # of aabb_overlaps_rect is the same answer as the separating-axis
+        # one; here for all boxes at once.)
+        rx, ry = world_frame_x, world_frame_y
+        x, y, w, h = boxes[:, 0], boxes[:, 1], boxes[:, 2], boxes[:, 3]
+        hits = (
+            (x <= rx + world_frame_w)
+            & (rx <= x + w)
+            & (y <= ry + world_frame_h)
+            & (ry <= y + h)
+        )
+        chosen = {selectable[i] for i in np.flatnonzero(hits)}
+        chosen.update(
             elem
-            for elem in self.root.get_all_children_recursive()
-            if elem.selectable
-        ]
-        chosen = set()
-        for elem in selectable:
-            # Select if it intersects or was part of the initial set
-            # in shift-mode. (The box is axis-aligned: the plain overlap
-            # test is the same answer as the separating-axis one.)
-            if elem in self._selection_before_framing or aabb_overlaps_rect(
-                elem.get_world_bounding_box(), selection_rect
-            ):
-                chosen.add(elem)
+            for elem in self._selection_before_framing
+            if elem in self._framing_selectable
+        )
         chosen = self._selection_units(chosen)
         for elem in selectable:
             newly_selected = elem in chosen
             if elem.selected != newly_selected:
                 elem.selected = newly_selected
                 selection_changed = True
+                if isinstance(elem, ShrinkWrapGroup):
+                    content_changed = True
 
         if selection_changed:
-            self._notify_framing_selection()
+            self._band_update = True
+            try:
+                self._notify_framing_selection()
+            finally:
+                self._band_update = False
+        if content_changed:
+            self.queue_draw()
+
+    def _framing_hit_boxes(self) -> tuple[list[CanvasElement], np.ndarray]:
+        """
+        The selectable elements in drawing order and their world boxes
+        (rows of x, y, w, h), kept while the content stays as it is: a
+        rubber band tests them on every pointer motion.
+        """
+        cached = self._framing_boxes
+        if cached is not None and cached[0] == self._content_version:
+            return cached[1], cached[2]
+        selectable = [
+            elem
+            for elem in self.root.get_all_children_recursive()
+            if elem.selectable
+        ]
+        boxes = np.array(
+            [elem.get_world_bounding_box() for elem in selectable],
+            dtype=np.float64,
+        ).reshape(-1, 4)
+        self._framing_boxes = (self._content_version, selectable, boxes)
+        self._framing_selectable = set(selectable)
+        return selectable, boxes
 
     def _apply_lasso_selection(self):
         """
