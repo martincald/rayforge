@@ -14,7 +14,7 @@ from raygeo.geo import Geometry
 from ..core.undo import HistoryManager
 from .asset import IAsset, UnknownAsset
 from .color import COLOR_PALETTE
-from .item import DocItem
+from .item import DocItem, dicts_of
 from .item_group import ItemGroups
 from .layer import Layer
 from .source_asset import SourceAsset
@@ -185,8 +185,8 @@ class Doc(DocItem):
             "uid": self.uid,
             "type": "doc",
             "active_layer_index": self._active_layer_index,
-            "children": [child.to_dict() for child in self.children],
-            "assets": [asset.to_dict() for asset in self.get_all_assets()],
+            "children": dicts_of(self.children),
+            "assets": dicts_of(self.get_all_assets()),
         }
         # Only once run, so a document never run saves as before.
         if self.last_machine is not None:

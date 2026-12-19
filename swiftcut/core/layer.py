@@ -19,7 +19,7 @@ from raygeo.geo import Matrix
 
 from .color import COLOR_PALETTE
 from .group import Group
-from .item import DocItem
+from .item import DocItem, dicts_of
 from .step import Step
 from .workflow import Workflow
 from .workpiece import WorkPiece
@@ -89,7 +89,7 @@ class Layer(DocItem):
             "material_uid": self.material_uid,
             "material_thickness_mm": self.material_thickness_mm,
             "material_machine": self.material_machine,
-            "children": [child.to_dict() for child in self.children],
+            "children": dicts_of(self.children),
         }
         result.update(self.extra)
         return result

@@ -115,6 +115,8 @@ class DocEditor:
         self.assembly_warnings = Signal()  # Non-fatal assembler warnings
         self.saved_state_changed = Signal()  # Fires when saved state changes
         self.document_changed = Signal()  # Fires when a new document is set
+        # Fires on every mark_as_unsaved, saved before or not
+        self.changed_outside_history = Signal()
         self.pipeline.processing_state_changed.connect(
             self._on_processing_state_changed
         )
@@ -635,8 +637,12 @@ class DocEditor:
             self.saved_state_changed.send(self)
 
     def mark_as_unsaved(self):
-        """Marks the document as having unsaved changes."""
-        self.history_manager.clear_checkpoint()
+        """
+        Marks the document as having unsaved changes, which undo and
+        redo do not take back (they are not in the history).
+        """
+        self.history_manager.set_unreachable_checkpoint()
         if self._is_saved:
             self._is_saved = False
             self.saved_state_changed.send(self)
+        self.changed_outside_history.send(self)
