@@ -409,8 +409,7 @@ class MachineManager:
                 # One damaged machine file (any shape of damage: not a
                 # mapping, wrong types, a missing key) must not stop the
                 # app from starting; the other machines still load.
-                logger.error(
+                logger.exception(
                     f"Failed to load machine from {file}: "
-                    f"{type(e).__name__}: {e}",
-                    exc_info=True,
+                    f"{type(e).__name__}: {e}"
                 )
