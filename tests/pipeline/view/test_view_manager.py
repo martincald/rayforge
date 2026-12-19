@@ -1,5 +1,6 @@
 import logging
 import uuid
+from dataclasses import replace
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -22,6 +23,7 @@ from swiftcut.pipeline.view.view_manager import (
     ViewEntry,
     ViewManager,
 )
+from swiftcut.shared.util.render_budget import budget
 
 
 @pytest.fixture
@@ -177,6 +179,78 @@ def test_adoption_failure_does_not_crash(
 
     # Should not crash even with a failed task result
     when_done_cb(mock_task)
+
+
+def _requested_render(view_manager, source_handle, context):
+    """A view render asked for; returns its ids and when_done."""
+    step_uid = str(uuid.uuid4())
+    wp_uid = str(uuid.uuid4())
+    setup_view_manager_with_source(
+        view_manager, wp_uid, source_handle, context, step_uid
+    )
+    view_manager.request_view_render(wp_uid, step_uid)
+    call_kwargs = view_manager._task_manager.run_thread.call_args.kwargs
+    return wp_uid, step_uid, call_kwargs["when_done"]
+
+
+def _done_task(result):
+    task = MagicMock()
+    task.get_status.return_value = "completed"
+    task.result.return_value = result
+    return task
+
+
+def test_an_empty_render_says_the_view_is_finished(
+    view_manager, mock_store, source_handle, context
+):
+    """A new artifact that renders nothing must take the old picture
+    off the canvas: the canvas hears the view is finished."""
+    wp_uid, step_uid, when_done = _requested_render(
+        view_manager, source_handle, context
+    )
+    finished = MagicMock()
+    view_manager.generation_finished.connect(finished)
+    when_done(_done_task(None))
+    finished.assert_called_once()
+    assert view_manager.get_view_bitmap(wp_uid, step_uid) is None
+
+
+def test_a_render_finishing_after_its_view_was_removed_is_dropped(
+    view_manager, mock_store, source_handle, context
+):
+    """Deleted, or File > New, while it rendered: the bitmap is not
+    kept, counted or announced."""
+    wp_uid, step_uid, when_done = _requested_render(
+        view_manager, source_handle, context
+    )
+    view_manager._remove_view_entry((wp_uid, step_uid))
+    finished = MagicMock()
+    view_manager.generation_finished.connect(finished)
+    bitmap = np.ones((20, 20, 4), dtype=np.uint8)
+    when_done(_done_task((bitmap, (0, 0, 10.0, 10.0), (10.0, 10.0))))
+    finished.assert_not_called()
+    assert ("view", wp_uid, step_uid) not in budget
+    assert view_manager.get_view_bitmap(wp_uid, step_uid) is None
+
+
+def test_a_render_finishing_after_a_newer_request_is_dropped(
+    view_manager, mock_store, source_handle, context
+):
+    """Asked for again at another zoom while it rendered: the older
+    bitmap must not be shown as the newer one."""
+    wp_uid, step_uid, old_done = _requested_render(
+        view_manager, source_handle, context
+    )
+    view_manager._current_view_context = replace(
+        context, pixels_per_mm=(20.0, 20.0)
+    )
+    view_manager.request_view_render(wp_uid, step_uid)
+    finished = MagicMock()
+    view_manager.generation_finished.connect(finished)
+    bitmap = np.ones((20, 20, 4), dtype=np.uint8)
+    old_done(_done_task((bitmap, (0, 0, 10.0, 10.0), (10.0, 10.0))))
+    finished.assert_not_called()
+    assert view_manager.get_view_bitmap(wp_uid, step_uid) is None
 
 
 def test_multiple_view_artifact_updated_events(

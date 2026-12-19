@@ -758,6 +758,14 @@ class ViewManager:
                     f"[{key}] Task was cancelled, skipping "
                     "_on_render_complete signal."
                 )
+            elif (
+                self._view_entries.get(composite_id) is not entry
+                or entry.source_handle is not task_source_handle
+                or entry.render_context is not context
+            ):
+                # The view was removed (deleted, File > New) or asked for
+                # again (newer artifact or zoom) meanwhile: stale.
+                logger.debug(f"[{key}] Stale view render, dropped.")
             elif task.result() is not None:
                 bitmap, bbox_mm, workpiece_size_mm = task.result()
                 entry.bitmap = bitmap
@@ -768,11 +776,15 @@ class ViewManager:
                     task, key, view_id, workpiece_uid, step_uid
                 )
             else:
-                # Task completed but returned nothing — clear stale view.
+                # Task completed but returned nothing — clear stale view,
+                # and say so: the canvas drops what it shows of the old.
                 entry.bitmap = None
                 entry.bbox_mm = None
                 entry.workpiece_size_mm = None
                 budget.discard(("view", *composite_id))
+                self._on_render_complete(
+                    task, key, view_id, workpiece_uid, step_uid
+                )
             self._store.release(task_source_handle)
 
         self._task_manager.run_thread(
@@ -1079,8 +1091,12 @@ class ViewManager:
         """
         composite_id = (workpiece_uid, step_uid)
         entry = self._view_entries.get(composite_id)
-        if entry is None or entry.bitmap is None:
+        if entry is None:
             return None
-        if entry.bbox_mm is None or entry.workpiece_size_mm is None:
+        # Read once: the render budget may let go of it from any thread.
+        bitmap = entry.bitmap
+        bbox_mm = entry.bbox_mm
+        workpiece_size_mm = entry.workpiece_size_mm
+        if bitmap is None or bbox_mm is None or workpiece_size_mm is None:
             return None
-        return entry.bitmap, entry.bbox_mm, entry.workpiece_size_mm
+        return bitmap, bbox_mm, workpiece_size_mm
