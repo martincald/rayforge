@@ -276,6 +276,13 @@ class TestTheCanvasMenu:
         not move (the playtest's selection shrank to the latter).
         """
         on_a = [_shape(win, "A", (20 + 30 * i, 20)) for i in range(2)]
+        on_a.append(
+            _group(
+                win,
+                "A",
+                [_shape(win, "A", (20, 120)), _shape(win, "A", (40, 120))],
+            )
+        )
         on_b = _shape(win, "B", (80, 80))
         selection = {*on_a, on_b}
         win.surface.select_items(list(selection))
@@ -286,17 +293,17 @@ class TestTheCanvasMenu:
             "win.move-to-layer", GLib.Variant.new_string(_layer(win, "B").uid)
         )
         _iterate()
-        assert all(wp.layer is _layer(win, "B") for wp in on_a)
+        assert all(item.layer is _layer(win, "B") for item in on_a)
         assert set(win.surface.get_selected_items()) == selection
 
         history.undo()
         _iterate()
-        assert all(wp.layer is _layer(win, "A") for wp in on_a)
+        assert all(item.layer is _layer(win, "A") for item in on_a)
         assert set(win.surface.get_selected_items()) == selection
 
         history.redo()
         _iterate()
-        assert all(wp.layer is _layer(win, "B") for wp in on_a)
+        assert all(item.layer is _layer(win, "B") for item in on_a)
         assert set(win.surface.get_selected_items()) == selection
 
     def test_a_mixed_selection_moves_and_undoes_at_once(self, win):
