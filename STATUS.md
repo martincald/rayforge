@@ -61,8 +61,9 @@ in the asset browser and the pipeline's stock rebuild, code from before this
 branch), undo delete, array and Add Tabs stalls, nudge and rubber-band frame ratios,
 open .ryp 542 ms; File > New became slower (109-248 ms). Reviewed by Codex,
 Astra and a fresh Fable agent ("Astra vs Fable" section). Final code head
-8d99cbfa4; nothing pushed. Nothing ran on a
-Mac: the Mac checks are listed in order at the end of the report.
+8d99cbfa4; pushed with the 0.4.0 release. On a Mac only the backend
+suite and the PKG install check have run (GitHub's runner, for 0.4.0);
+the Mac checks are listed in order at the end of the report.
 
 **Release 0.4.0: built, green, unsigned**, see `RELEASE_0.4.0_REPORT.md`.
 `fix/ruida-driver` was fast-forwarded to the smooth-and-lean head and

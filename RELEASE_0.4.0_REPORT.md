@@ -52,7 +52,7 @@ Fast-forward only, no force, every ref named.
 
 | Branch | Origin before | Origin now |
 |---|---|---|
-| `fix/ruida-driver` | `5db1e301e` | the final head: commit 12 below |
+| `fix/ruida-driver` | `5db1e301e` | the final head: commit 13 below |
 | `server/linux-setup` | (new) | `9fa03b26e` |
 | `feat/upstream-ports` | (new) | `d38a20a2e` |
 | `perf/many-shapes` | (new) | `08e94f18d` |
@@ -78,8 +78,10 @@ The commits on `fix/ruida-driver` above the release head `2b2ed9555`
 10. `8796470ab` test: the macOS-fixed checks print what they measured
 11. `30ccfbf8b` docs(release): interim state while the dry run runs.
     **Tagged `v0.4.0`**; dry run 2 and the tag build built this.
-12. docs(release): this final report, STATUS.md and the saved Mac
-    results. Docs only, above the tag.
+12. `f725537db` docs(release): this final report, STATUS.md and the saved
+    Mac results. Docs only, above the tag.
+13. docs(release): five corrections to this report and STATUS.md. Docs
+    only.
 
 Tags on origin: `v0.1.0`, and `v0.4.0` (annotated "SwiftCut 0.4.0", tag
 object `9de528e1c`, on `30ccfbf8b`). `main` is untouched (`c52fcbc16`).
@@ -109,6 +111,11 @@ through. No git configuration was changed.
 - A commit on `feat/upstream-ports` would also have split the stack, which
   is linear: `server/linux-setup` -> `feat/upstream-ports` ->
   `perf/many-shapes` -> `fix/ui-polish` -> `fix/smooth-and-lean`.
+- After the release, as asked, the release STATUS.md was copied over the
+  main clone's STATUS.md. That replaced its stale uncommitted edit: the
+  2026-12-17 wording of the many-shapes paragraph, which later commits
+  rewrote. The file now shows as modified there, because the clone is on
+  `feat/upstream-ports`.
 - Also untracked there now: `RELEASE_0.4.0_REPORT.md` (a copy of this
   file) and `dist-release/0.4.0/` (the PKG, the DMG and `SHA256SUMS`).
 
@@ -120,8 +127,9 @@ through. No git configuration was changed.
 - On the tagged commit `30ccfbf8b`: 7896 passed, 12 skipped, 5 xfailed.
   The extra test is the new tasker test.
 - UI files, on `baef989ad`, and again on the tagged code `30ccfbf8b`
-  after the tasker fix (86 UI test files use fixtures whose teardown
-  calls it). Both runs gave the same results:
+  after the tasker fix: the `lite_context` fixture's teardown calls it,
+  and UI tests use that fixture and the `machine` fixtures built on it.
+  Both runs gave the same results:
   - Every `tests/ui_gtk` file ran alone on its own Xvfb display, 6 at a
     time. Then `perf/test_memory_gates.py` ran alone with the report's
     command (`-m "ui or not ui" -n 0 -rxX`).
@@ -338,8 +346,8 @@ macOS-only.
    environment.**
    - It counted open descriptors in `/proc/self/fd`, which macOS does not
      have. It now uses `/dev/fd` there (`f52666567`).
-   - Its body had never run on macOS. It now passes: no leaked sockets or
-     tasks across 25 reconnects.
+   - Its body had never run on macOS. It now passes within its limit: at
+     most 4 more open descriptors and 4 more tasks after 25 reconnects.
    - The Ruida driver it exercises (a protected path) was not touched.
 3. **`test_wait_until_settled_timeout`: a real bug, though not one in the
    app.**
@@ -359,7 +367,9 @@ macOS-only.
        deadline can still give "settled";
      - the signal receiver stays connected if `has_tasks()` raises.
    - Codex flagged five machine tests with 2 s waits as possible new
-     flakes on the Mac. All passed in dry run 2 and in the tag build.
+     flakes on the Mac. They pass the function to `asyncio.to_thread`,
+     which is why my own search missed them. All five passed in dry run 2
+     and in the tag build.
 
 **Checked again on this server**, on the downloaded tag artifacts:
 
@@ -397,7 +407,9 @@ macOS-only.
    The app is unsigned, so Santa must allow it as before.
    - `test_pkg.sh` on the runner: installed from the PKG, the app is not
      quarantined, so Gatekeeper does not prompt at launch.
-   - But `spctl` rejects it, so it runs only with the Santa rule.
+   - `spctl` (Gatekeeper's assessment) rejects it, as expected for an
+     unsigned app.
+   - The runner has no Santa, so the Santa rule was not tested.
    - This build has not been launched anywhere yet.
 2. **Also on that Mac, from the earlier reports:**
    - a real `.ai` from the lab's Illustrator (UPSTREAM_PORT_REPORT,
