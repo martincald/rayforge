@@ -159,6 +159,26 @@ def saver(doc_editor, directory, clock):
 
 
 @pytest.mark.asyncio
+async def test_a_change_outside_the_history_gets_a_snapshot_too(
+    doc_editor, saver, clock
+):
+    """A job starts on another machine with the work already unsaved:
+    the document remembers the machine, no edit follows."""
+    store, autosaver = saver
+    _add(doc_editor, "a")
+    clock[0] = 60.0
+    assert autosaver.tick()
+    autosaver.wait()
+
+    doc_editor.doc.last_machine = "Other Laser"
+    doc_editor.mark_as_unsaved()
+    clock[0] = 120.0
+    assert autosaver.tick()
+    autosaver.wait()
+    assert _project(store.snapshot_path)["last_machine"] == "Other Laser"
+
+
+@pytest.mark.asyncio
 async def test_snapshot_written_when_dirty_after_the_interval(
     doc_editor, saver, clock
 ):
@@ -806,6 +826,15 @@ def _ungroup(doc) -> None:
     layer.remove_child(big)
 
 
+#: The editor of the document the mutations run on (set by the test).
+_editors: list = []
+
+
+def _outside_history(doc) -> None:
+    doc.last_machine = "Other Laser"
+    _editors[-1].mark_as_unsaved()
+
+
 def _add_asset(doc) -> None:
     doc.add_asset(
         SourceAsset(
@@ -837,6 +866,7 @@ MUTATIONS = {
         [doc.children[1], doc.children[0], *doc.children[2:]]
     ),
     "asset add": _add_asset,
+    "outside the history": lambda doc: _outside_history(doc),
     "step change": lambda doc: (
         doc.layers[0].workflow.children[0].set_cut_speed(1234)
     ),
@@ -849,6 +879,7 @@ async def test_a_change_between_two_slices_starts_the_capture_over(
     doc_editor, directory, monkeypatch, kind
 ):
     monkeypatch.setattr(recovery, "SLICE_S", 0.0)  # one unit per slice
+    monkeypatch.setattr(sys.modules[__name__], "_editors", [doc_editor])
     doc = rich_document(200)
     doc_editor.set_doc(doc)
     store = recovery.RecoveryStore(directory)

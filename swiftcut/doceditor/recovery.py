@@ -331,7 +331,8 @@ class SlicedCapture:
     about a ms), with the collector off.
 
     Any change to the document between two slices (the document's own
-    and bubbled signals, its item groups, its history) starts it over;
+    and bubbled signals, its item groups, its history, the editor's
+    changes outside the history) starts it over;
     after ``max_restarts`` it gives up, and the caller tries again
     later. ``result`` is the frozen document and what the offer shows.
     """
@@ -368,6 +369,7 @@ class SlicedCapture:
             doc.active_layer_changed,
             doc.item_groups.changed,
             doc.history_manager.changed,
+            editor.changed_outside_history,
         ]
         for signal in self._signals:
             signal.connect(self._on_change)
@@ -738,6 +740,7 @@ class Autosaver:
         self._history.changed.connect(self._on_change)
         editor.saved_state_changed.connect(self._on_saved_state)
         editor.document_changed.connect(self._on_document_changed)
+        editor.changed_outside_history.connect(self._on_change)
         self._on_change()
 
     def _on_change(self, sender=None, **kwargs) -> None:
@@ -885,6 +888,7 @@ class Autosaver:
         self._history.changed.disconnect(self._on_change)
         self._editor.saved_state_changed.disconnect(self._on_saved_state)
         self._editor.document_changed.disconnect(self._on_document_changed)
+        self._editor.changed_outside_history.disconnect(self._on_change)
         self.wait()
         if self._worker is not None:
             self._jobs.put(None)

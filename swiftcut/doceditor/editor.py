@@ -115,6 +115,8 @@ class DocEditor:
         self.assembly_warnings = Signal()  # Non-fatal assembler warnings
         self.saved_state_changed = Signal()  # Fires when saved state changes
         self.document_changed = Signal()  # Fires when a new document is set
+        # Fires on every mark_as_unsaved, saved before or not
+        self.changed_outside_history = Signal()
         self.pipeline.processing_state_changed.connect(
             self._on_processing_state_changed
         )
@@ -643,3 +645,4 @@ class DocEditor:
         if self._is_saved:
             self._is_saved = False
             self.saved_state_changed.send(self)
+        self.changed_outside_history.send(self)
