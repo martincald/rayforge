@@ -323,3 +323,21 @@ to 4.7 ms, so 9.6 at 3000 is 2.0x by frame time although both hold the
   before have it); fixing it changes 1_fit vs shots-before.
 - Lead probe: test_move_layers 10 failed / 2 guards passed on the head;
   test_drag_keeps_others_visible 1 failed / 7 passed.
+
+## 2026-12-19, after the reviews (lead)
+- Fixed from the reviews, each with a failing test first: 038b019ec (Astra),
+  7855bbf8b and 0ea7ef67e (Fable), 72909e5bf and d4eed39ad (Codex review of
+  the delta 495119a79..a9cc1e987). Strict owner gates: 5b9083197.
+- Monkey: zoom seed 64 OOM at step 148 = material test preview rasterizing the
+  whole grid at deep zoom (3.6 Gpx per tile); fixed b8ad56e81 (16 Mpx cap,
+  scaled up past it). The harness answered no AlertDialog (quit seeds never
+  exited): ab4fa57f0 + 4f1768c82.
+- Final head d4eed39ad: suite 7894 passed; UI files 149/150 in the batch (the
+  memory-gates file collided with a second copy I ran; re-run alone on port
+  53741); rd_sha256 = baseline at 100/300/1000/3000 with the baseline's action
+  sequence; stills 24/24; forward_job_bytes identical old/new except undo of a
+  partial delete (old code's undo did not restore its own job; 2e64db3c4).
+- Still open: the monkey creep (seed 64's floor 329 MB -> 2.4 GB over 2400
+  steps; 14,186 WorkPieces alive vs 3,016 in the doc at step 2377; probe:
+  4 x import/delete +250 MB RSS, +36 MB in use; history clear -8 MB, trim
+  -144 MB, pools -58 MB). Cause not established.

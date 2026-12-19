@@ -1,0 +1,69 @@
+Codex adversarial review (codex exec -s read-only, model gpt-6.3-astra per its header) of git diff 495119a79..a9cc1e987, the changes made after the first final review. Both findings were confirmed by a test that failed first and fixed: 72909e5bf (undo across an undo) and d4eed39ad (answer bound to its document).
+
+codex
+## Findings
+
+### 1. High — Recovery can discard changes made to a replacement document
+
+**`swiftcut/ui_gtk/recovery_offer.py:90–95, 120–127`**  
+**Plausible timing issue. The missing guard is confirmed by inspection.**
+
+Sequence:
+
+1. Document A has unsaved changes. Restore opens the unsaved-changes question.
+2. A background load of B starts and finishes before the question is answered.
+3. An asynchronous import modifies B.
+4. The user answers “Don't Save” to the question originally presented for A.
+5. `restore_now()` sees `loading == False` and replaces B with the recovery snapshot.
+
+The guard detects a load **in progress**, but cannot detect a completed load. `file_cmd.py:1519–1537` clears the load token on completion. Nothing binds the outstanding question to the document it concerns.
+
+The Save branch has the same identity problem because `on_save_project()` looks up the current document and file path when invoked.
+
+**Consequence:** An answer concerning A can authorize discarding or saving B. I confirmed the callback and load-state behavior, but did not establish an ordinary interactive reproduction through GTK's modal input restrictions.
+
+### 2. Medium — Coalescing across an undo still loses an undo boundary
+
+**`swiftcut/core/undo/history.py:112–124`**  
+**Confirmed by reading the implementation and the new regression test end to end.**
+
+Sequence, within the 500 ms coalescing threshold:
+
+1. Change A from 0 to 1.
+2. Change B from 0 to 1.
+3. Undo B.
+4. Change A from 1 to 2.
+5. Undo once.
+
+The final undo returns A to **0**, although immediately before the latest action it was **1**.
+
+`ChangePropertyCommand.coalesce_with()` retains the original old value and replaces the new value. The patch correctly clears redo, but still merges across the intervening undo. The new test exercises precisely this sequence without checking the subsequent undo result.
+
+**Consequence:** The intermediate state becomes unreachable through undo. This is an incomplete fix relative to the owner's one-undo-step-per-action requirement, not a newly introduced regression.
+
+The minimal correction is to disallow coalescing while the redo stack is nonempty, letting the existing append path clear it.
+
+## Remaining delta
+
+I found no other substantiated defects in the reviewed changes.
+
+- **Scheduler:** `_rearm()` returns `SOURCE_CONTINUE` for pending work on the existing source. I found no concrete new reentrant dispatch or persistent exception loop in the production callers.
+- **Canvas:** Both caches were already version-keyed. Clearing them at the version increment does not introduce additional rebuilds at their normal lookup sites.
+- **Material preview:** Below the cap, DPI and painting behavior remain unchanged. The capped path affects preview rendering only. I found no path from it into Ruida job generation.
+- **Harness and logging:** No confirmed production correctness regressions.
+
+This was a read-only source review of the requested delta and surrounding code. I did not modify files, run tests, or independently verify rendered pixels or Ruida hashes.
+tokens used
+25,899
+## Findings
+
+### 1. High — Recovery can discard changes made to a replacement document
+
+**`swiftcut/ui_gtk/recovery_offer.py:90–95, 120–127`**  
+**Plausible timing issue. The missing guard is confirmed by inspection.**
+
+Sequence:
+
+1. Document A has unsaved changes. Restore opens the unsaved-changes question.
+2. A background load of B starts and finishes before the question is answered.
+3. An asynchronous import modifies B.

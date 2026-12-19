@@ -1,0 +1,4034 @@
+{
+ "machine": {
+  "cpu": "AMD Ryzen 9 9900X 12-Core Processor",
+  "threads": 24,
+  "platform": "Linux-5.14.0-741.36.1.el9_9.x86_64-x86_64-with-glibc2.34",
+  "python": "3.14.6",
+  "display": "Xvfb, GTK Cairo software renderer, GDK_SCALE=2"
+ },
+ "measured_at": "2026-12-19 09:14",
+ "frames_per_gesture": 60,
+ "sizes": [
+  3000
+ ],
+ "by_n": {
+  "3000": {
+   "actions": {
+    "import": {
+     "settled_ms": 9334.6206349961,
+     "stall_ms": 1928.5335580061655,
+     "paint_frames": 136,
+     "paint_ms": 1418.7510908523109,
+     "slow_calls": [
+      [
+       "builder_build",
+       174815.592,
+       174815.908,
+       315,
+       "asyncio_1"
+      ],
+      [
+       "run_intent",
+       174815.915,
+       174819.114,
+       3199,
+       "asyncio_1"
+      ]
+     ],
+     "slow_frames": [
+      [
+       30.5,
+       20.3,
+       5.2,
+       5.1,
+       174812.794
+      ],
+      [
+       371.3,
+       111.7,
+       258.4,
+       0.9,
+       174815.554
+      ],
+      [
+       311.8,
+       0.9,
+       310.6,
+       0.3,
+       174816.286
+      ],
+      [
+       55.4,
+       10.4,
+       44.8,
+       0.2,
+       174818.278
+      ],
+      [
+       51.1,
+       0.1,
+       50.5,
+       0.1,
+       174819.45
+      ],
+      [
+       54.4,
+       0.4,
+       53.8,
+       0.3,
+       174819.653
+      ],
+      [
+       44.6,
+       0.2,
+       44.3,
+       0.1,
+       174819.841
+      ],
+      [
+       50.1,
+       0.6,
+       49.3,
+       0.2,
+       174820.059
+      ],
+      [
+       43.9,
+       0.3,
+       43.5,
+       0.2,
+       174820.275
+      ],
+      [
+       49.7,
+       0.2,
+       49.3,
+       0.2,
+       174820.462
+      ],
+      [
+       57.2,
+       0.2,
+       56.8,
+       0.1,
+       174820.679
+      ],
+      [
+       50.3,
+       0.2,
+       49.9,
+       0.2,
+       174820.874
+      ]
+     ],
+     "pieces": 3000,
+     "imported_ms": 2026.331194996601,
+     "settled_to_quiet_ms": 8931.69864299125,
+     "counts": {
+      "elem_comp": 6000,
+      "elem_invalidate": 3000,
+      "elem_render": 3000,
+      "elem_xform_chg": 3000,
+      "gcode_set_gcode": 1,
+      "gcode_set_text": 1,
+      "main_cb": 3150,
+      "mcb:FileCmd.load_file_from_path.<locals>.wrapper.<locals>.finalizer_and_callback": 1,
+      "mcb:IntentController._emit_rebuild_finished": 1,
+      "mcb:Pipeline._check_busy": 1,
+      "mcb:Task.update": 2,
+      "mcb:_count_calls.<locals>.wrapper": 3005,
+      "mcb:_time_calls.<locals>.wrapper": 140,
+      "on_completed": 3006,
+      "reattach": 3005,
+      "tasks_updated_emit": 12150,
+      "update_actions_ui": 37,
+      "view_render_req": 3000,
+      "view_render_run": 3000
+     },
+     "undo_delta": 1,
+     "undo_top": "Import n3000.dxf",
+     "rss_peak_mb": 972.1171875,
+     "rss_mb": 935.23046875,
+     "rss_tree_mb": 935.2421875,
+     "rss_tree_peak_mb": 951.25,
+     "workpieces": 3000,
+     "runs": 1
+    },
+    "idle_cpu": {
+     "settled_ms": 10028.77814299427,
+     "stall_ms": 13.145011995220557,
+     "paint_frames": 0,
+     "paint_ms": 0,
+     "slow_calls": [],
+     "slow_frames": [],
+     "cpu_pct": 0.9991287285782076,
+     "seconds": 10.0,
+     "counts": {},
+     "undo_delta": 0,
+     "undo_top": null,
+     "rss_peak_mb": 951.4765625,
+     "rss_mb": 951.4765625,
+     "rss_tree_mb": 951.4765625,
+     "rss_tree_peak_mb": 951.4921875,
+     "workpieces": 3000,
+     "runs": 1
+    },
+    "select_all": {
+     "settled_ms": 691.966059996048,
+     "stall_ms": 122.21404901356436,
+     "paint_frames": 11,
+     "paint_ms": 125.5579250282608,
+     "slow_calls": [],
+     "slow_frames": [
+      [
+       121.4,
+       72.1,
+       48.4,
+       0.8,
+       174836.129
+      ]
+     ],
+     "call_ms": 53.72084898408502,
+     "selected": 3000,
+     "counts": {
+      "update_actions_ui": 2
+     },
+     "undo_delta": 0,
+     "undo_top": null,
+     "rss_peak_mb": 958.4296875,
+     "rss_mb": 958.4296875,
+     "rss_tree_mb": 958.4296875,
+     "rss_tree_peak_mb": 958.42578125,
+     "workpieces": 3000,
+     "runs": 1
+    },
+    "drag_all": {
+     "settled_ms": 5339.821838977514,
+     "stall_ms": 258.6013210238889,
+     "paint_frames": 94,
+     "paint_ms": 3409.2990420176648,
+     "slow_calls": [
+      [
+       "builder_build",
+       174842.02,
+       174842.298,
+       277,
+       "asyncio_26"
+      ],
+      [
+       "run_intent",
+       174842.308,
+       174842.86,
+       552,
+       "asyncio_26"
+      ]
+     ],
+     "slow_frames": [
+      [
+       82.8,
+       35.0,
+       47.5,
+       0.3,
+       174838.237
+      ],
+      [
+       42.8,
+       0.3,
+       42.3,
+       0.2,
+       174841.914
+      ],
+      [
+       39.6,
+       35.6,
+       0.9,
+       0.2,
+       174842.073
+      ]
+     ],
+     "selected": 3000,
+     "press_ms": 16.782858001533896,
+     "release_ms": 132.24132100003771,
+     "moved_mm": 20.519517305202726,
+     "frames": 60,
+     "frame_ms_p50": 50.62945050303824,
+     "frame_ms_p95": 59.74772499757819,
+     "frame_ms_max": 87.88476898916997,
+     "interval_ms_p95": 59.80330999591388,
+     "tail_frame_ms_max": 0.08221500320360065,
+     "release_stall_ms": 258.6013210238889,
+     "counts": {
+      "elem_view_update": 3000,
+      "elem_xform_chg": 3000,
+      "gcode_set_gcode": 2,
+      "gcode_set_text": 1,
+      "main_cb": 359,
+      "mcb:IntentController._emit_rebuild_finished": 1,
+      "mcb:Pipeline._check_busy": 1,
+      "mcb:_count_calls.<locals>.wrapper": 5,
+      "mcb:_time_calls.<locals>.wrapper": 352,
+      "on_completed": 3006,
+      "reattach": 5,
+      "tasks_updated_emit": 356,
+      "update_actions_ui": 9
+     },
+     "undo_delta": 1,
+     "undo_top": "Transform item(s)",
+     "rss_peak_mb": 1035.00390625,
+     "rss_mb": 973.29296875,
+     "rss_tree_mb": 973.30078125,
+     "rss_tree_peak_mb": 1022.23828125,
+     "workpieces": 3000,
+     "runs": 1
+    },
+    "nudge": {
+     "settled_ms": 1775.7581199984998,
+     "stall_ms": 127.62380501953885,
+     "paint_frames": 40,
+     "paint_ms": 258.24769810424186,
+     "slow_calls": [
+      [
+       "builder_build",
+       174846.963,
+       174847.218,
+       255,
+       "asyncio_16"
+      ],
+      [
+       "run_intent",
+       174847.229,
+       174847.83,
+       601,
+       "asyncio_16"
+      ],
+      [
+       "reattach_slow",
+       174847.823,
+       174847.843,
+       20,
+       "MainThread"
+      ]
+     ],
+     "slow_frames": [
+      [
+       47.3,
+       0.4,
+       46.7,
+       0.2,
+       174846.857
+      ],
+      [
+       64.3,
+       49.8,
+       14.4,
+       0.1,
+       174847.028
+      ],
+      [
+       42.0,
+       15.3,
+       5.1,
+       16.5,
+       174847.822
+      ]
+     ],
+     "selected": 3000,
+     "key_ms": 99.48378501576371,
+     "moved_mm": 20.519517305202726,
+     "counts": {
+      "elem_xform_chg": 3000,
+      "gcode_set_gcode": 2,
+      "gcode_set_text": 1,
+      "main_cb": 1602,
+      "mcb:IntentController._emit_rebuild_finished": 1,
+      "mcb:Pipeline._check_busy": 1,
+      "mcb:_count_calls.<locals>.wrapper": 5,
+      "mcb:_time_calls.<locals>.wrapper": 1595,
+      "on_completed": 3006,
+      "reattach": 5,
+      "tasks_updated_emit": 1598,
+      "update_actions_ui": 10
+     },
+     "undo_delta": 1,
+     "undo_top": "Move item(s)",
+     "rss_peak_mb": 1048.7578125,
+     "rss_mb": 998.703125,
+     "rss_tree_mb": 998.70703125,
+     "rss_tree_peak_mb": 1041.6953125,
+     "workpieces": 3000,
+     "runs": 1
+    },
+    "nudge_repeat": {
+     "settled_ms": 2210.6718689901754,
+     "stall_ms": 275.2019159961492,
+     "paint_frames": 65,
+     "paint_ms": 773.2743267843034,
+     "slow_calls": [
+      [
+       "builder_build",
+       174852.024,
+       174852.299,
+       275,
+       "asyncio_20"
+      ],
+      [
+       "run_intent",
+       174852.315,
+       174853.026,
+       712,
+       "asyncio_20"
+      ],
+      [
+       "reattach_slow",
+       174853.04,
+       174853.061,
+       20,
+       "MainThread"
+      ]
+     ],
+     "slow_frames": [
+      [
+       143.6,
+       98.2,
+       45.2,
+       0.2,
+       174851.903
+      ],
+      [
+       35.7,
+       34.5,
+       1.2,
+       0.0,
+       174852.544
+      ],
+      [
+       40.9,
+       27.3,
+       8.5,
+       5.1,
+       174852.805
+      ],
+      [
+       35.1,
+       33.7,
+       1.2,
+       0.1,
+       174853.16
+      ]
+     ],
+     "selected": 3000,
+     "moved_mm": 20.519517305202726,
+     "frames": 59,
+     "frame_ms_p50": 7.730407000053674,
+     "frame_ms_p95": 29.49892298784107,
+     "frame_ms_max": 40.92965301242657,
+     "interval_ms_p95": 35.742785985348746,
+     "tail_frame_ms_max": 0.376758020138368,
+     "counts": {
+      "elem_xform_chg": 3000,
+      "gcode_set_gcode": 2,
+      "gcode_set_text": 1,
+      "main_cb": 930,
+      "mcb:IntentController._emit_rebuild_finished": 1,
+      "mcb:Pipeline._check_busy": 1,
+      "mcb:_count_calls.<locals>.wrapper": 5,
+      "mcb:_time_calls.<locals>.wrapper": 923,
+      "on_completed": 3006,
+      "reattach": 5,
+      "tasks_updated_emit": 927,
+      "update_actions_ui": 12
+     },
+     "undo_delta": 1,
+     "undo_top": "Move item(s)",
+     "rss_peak_mb": 1105.578125,
+     "rss_mb": 1055.1015625,
+     "rss_tree_mb": 1055.10546875,
+     "rss_tree_peak_mb": 1100.56640625,
+     "workpieces": 3000,
+     "runs": 1
+    },
+    "pan_selected": {
+     "settled_ms": 1642.1211760025471,
+     "stall_ms": 63.74566801241599,
+     "paint_frames": 62,
+     "paint_ms": 654.0321839565877,
+     "slow_calls": [],
+     "slow_frames": [],
+     "frames": 59,
+     "frame_ms_p50": 6.855401996290311,
+     "frame_ms_p95": 7.996667001862079,
+     "frame_ms_max": 59.30503300623968,
+     "interval_ms_p95": 17.33512498321943,
+     "tail_frame_ms_max": 48.27552699134685,
+     "counts": {
+      "elem_view_update": 3000
+     },
+     "undo_delta": 0,
+     "undo_top": null,
+     "rss_peak_mb": 1096.9375,
+     "rss_mb": 1066.58203125,
+     "rss_tree_mb": 1066.5859375,
+     "rss_tree_peak_mb": 1096.671875,
+     "workpieces": 3000,
+     "runs": 1
+    },
+    "pan": {
+     "settled_ms": 1597.1389269980136,
+     "stall_ms": 48.61515498487279,
+     "paint_frames": 62,
+     "paint_ms": 526.0811219050083,
+     "slow_calls": [],
+     "slow_frames": [],
+     "frames": 59,
+     "frame_ms_p50": 5.699328990885988,
+     "frame_ms_p95": 11.598976008826867,
+     "frame_ms_max": 46.65152501547709,
+     "interval_ms_p95": 24.07320699421689,
+     "tail_frame_ms_max": 35.38387099979445,
+     "counts": {
+      "elem_view_update": 3000
+     },
+     "undo_delta": 0,
+     "undo_top": null,
+     "rss_peak_mb": 1096.78515625,
+     "rss_mb": 1066.0,
+     "rss_tree_mb": 1066.0,
+     "rss_tree_peak_mb": 1097.2421875,
+     "workpieces": 3000,
+     "runs": 1
+    },
+    "zoom": {
+     "settled_ms": 3751.94448599359,
+     "stall_ms": 63.48640099167824,
+     "paint_frames": 166,
+     "paint_ms": 1189.33453731006,
+     "slow_calls": [],
+     "slow_frames": [
+      [
+       36.1,
+       0.2,
+       35.6,
+       0.2,
+       174866.252
+      ],
+      [
+       62.6,
+       0.1,
+       62.3,
+       0.2,
+       174866.483
+      ],
+      [
+       32.1,
+       29.7,
+       2.3,
+       0.1,
+       174866.52
+      ],
+      [
+       38.4,
+       0.1,
+       38.1,
+       0.2,
+       174866.658
+      ],
+      [
+       41.4,
+       0.1,
+       41.0,
+       0.2,
+       174866.869
+      ],
+      [
+       42.2,
+       0.2,
+       41.8,
+       0.2,
+       174867.07
+      ],
+      [
+       41.7,
+       0.2,
+       41.2,
+       0.2,
+       174867.278
+      ],
+      [
+       40.0,
+       0.3,
+       39.5,
+       0.2,
+       174867.475
+      ],
+      [
+       41.7,
+       0.2,
+       41.3,
+       0.2,
+       174867.686
+      ],
+      [
+       40.8,
+       0.1,
+       40.4,
+       0.2,
+       174867.879
+      ],
+      [
+       42.1,
+       0.2,
+       41.6,
+       0.2,
+       174868.087
+      ],
+      [
+       33.6,
+       0.2,
+       33.3,
+       0.2,
+       174868.281
+      ]
+     ],
+     "frames": 59,
+     "frame_ms_p50": 8.3089440013282,
+     "frame_ms_p95": 9.407467994606122,
+     "frame_ms_max": 9.671123989392072,
+     "interval_ms_p95": 17.254694015718997,
+     "tail_frame_ms_max": 36.121457000263035,
+     "counts": {
+      "elem_comp": 3000,
+      "elem_view_update": 3000,
+      "tasks_updated_emit": 12000,
+      "update_actions_ui": 19,
+      "view_render_req": 3000,
+      "view_render_run": 3000
+     },
+     "undo_delta": 0,
+     "undo_top": null,
+     "rss_peak_mb": 1079.2421875,
+     "rss_mb": 1073.57421875,
+     "rss_tree_mb": 1073.57421875,
+     "rss_tree_peak_mb": 1079.9375,
+     "workpieces": 3000,
+     "runs": 1
+    },
+    "zoom_sweep": {
+     "missing": true
+    },
+    "rubber_band": {
+     "settled_ms": 3473.077401984483,
+     "stall_ms": 66.58734698430635,
+     "paint_frames": 63,
+     "paint_ms": 2670.483022026019,
+     "slow_calls": [],
+     "slow_frames": [
+      [
+       59.5,
+       27.6,
+       31.7,
+       0.2,
+       174872.223
+      ],
+      [
+       43.9,
+       10.0,
+       33.7,
+       0.2,
+       174872.267
+      ],
+      [
+       60.2,
+       25.6,
+       34.4,
+       0.2,
+       174872.327
+      ],
+      [
+       44.2,
+       9.5,
+       34.5,
+       0.2,
+       174872.372
+      ],
+      [
+       63.6,
+       28.7,
+       34.6,
+       0.2,
+       174872.435
+      ],
+      [
+       44.8,
+       10.3,
+       34.4,
+       0.2,
+       174872.48
+      ],
+      [
+       62.2,
+       27.8,
+       34.2,
+       0.1,
+       174872.542
+      ],
+      [
+       45.9,
+       9.7,
+       36.0,
+       0.2,
+       174872.588
+      ],
+      [
+       66.5,
+       30.1,
+       36.2,
+       0.2,
+       174872.655
+      ],
+      [
+       44.6,
+       8.6,
+       35.9,
+       0.1,
+       174872.766
+      ],
+      [
+       43.8,
+       9.8,
+       33.8,
+       0.2,
+       174872.873
+      ],
+      [
+       43.8,
+       9.8,
+       33.8,
+       0.2,
+       174872.981
+      ]
+     ],
+     "framing": true,
+     "selected": 1442,
+     "press_ms": 17.908092006109655,
+     "release_ms": 31.72056798939593,
+     "frames": 59,
+     "frame_ms_p50": 43.79220199189149,
+     "frame_ms_p95": 60.195125988684595,
+     "frame_ms_max": 66.53279499732889,
+     "interval_ms_p95": 72.13164601125754,
+     "tail_frame_ms_max": 8.001957001397386,
+     "counts": {
+      "update_actions_ui": 17
+     },
+     "undo_delta": 0,
+     "undo_top": null,
+     "rss_peak_mb": 1081.03515625,
+     "rss_mb": 1081.03515625,
+     "rss_tree_mb": 1081.03515625,
+     "rss_tree_peak_mb": 1081.03125,
+     "workpieces": 3000,
+     "runs": 1
+    },
+    "layer_step_change": {
+     "settled_ms": 2598.884730017744,
+     "stall_ms": 143.21508302236907,
+     "paint_frames": 74,
+     "paint_ms": 662.1833189565223,
+     "slow_calls": [
+      [
+       "builder_build",
+       174877.508,
+       174877.772,
+       264,
+       "asyncio_5"
+      ],
+      [
+       "run_intent",
+       174877.783,
+       174878.61,
+       827,
+       "asyncio_5"
+      ],
+      [
+       "reattach_slow",
+       174878.653,
+       174878.673,
+       20,
+       "MainThread"
+      ]
+     ],
+     "slow_frames": [
+      [
+       33.2,
+       0.8,
+       31.5,
+       1.0,
+       174877.363
+      ],
+      [
+       58.0,
+       1.0,
+       8.7,
+       5.1,
+       174877.573
+      ],
+      [
+       82.3,
+       0.4,
+       81.8,
+       0.2,
+       174877.88
+      ],
+      [
+       34.8,
+       33.0,
+       1.8,
+       0.0,
+       174877.92
+      ],
+      [
+       43.1,
+       0.3,
+       42.6,
+       0.2,
+       174878.052
+      ],
+      [
+       43.3,
+       0.1,
+       43.0,
+       0.3,
+       174878.32
+      ],
+      [
+       44.7,
+       10.2,
+       15.3,
+       9.0,
+       174878.458
+      ],
+      [
+       44.5,
+       0.2,
+       44.1,
+       0.2,
+       174878.651
+      ],
+      [
+       37.4,
+       0.3,
+       37.0,
+       0.2,
+       174878.847
+      ],
+      [
+       61.4,
+       25.2,
+       35.9,
+       0.2,
+       174879.07
+      ],
+      [
+       65.6,
+       25.0,
+       40.4,
+       0.2,
+       174879.279
+      ],
+      [
+       35.8,
+       0.1,
+       35.5,
+       0.2,
+       174879.456
+      ]
+     ],
+     "call_ms": 28.13095200690441,
+     "counts": {
+      "elem_comp": 1000,
+      "gcode_set_gcode": 1,
+      "gcode_set_text": 1,
+      "main_cb": 1100,
+      "mcb:IntentController._emit_rebuild_finished": 1,
+      "mcb:Pipeline._check_busy": 1,
+      "mcb:_count_calls.<locals>.wrapper": 1005,
+      "mcb:_time_calls.<locals>.wrapper": 93,
+      "on_completed": 3006,
+      "reattach": 1005,
+      "tasks_updated_emit": 4096,
+      "update_actions_ui": 18,
+      "view_render_req": 1000,
+      "view_render_run": 1000
+     },
+     "undo_delta": 1,
+     "undo_top": "Set speed",
+     "rss_peak_mb": 1137.0,
+     "rss_mb": 1074.60546875,
+     "rss_tree_mb": 1074.609375,
+     "rss_tree_peak_mb": 1122.078125,
+     "workpieces": 3000,
+     "runs": 1
+    },
+    "layer_hide": {
+     "settled_ms": 1818.8143789884634,
+     "stall_ms": 254.7221620043274,
+     "paint_frames": 26,
+     "paint_ms": 141.8657720205374,
+     "slow_calls": [
+      [
+       "builder_build",
+       174884.326,
+       174884.644,
+       318,
+       "asyncio_5"
+      ],
+      [
+       "run_intent",
+       174884.655,
+       174885.206,
+       551,
+       "asyncio_5"
+      ]
+     ],
+     "slow_frames": [
+      [
+       61.6,
+       34.0,
+       27.4,
+       0.2,
+       174884.277
+      ]
+     ],
+     "call_ms": 158.55264401761815,
+     "counts": {
+      "gcode_set_gcode": 2,
+      "main_cb": 680,
+      "mcb:IntentController._emit_rebuild_finished": 1,
+      "mcb:Pipeline._check_busy": 1,
+      "mcb:_count_calls.<locals>.wrapper": 5,
+      "mcb:_time_calls.<locals>.wrapper": 673,
+      "on_completed": 3006,
+      "reattach": 5,
+      "tasks_updated_emit": 677,
+      "update_actions_ui": 11
+     },
+     "undo_delta": 1,
+     "undo_top": "Toggle layer visibility",
+     "rss_peak_mb": 1119.1640625,
+     "rss_mb": 1062.63671875,
+     "rss_tree_mb": 1062.640625,
+     "rss_tree_peak_mb": 1114.078125,
+     "workpieces": 3000,
+     "runs": 1
+    },
+    "layer_show": {
+     "settled_ms": 1698.8480649888515,
+     "stall_ms": 211.0648730013054,
+     "paint_frames": 26,
+     "paint_ms": 216.22415009187534,
+     "slow_calls": [
+      [
+       "builder_build",
+       174886.96,
+       174887.232,
+       272,
+       "asyncio_26"
+      ],
+      [
+       "run_intent",
+       174887.243,
+       174887.791,
+       548,
+       "asyncio_26"
+      ]
+     ],
+     "slow_frames": [
+      [
+       70.6,
+       34.6,
+       35.7,
+       0.4,
+       174886.917
+      ],
+      [
+       51.5,
+       1.2,
+       47.3,
+       3.0,
+       174887.167
+      ],
+      [
+       36.4,
+       35.3,
+       1.1,
+       0.1,
+       174887.401
+      ]
+     ],
+     "call_ms": 146.37492099427618,
+     "counts": {
+      "gcode_set_gcode": 2,
+      "main_cb": 749,
+      "mcb:IntentController._emit_rebuild_finished": 1,
+      "mcb:Pipeline._check_busy": 1,
+      "mcb:_count_calls.<locals>.wrapper": 5,
+      "mcb:_time_calls.<locals>.wrapper": 742,
+      "on_completed": 3006,
+      "reattach": 5,
+      "tasks_updated_emit": 744,
+      "update_actions_ui": 11
+     },
+     "undo_delta": 1,
+     "undo_top": "Toggle layer visibility",
+     "rss_peak_mb": 1118.91015625,
+     "rss_mb": 1061.05859375,
+     "rss_tree_mb": 1061.06640625,
+     "rss_tree_peak_mb": 1120.44921875,
+     "workpieces": 3000,
+     "runs": 1
+    },
+    "job_ready_recalculate": {
+     "settled_ms": 828.9234239782672,
+     "stall_ms": 172.34357001143508,
+     "paint_frames": 22,
+     "paint_ms": 149.39623695681803,
+     "slow_calls": [
+      [
+       "builder_build",
+       174891.852,
+       174892.113,
+       261,
+       "asyncio_17"
+      ],
+      [
+       "run_intent",
+       174892.124,
+       174892.662,
+       538,
+       "asyncio_17"
+      ]
+     ],
+     "slow_frames": [
+      [
+       51.0,
+       49.8,
+       1.0,
+       0.1,
+       174891.903
+      ],
+      [
+       40.9,
+       5.1,
+       20.6,
+       10.1,
+       174892.478
+      ]
+     ],
+     "job_ready_ms": 808.6381149769295,
+     "counts": {
+      "gcode_set_gcode": 2,
+      "main_cb": 1103,
+      "mcb:IntentController._emit_rebuild_finished": 1,
+      "mcb:Pipeline._check_busy": 1,
+      "mcb:_count_calls.<locals>.wrapper": 5,
+      "mcb:_time_calls.<locals>.wrapper": 1096,
+      "on_completed": 3006,
+      "reattach": 5,
+      "tasks_updated_emit": 1098,
+      "update_actions_ui": 7
+     },
+     "undo_delta": 0,
+     "undo_top": null,
+     "rss_peak_mb": 1123.55078125,
+     "rss_mb": 1080.59375,
+     "rss_tree_mb": 1080.6015625,
+     "rss_tree_peak_mb": 1123.89453125,
+     "workpieces": 3000,
+     "runs": 1
+    },
+    "job_ready_after_edit": {
+     "settled_ms": 2638.0283680045977,
+     "stall_ms": 113.29321499215439,
+     "paint_frames": 74,
+     "paint_ms": 769.3947149382439,
+     "slow_calls": [
+      [
+       "builder_build",
+       174893.71,
+       174893.976,
+       266,
+       "asyncio_14"
+      ],
+      [
+       "run_intent",
+       174893.987,
+       174894.811,
+       824,
+       "asyncio_14"
+      ],
+      [
+       "reattach_slow",
+       174894.849,
+       174894.872,
+       22,
+       "MainThread"
+      ]
+     ],
+     "slow_frames": [
+      [
+       33.0,
+       0.6,
+       32.1,
+       0.4,
+       174893.563
+      ],
+      [
+       52.9,
+       48.6,
+       3.8,
+       0.5,
+       174893.763
+      ],
+      [
+       49.9,
+       44.6,
+       4.3,
+       1.0,
+       174893.916
+      ],
+      [
+       113.2,
+       30.2,
+       82.7,
+       0.3,
+       174894.12
+      ],
+      [
+       37.1,
+       0.1,
+       36.9,
+       0.2,
+       174894.255
+      ],
+      [
+       40.7,
+       0.1,
+       40.4,
+       0.2,
+       174894.535
+      ],
+      [
+       41.8,
+       1.1,
+       40.5,
+       0.2,
+       174894.848
+      ],
+      [
+       34.2,
+       0.1,
+       34.0,
+       0.2,
+       174894.99
+      ],
+      [
+       38.3,
+       0.1,
+       38.1,
+       0.1,
+       174895.431
+      ],
+      [
+       36.9,
+       0.2,
+       36.5,
+       0.2,
+       174895.641
+      ]
+     ],
+     "job_ready_ms": 1369.0920530061703,
+     "counts": {
+      "elem_comp": 1000,
+      "gcode_set_gcode": 1,
+      "gcode_set_text": 1,
+      "main_cb": 1120,
+      "mcb:IntentController._emit_rebuild_finished": 1,
+      "mcb:Pipeline._check_busy": 1,
+      "mcb:_count_calls.<locals>.wrapper": 1005,
+      "mcb:_time_calls.<locals>.wrapper": 113,
+      "on_completed": 3006,
+      "reattach": 1005,
+      "tasks_updated_emit": 4117,
+      "update_actions_ui": 19,
+      "view_render_req": 1000,
+      "view_render_run": 1000
+     },
+     "undo_delta": 1,
+     "undo_top": "Set speed",
+     "rss_peak_mb": 1159.98046875,
+     "rss_mb": 1119.3671875,
+     "rss_tree_mb": 1119.375,
+     "rss_tree_peak_mb": 1156.82421875,
+     "workpieces": 3000,
+     "runs": 1
+    },
+    "ruida_encode": {
+     "settled_ms": 222.44413598673418,
+     "stall_ms": 223.1947869877331,
+     "paint_frames": 0,
+     "paint_ms": 0,
+     "slow_calls": [],
+     "slow_frames": [],
+     "encode_ms": 221.9961050141137,
+     "rd_bytes": 687491,
+     "rd_sha256": "70b727a9de0fd4c24b863b4668d8cb2cfdadbb55d36cc85bfe0c9446d2b4c52d",
+     "op_count": 21410,
+     "counts": {},
+     "undo_delta": 0,
+     "undo_top": "Set speed",
+     "rss_peak_mb": 1121.12109375,
+     "rss_mb": 1121.12109375,
+     "rss_tree_mb": 1121.12109375,
+     "rss_tree_peak_mb": 1121.1171875,
+     "workpieces": 3000,
+     "runs": 1
+    },
+    "preview_ready": {
+     "settled_ms": 657.4842430127319,
+     "stall_ms": 35.30955201131292,
+     "paint_frames": 12,
+     "paint_ms": 45.88244901970029,
+     "slow_calls": [],
+     "slow_frames": [
+      [
+       35.2,
+       0.4,
+       34.6,
+       0.2,
+       174898.049
+      ]
+     ],
+     "preview_ready_ms": 7.236918987473473,
+     "segments": 1953,
+     "counts": {},
+     "undo_delta": 0,
+     "undo_top": "Set speed",
+     "rss_peak_mb": 1122.5703125,
+     "rss_mb": 1122.5703125,
+     "rss_tree_mb": 1122.5703125,
+     "rss_tree_peak_mb": 1122.5703125,
+     "workpieces": 3000,
+     "runs": 1
+    },
+    "group_all": {
+     "settled_ms": 1060.0844199943822,
+     "stall_ms": 630.6401189940516,
+     "paint_frames": 10,
+     "paint_ms": 136.9309259171132,
+     "slow_calls": [],
+     "slow_frames": [
+      [
+       131.7,
+       82.0,
+       49.5,
+       0.2,
+       174905.841
+      ]
+     ],
+     "call_ms": 353.1648200005293,
+     "counts": {
+      "update_actions_ui": 5
+     },
+     "undo_delta": 1,
+     "undo_top": "Group",
+     "rss_peak_mb": 1163.01953125,
+     "rss_mb": 1163.01953125,
+     "rss_tree_mb": 1163.02734375,
+     "rss_tree_peak_mb": 1163.0234375,
+     "workpieces": 3000,
+     "runs": 1
+    },
+    "ungroup_all": {
+     "settled_ms": 884.5193559827749,
+     "stall_ms": 345.90649101301096,
+     "paint_frames": 12,
+     "paint_ms": 104.72366193425842,
+     "slow_calls": [],
+     "slow_frames": [
+      [
+       98.5,
+       53.4,
+       44.8,
+       0.2,
+       174907.41
+      ]
+     ],
+     "call_ms": 282.6493210159242,
+     "counts": {
+      "update_actions_ui": 5
+     },
+     "undo_delta": 1,
+     "undo_top": "Ungroup",
+     "rss_peak_mb": 1163.78125,
+     "rss_mb": 1163.78125,
+     "rss_tree_mb": 1163.78125,
+     "rss_tree_peak_mb": 1163.78125,
+     "workpieces": 3000,
+     "runs": 1
+    },
+    "copy_100": {
+     "settled_ms": 1351.1381949938368,
+     "stall_ms": 37.028291990282014,
+     "paint_frames": 16,
+     "paint_ms": 69.5421920681838,
+     "slow_calls": [],
+     "slow_frames": [
+      [
+       37.0,
+       5.9,
+       30.9,
+       0.2,
+       174912.266
+      ]
+     ],
+     "copied": 100,
+     "call_ms": 5.068414000561461,
+     "counts": {
+      "update_actions_ui": 2
+     },
+     "undo_delta": 0,
+     "undo_top": null,
+     "rss_peak_mb": 1163.94140625,
+     "rss_mb": 1163.94140625,
+     "rss_tree_mb": 1163.94140625,
+     "rss_tree_peak_mb": 1163.9375,
+     "workpieces": 3000,
+     "runs": 1
+    },
+    "paste_100": {
+     "settled_ms": 4839.073998009553,
+     "stall_ms": 531.0282529972028,
+     "paint_frames": 165,
+     "paint_ms": 1437.1340251818765,
+     "slow_calls": [
+      [
+       "builder_build",
+       174915.017,
+       174915.278,
+       261,
+       "asyncio_0"
+      ],
+      [
+       "run_intent",
+       174915.288,
+       174916.036,
+       748,
+       "asyncio_0"
+      ],
+      [
+       "reattach_slow",
+       174916.082,
+       174916.105,
+       23,
+       "MainThread"
+      ]
+     ],
+     "slow_frames": [
+      [
+       101.5,
+       37.2,
+       64.1,
+       0.2,
+       174915.013
+      ],
+      [
+       96.3,
+       7.5,
+       88.5,
+       0.3,
+       174915.355
+      ],
+      [
+       73.5,
+       32.2,
+       41.2,
+       0.2,
+       174915.539
+      ],
+      [
+       55.6,
+       0.1,
+       49.7,
+       5.3,
+       174915.805
+      ],
+      [
+       45.2,
+       0.2,
+       44.8,
+       0.2,
+       174916.079
+      ],
+      [
+       38.9,
+       0.1,
+       38.6,
+       0.2,
+       174916.279
+      ],
+      [
+       65.2,
+       25.9,
+       38.9,
+       0.2,
+       174916.508
+      ],
+      [
+       69.4,
+       26.0,
+       43.2,
+       0.2,
+       174916.717
+      ],
+      [
+       40.3,
+       0.3,
+       39.9,
+       0.2,
+       174916.889
+      ],
+      [
+       43.2,
+       0.1,
+       42.8,
+       0.2,
+       174917.085
+      ],
+      [
+       40.0,
+       0.1,
+       39.7,
+       0.2,
+       174917.284
+      ],
+      [
+       40.3,
+       0.1,
+       40.0,
+       0.2,
+       174917.489
+      ]
+     ],
+     "call_ms": 464.34377299738117,
+     "counts": {
+      "elem_comp": 3200,
+      "elem_invalidate": 100,
+      "elem_render": 100,
+      "elem_xform_chg": 100,
+      "gcode_set_gcode": 1,
+      "gcode_set_text": 1,
+      "main_cb": 236,
+      "mcb:IntentController._emit_rebuild_finished": 1,
+      "mcb:Pipeline._check_busy": 1,
+      "mcb:_count_calls.<locals>.wrapper": 105,
+      "mcb:_time_calls.<locals>.wrapper": 129,
+      "on_completed": 3106,
+      "reattach": 105,
+      "tasks_updated_emit": 12533,
+      "update_actions_ui": 38,
+      "view_render_req": 3100,
+      "view_render_run": 3100
+     },
+     "undo_delta": 1,
+     "undo_top": "Paste item(s)",
+     "rss_peak_mb": 1225.796875,
+     "rss_mb": 1149.4140625,
+     "rss_tree_mb": 1149.421875,
+     "rss_tree_peak_mb": 1221.3359375,
+     "workpieces": 3100,
+     "runs": 1
+    },
+    "array_5x5": {
+     "settled_ms": 5146.201416995609,
+     "stall_ms": 2396.7212139978074,
+     "paint_frames": 52,
+     "paint_ms": 716.2495919910725,
+     "slow_calls": [
+      [
+       "builder_build",
+       174927.881,
+       174928.167,
+       286,
+       "asyncio_16"
+      ],
+      [
+       "run_intent",
+       174928.178,
+       174929.161,
+       984,
+       "asyncio_16"
+      ],
+      [
+       "reattach_slow",
+       174929.203,
+       174929.228,
+       24,
+       "MainThread"
+      ]
+     ],
+     "slow_frames": [
+      [
+       487.3,
+       55.6,
+       431.5,
+       0.2,
+       174927.88
+      ],
+      [
+       50.5,
+       48.4,
+       1.9,
+       0.1,
+       174928.315
+      ],
+      [
+       44.9,
+       42.2,
+       2.6,
+       0.1,
+       174929.203
+      ]
+     ],
+     "created": 480,
+     "call_ms": 2291.9042370049283,
+     "counts": {
+      "elem_comp": 960,
+      "elem_invalidate": 480,
+      "elem_render": 480,
+      "elem_xform_chg": 480,
+      "gcode_set_gcode": 2,
+      "gcode_set_text": 1,
+      "main_cb": 1452,
+      "mcb:IntentController._emit_rebuild_finished": 1,
+      "mcb:Pipeline._check_busy": 1,
+      "mcb:_count_calls.<locals>.wrapper": 485,
+      "mcb:_time_calls.<locals>.wrapper": 965,
+      "on_completed": 3486,
+      "reattach": 485,
+      "tasks_updated_emit": 2888,
+      "update_actions_ui": 15,
+      "view_render_req": 480,
+      "view_render_run": 480
+     },
+     "undo_delta": 1,
+     "undo_top": "Create Array",
+     "rss_peak_mb": 1230.33203125,
+     "rss_mb": 1181.1484375,
+     "rss_tree_mb": 1181.15625,
+     "rss_tree_peak_mb": 1227.53515625,
+     "workpieces": 3480,
+     "runs": 1
+    },
+    "delete_all": {
+     "settled_ms": 1946.3833819900174,
+     "stall_ms": 1335.8744220167864,
+     "paint_frames": 16,
+     "paint_ms": 29.08897298038937,
+     "slow_calls": [],
+     "slow_frames": [],
+     "call_ms": 1330.580623995047,
+     "counts": {
+      "gcode_set_text": 2,
+      "main_cb": 3,
+      "mcb:IntentController._emit_rebuild_finished": 1,
+      "mcb:Pipeline._check_busy": 1,
+      "mcb:Signal.send": 1,
+      "tasks_updated_emit": 4,
+      "update_actions_ui": 9
+     },
+     "undo_delta": 1,
+     "undo_top": "Remove item(s)",
+     "rss_peak_mb": 1192.40625,
+     "rss_mb": 1192.40625,
+     "rss_tree_mb": 1192.41015625,
+     "rss_tree_peak_mb": 1192.40625,
+     "workpieces": 0,
+     "runs": 1
+    },
+    "undo_delete": {
+     "settled_ms": 5854.573605989572,
+     "stall_ms": 553.3873889944516,
+     "paint_frames": 194,
+     "paint_ms": 1323.81938083563,
+     "slow_calls": [
+      [
+       "builder_build",
+       174942.852,
+       174943.124,
+       271,
+       "asyncio_16"
+      ],
+      [
+       "run_intent",
+       174943.133,
+       174945.359,
+       2227,
+       "asyncio_16"
+      ]
+     ],
+     "slow_frames": [
+      [
+       498.0,
+       96.9,
+       400.3,
+       0.7,
+       174942.848
+      ],
+      [
+       32.7,
+       31.2,
+       1.5,
+       0.1,
+       174943.251
+      ],
+      [
+       58.3,
+       0.1,
+       57.4,
+       0.6,
+       174944.46
+      ],
+      [
+       34.1,
+       0.1,
+       33.7,
+       0.3,
+       174944.638
+      ],
+      [
+       36.3,
+       0.2,
+       35.7,
+       0.5,
+       174944.839
+      ],
+      [
+       38.5,
+       0.2,
+       38.1,
+       0.2,
+       174945.041
+      ],
+      [
+       37.4,
+       0.3,
+       36.7,
+       0.4,
+       174945.381
+      ],
+      [
+       30.1,
+       0.1,
+       29.6,
+       0.4,
+       174945.58
+      ],
+      [
+       30.5,
+       0.4,
+       29.7,
+       0.4,
+       174945.779
+      ],
+      [
+       33.3,
+       0.2,
+       32.8,
+       0.3,
+       174945.981
+      ],
+      [
+       33.3,
+       0.1,
+       32.9,
+       0.2,
+       174946.179
+      ],
+      [
+       36.2,
+       0.3,
+       35.8,
+       0.2,
+       174946.393
+      ]
+     ],
+     "call_ms": 494.13219999405555,
+     "counts": {
+      "elem_comp": 6000,
+      "elem_render": 3000,
+      "elem_xform_chg": 3000,
+      "gcode_set_gcode": 1,
+      "gcode_set_text": 1,
+      "main_cb": 3641,
+      "mcb:IntentController._emit_rebuild_finished": 1,
+      "mcb:Pipeline._check_busy": 1,
+      "mcb:_count_calls.<locals>.wrapper": 3005,
+      "mcb:_time_calls.<locals>.wrapper": 634,
+      "on_completed": 3006,
+      "reattach": 3005,
+      "tasks_updated_emit": 12638,
+      "update_actions_ui": 40,
+      "view_render_req": 3000,
+      "view_render_run": 3000
+     },
+     "undo_delta": -1,
+     "undo_top": null,
+     "rss_peak_mb": 1243.84765625,
+     "rss_mb": 1176.41796875,
+     "rss_tree_mb": 1176.421875,
+     "rss_tree_peak_mb": 1236.859375,
+     "workpieces": 3000,
+     "runs": 1
+    },
+    "redo_delete": {
+     "settled_ms": 1375.1358299923595,
+     "stall_ms": 1357.6115689938888,
+     "paint_frames": 1,
+     "paint_ms": 9.541039005853236,
+     "slow_calls": [],
+     "slow_frames": [],
+     "call_ms": 1351.9524639996234,
+     "counts": {
+      "gcode_set_text": 2,
+      "main_cb": 3,
+      "mcb:IntentController._emit_rebuild_finished": 1,
+      "mcb:Pipeline._check_busy": 1,
+      "mcb:Signal.send": 1,
+      "tasks_updated_emit": 4,
+      "update_actions_ui": 9
+     },
+     "undo_delta": 1,
+     "undo_top": "Remove item(s)",
+     "rss_peak_mb": 1177.60546875,
+     "rss_mb": 1177.60546875,
+     "rss_tree_mb": 1177.60546875,
+     "rss_tree_peak_mb": 1177.6015625,
+     "workpieces": 0,
+     "runs": 1
+    },
+    "undo_job_bytes": {
+     "missing": true
+    },
+    "save_ryp": {
+     "settled_ms": 759.8163300135639,
+     "stall_ms": 154.56278700730763,
+     "paint_frames": 20,
+     "paint_ms": 55.06147793494165,
+     "slow_calls": [],
+     "slow_frames": [],
+     "call_ms": 149.98323100735433,
+     "ok": true,
+     "file_kb": 915.6474609375,
+     "counts": {},
+     "undo_delta": 0,
+     "undo_top": null,
+     "rss_peak_mb": 1144.88671875,
+     "rss_mb": 1144.88671875,
+     "rss_tree_mb": 1144.890625,
+     "rss_tree_peak_mb": 1144.88671875,
+     "workpieces": 3000,
+     "runs": 1
+    },
+    "load_ryp": {
+     "settled_ms": 7565.696336998371,
+     "stall_ms": 2786.7524930043146,
+     "paint_frames": 142,
+     "paint_ms": 955.1536660001148,
+     "slow_calls": [
+      [
+       "builder_build",
+       174959.341,
+       174959.594,
+       253,
+       "asyncio_14"
+      ],
+      [
+       "run_intent",
+       174959.603,
+       174960.456,
+       853,
+       "asyncio_14"
+      ]
+     ],
+     "slow_frames": [
+      [
+       130.7,
+       95.5,
+       34.9,
+       0.2,
+       174960.868
+      ],
+      [
+       31.6,
+       26.0,
+       5.6,
+       0.1,
+       174963.84
+      ],
+      [
+       30.6,
+       0.4,
+       30.0,
+       0.2,
+       174963.888
+      ],
+      [
+       30.1,
+       0.1,
+       29.5,
+       0.5,
+       174964.501
+      ],
+      [
+       31.4,
+       0.1,
+       30.9,
+       0.4,
+       174964.705
+      ],
+      [
+       33.7,
+       0.3,
+       32.9,
+       0.4,
+       174964.931
+      ],
+      [
+       32.1,
+       0.1,
+       31.7,
+       0.3,
+       174965.133
+      ],
+      [
+       34.4,
+       0.1,
+       33.9,
+       0.4,
+       174965.334
+      ],
+      [
+       34.0,
+       0.2,
+       33.7,
+       0.2,
+       174965.551
+      ],
+      [
+       36.0,
+       0.1,
+       35.5,
+       0.3,
+       174965.744
+      ],
+      [
+       37.5,
+       0.2,
+       37.1,
+       0.2,
+       174965.954
+      ],
+      [
+       61.4,
+       24.3,
+       36.9,
+       0.2,
+       174966.169
+      ]
+     ],
+     "call_ms": 1435.6602839834522,
+     "counts": {
+      "elem_comp": 6000,
+      "elem_invalidate": 3000,
+      "elem_render": 3000,
+      "elem_xform_chg": 3000,
+      "gcode_set_gcode": 1,
+      "main_cb": 3008,
+      "mcb:IntentController._emit_rebuild_finished": 1,
+      "mcb:Pipeline._check_busy": 1,
+      "mcb:_count_calls.<locals>.wrapper": 3005,
+      "mcb:_time_calls.<locals>.wrapper": 1,
+      "on_completed": 3006,
+      "reattach": 3005,
+      "tasks_updated_emit": 12009,
+      "update_actions_ui": 30,
+      "view_render_req": 3000,
+      "view_render_run": 3000
+     },
+     "undo_delta": 0,
+     "undo_top": null,
+     "rss_peak_mb": 1455.28515625,
+     "rss_mb": 1455.28515625,
+     "rss_tree_mb": 1455.2890625,
+     "rss_tree_peak_mb": 1455.2734375,
+     "workpieces": 3000,
+     "runs": 1
+    },
+    "auto_layout": {
+     "settled_ms": 51443.1229980255,
+     "stall_ms": 443.266975984443,
+     "paint_frames": 482,
+     "paint_ms": 909.7867547825444,
+     "slow_calls": [
+      [
+       "builder_build",
+       175018.787,
+       175019.067,
+       280,
+       "asyncio_14"
+      ],
+      [
+       "run_intent",
+       175019.078,
+       175019.744,
+       666,
+       "asyncio_14"
+      ]
+     ],
+     "slow_frames": [
+      [
+       64.7,
+       7.7,
+       56.6,
+       0.5,
+       174969.239
+      ],
+      [
+       51.4,
+       0.4,
+       50.9,
+       0.2,
+       174969.836
+      ],
+      [
+       48.7,
+       0.2,
+       48.3,
+       0.2,
+       174970.035
+      ],
+      [
+       46.5,
+       0.4,
+       45.9,
+       0.2,
+       175018.34
+      ],
+      [
+       57.4,
+       7.2,
+       50.0,
+       0.2,
+       175018.428
+      ],
+      [
+       32.1,
+       30.8,
+       1.3,
+       0.0,
+       175019.325
+      ],
+      [
+       55.2,
+       0.1,
+       55.0,
+       0.1,
+       175019.48
+      ],
+      [
+       30.7,
+       15.5,
+       5.1,
+       5.1,
+       175019.557
+      ]
+     ],
+     "call_ms": 102.90359100326896,
+     "probe_pos_before": [
+      672.8419737852772,
+      297.68778516190935
+     ],
+     "probe_pos_after": [
+      629.7868648907216,
+      473.29285283095595
+     ],
+     "counts": {
+      "elem_render": 2946,
+      "elem_xform_chg": 3000,
+      "gcode_set_gcode": 2,
+      "gcode_set_text": 1,
+      "main_cb": 374,
+      "mcb:IntentController._emit_rebuild_finished": 1,
+      "mcb:Pipeline._check_busy": 1,
+      "mcb:_count_calls.<locals>.wrapper": 5,
+      "mcb:_time_calls.<locals>.wrapper": 367,
+      "on_completed": 3006,
+      "reattach": 5,
+      "tasks_updated_emit": 797,
+      "update_actions_ui": 431
+     },
+     "undo_delta": 1,
+     "undo_top": "Auto Layout",
+     "rss_peak_mb": 1578.48828125,
+     "rss_mb": 1497.20703125,
+     "rss_tree_mb": 2335.3125,
+     "rss_tree_peak_mb": 2396.921875,
+     "workpieces": 3000,
+     "runs": 1
+    },
+    "file_new": {
+     "settled_ms": 4572.8704879875295,
+     "stall_ms": 76.35422100429423,
+     "paint_frames": 19,
+     "paint_ms": 53.50420295144431,
+     "slow_calls": [],
+     "slow_frames": [],
+     "rss_mb_after_new": 1507.6796875,
+     "rss_tree_mb_after_new": 2345.78515625,
+     "fresh_rss_mb": 323.90234375,
+     "after_over_fresh": 4.654735344131019,
+     "counts": {
+      "gcode_set_text": 2,
+      "main_cb": 3,
+      "mcb:IntentController._emit_rebuild_finished": 1,
+      "mcb:Pipeline._check_busy": 1,
+      "mcb:Signal.send": 1,
+      "tasks_updated_emit": 4,
+      "update_actions_ui": 5
+     },
+     "undo_delta": -1,
+     "undo_top": null,
+     "rss_peak_mb": 1508.31640625,
+     "rss_mb": 1508.31640625,
+     "rss_tree_mb": 2346.421875,
+     "rss_tree_peak_mb": 2346.421875,
+     "workpieces": 0,
+     "runs": 1
+    }
+   },
+   "structure": {
+    "layers": [
+     1000,
+     1000,
+     1000
+    ],
+    "groups": 120,
+    "shapes": 3000,
+    "setup_s": 0.09228023898322135
+   },
+   "renderer": "CairoRenderer",
+   "wall_s": [
+    220.57971682597417
+   ],
+   "killed_at_s": [
+    null
+   ],
+   "project_json_kb": 10628.2958984375,
+   "runs": [
+    {
+     "n": 3000,
+     "actions": {
+      "import": {
+       "settled_ms": 9334.6206349961,
+       "stall_ms": 1928.5335580061655,
+       "paint_frames": 136,
+       "paint_ms": 1418.7510908523109,
+       "slow_calls": [
+        [
+         "builder_build",
+         174815.592,
+         174815.908,
+         315,
+         "asyncio_1"
+        ],
+        [
+         "run_intent",
+         174815.915,
+         174819.114,
+         3199,
+         "asyncio_1"
+        ]
+       ],
+       "slow_frames": [
+        [
+         30.5,
+         20.3,
+         5.2,
+         5.1,
+         174812.794
+        ],
+        [
+         371.3,
+         111.7,
+         258.4,
+         0.9,
+         174815.554
+        ],
+        [
+         311.8,
+         0.9,
+         310.6,
+         0.3,
+         174816.286
+        ],
+        [
+         55.4,
+         10.4,
+         44.8,
+         0.2,
+         174818.278
+        ],
+        [
+         51.1,
+         0.1,
+         50.5,
+         0.1,
+         174819.45
+        ],
+        [
+         54.4,
+         0.4,
+         53.8,
+         0.3,
+         174819.653
+        ],
+        [
+         44.6,
+         0.2,
+         44.3,
+         0.1,
+         174819.841
+        ],
+        [
+         50.1,
+         0.6,
+         49.3,
+         0.2,
+         174820.059
+        ],
+        [
+         43.9,
+         0.3,
+         43.5,
+         0.2,
+         174820.275
+        ],
+        [
+         49.7,
+         0.2,
+         49.3,
+         0.2,
+         174820.462
+        ],
+        [
+         57.2,
+         0.2,
+         56.8,
+         0.1,
+         174820.679
+        ],
+        [
+         50.3,
+         0.2,
+         49.9,
+         0.2,
+         174820.874
+        ]
+       ],
+       "pieces": 3000,
+       "imported_ms": 2026.331194996601,
+       "settled_to_quiet_ms": 8931.69864299125,
+       "counts": {
+        "elem_comp": 6000,
+        "elem_invalidate": 3000,
+        "elem_render": 3000,
+        "elem_xform_chg": 3000,
+        "gcode_set_gcode": 1,
+        "gcode_set_text": 1,
+        "main_cb": 3150,
+        "mcb:FileCmd.load_file_from_path.<locals>.wrapper.<locals>.finalizer_and_callback": 1,
+        "mcb:IntentController._emit_rebuild_finished": 1,
+        "mcb:Pipeline._check_busy": 1,
+        "mcb:Task.update": 2,
+        "mcb:_count_calls.<locals>.wrapper": 3005,
+        "mcb:_time_calls.<locals>.wrapper": 140,
+        "on_completed": 3006,
+        "reattach": 3005,
+        "tasks_updated_emit": 12150,
+        "update_actions_ui": 37,
+        "view_render_req": 3000,
+        "view_render_run": 3000
+       },
+       "undo_delta": 1,
+       "undo_top": "Import n3000.dxf",
+       "rss_peak_mb": 972.1171875,
+       "rss_mb": 935.23046875,
+       "rss_tree_mb": 935.2421875,
+       "rss_tree_peak_mb": 951.25,
+       "workpieces": 3000
+      },
+      "idle_cpu": {
+       "settled_ms": 10028.77814299427,
+       "stall_ms": 13.145011995220557,
+       "paint_frames": 0,
+       "paint_ms": 0,
+       "slow_calls": [],
+       "slow_frames": [],
+       "cpu_pct": 0.9991287285782076,
+       "seconds": 10.0,
+       "counts": {},
+       "undo_delta": 0,
+       "undo_top": null,
+       "rss_peak_mb": 951.4765625,
+       "rss_mb": 951.4765625,
+       "rss_tree_mb": 951.4765625,
+       "rss_tree_peak_mb": 951.4921875,
+       "workpieces": 3000
+      },
+      "select_all": {
+       "settled_ms": 691.966059996048,
+       "stall_ms": 122.21404901356436,
+       "paint_frames": 11,
+       "paint_ms": 125.5579250282608,
+       "slow_calls": [],
+       "slow_frames": [
+        [
+         121.4,
+         72.1,
+         48.4,
+         0.8,
+         174836.129
+        ]
+       ],
+       "call_ms": 53.72084898408502,
+       "selected": 3000,
+       "counts": {
+        "update_actions_ui": 2
+       },
+       "undo_delta": 0,
+       "undo_top": null,
+       "rss_peak_mb": 958.4296875,
+       "rss_mb": 958.4296875,
+       "rss_tree_mb": 958.4296875,
+       "rss_tree_peak_mb": 958.42578125,
+       "workpieces": 3000
+      },
+      "drag_all": {
+       "settled_ms": 5339.821838977514,
+       "stall_ms": 258.6013210238889,
+       "paint_frames": 94,
+       "paint_ms": 3409.2990420176648,
+       "slow_calls": [
+        [
+         "builder_build",
+         174842.02,
+         174842.298,
+         277,
+         "asyncio_26"
+        ],
+        [
+         "run_intent",
+         174842.308,
+         174842.86,
+         552,
+         "asyncio_26"
+        ]
+       ],
+       "slow_frames": [
+        [
+         82.8,
+         35.0,
+         47.5,
+         0.3,
+         174838.237
+        ],
+        [
+         42.8,
+         0.3,
+         42.3,
+         0.2,
+         174841.914
+        ],
+        [
+         39.6,
+         35.6,
+         0.9,
+         0.2,
+         174842.073
+        ]
+       ],
+       "selected": 3000,
+       "press_ms": 16.782858001533896,
+       "release_ms": 132.24132100003771,
+       "moved_mm": 20.519517305202726,
+       "frames": 60,
+       "frame_ms_p50": 50.62945050303824,
+       "frame_ms_p95": 59.74772499757819,
+       "frame_ms_max": 87.88476898916997,
+       "interval_ms_p95": 59.80330999591388,
+       "tail_frame_ms_max": 0.08221500320360065,
+       "release_stall_ms": 258.6013210238889,
+       "counts": {
+        "elem_view_update": 3000,
+        "elem_xform_chg": 3000,
+        "gcode_set_gcode": 2,
+        "gcode_set_text": 1,
+        "main_cb": 359,
+        "mcb:IntentController._emit_rebuild_finished": 1,
+        "mcb:Pipeline._check_busy": 1,
+        "mcb:_count_calls.<locals>.wrapper": 5,
+        "mcb:_time_calls.<locals>.wrapper": 352,
+        "on_completed": 3006,
+        "reattach": 5,
+        "tasks_updated_emit": 356,
+        "update_actions_ui": 9
+       },
+       "undo_delta": 1,
+       "undo_top": "Transform item(s)",
+       "rss_peak_mb": 1035.00390625,
+       "rss_mb": 973.29296875,
+       "rss_tree_mb": 973.30078125,
+       "rss_tree_peak_mb": 1022.23828125,
+       "workpieces": 3000
+      },
+      "nudge": {
+       "settled_ms": 1775.7581199984998,
+       "stall_ms": 127.62380501953885,
+       "paint_frames": 40,
+       "paint_ms": 258.24769810424186,
+       "slow_calls": [
+        [
+         "builder_build",
+         174846.963,
+         174847.218,
+         255,
+         "asyncio_16"
+        ],
+        [
+         "run_intent",
+         174847.229,
+         174847.83,
+         601,
+         "asyncio_16"
+        ],
+        [
+         "reattach_slow",
+         174847.823,
+         174847.843,
+         20,
+         "MainThread"
+        ]
+       ],
+       "slow_frames": [
+        [
+         47.3,
+         0.4,
+         46.7,
+         0.2,
+         174846.857
+        ],
+        [
+         64.3,
+         49.8,
+         14.4,
+         0.1,
+         174847.028
+        ],
+        [
+         42.0,
+         15.3,
+         5.1,
+         16.5,
+         174847.822
+        ]
+       ],
+       "selected": 3000,
+       "key_ms": 99.48378501576371,
+       "moved_mm": 20.519517305202726,
+       "counts": {
+        "elem_xform_chg": 3000,
+        "gcode_set_gcode": 2,
+        "gcode_set_text": 1,
+        "main_cb": 1602,
+        "mcb:IntentController._emit_rebuild_finished": 1,
+        "mcb:Pipeline._check_busy": 1,
+        "mcb:_count_calls.<locals>.wrapper": 5,
+        "mcb:_time_calls.<locals>.wrapper": 1595,
+        "on_completed": 3006,
+        "reattach": 5,
+        "tasks_updated_emit": 1598,
+        "update_actions_ui": 10
+       },
+       "undo_delta": 1,
+       "undo_top": "Move item(s)",
+       "rss_peak_mb": 1048.7578125,
+       "rss_mb": 998.703125,
+       "rss_tree_mb": 998.70703125,
+       "rss_tree_peak_mb": 1041.6953125,
+       "workpieces": 3000
+      },
+      "nudge_repeat": {
+       "settled_ms": 2210.6718689901754,
+       "stall_ms": 275.2019159961492,
+       "paint_frames": 65,
+       "paint_ms": 773.2743267843034,
+       "slow_calls": [
+        [
+         "builder_build",
+         174852.024,
+         174852.299,
+         275,
+         "asyncio_20"
+        ],
+        [
+         "run_intent",
+         174852.315,
+         174853.026,
+         712,
+         "asyncio_20"
+        ],
+        [
+         "reattach_slow",
+         174853.04,
+         174853.061,
+         20,
+         "MainThread"
+        ]
+       ],
+       "slow_frames": [
+        [
+         143.6,
+         98.2,
+         45.2,
+         0.2,
+         174851.903
+        ],
+        [
+         35.7,
+         34.5,
+         1.2,
+         0.0,
+         174852.544
+        ],
+        [
+         40.9,
+         27.3,
+         8.5,
+         5.1,
+         174852.805
+        ],
+        [
+         35.1,
+         33.7,
+         1.2,
+         0.1,
+         174853.16
+        ]
+       ],
+       "selected": 3000,
+       "moved_mm": 20.519517305202726,
+       "frames": 59,
+       "frame_ms_p50": 7.730407000053674,
+       "frame_ms_p95": 29.49892298784107,
+       "frame_ms_max": 40.92965301242657,
+       "interval_ms_p95": 35.742785985348746,
+       "tail_frame_ms_max": 0.376758020138368,
+       "counts": {
+        "elem_xform_chg": 3000,
+        "gcode_set_gcode": 2,
+        "gcode_set_text": 1,
+        "main_cb": 930,
+        "mcb:IntentController._emit_rebuild_finished": 1,
+        "mcb:Pipeline._check_busy": 1,
+        "mcb:_count_calls.<locals>.wrapper": 5,
+        "mcb:_time_calls.<locals>.wrapper": 923,
+        "on_completed": 3006,
+        "reattach": 5,
+        "tasks_updated_emit": 927,
+        "update_actions_ui": 12
+       },
+       "undo_delta": 1,
+       "undo_top": "Move item(s)",
+       "rss_peak_mb": 1105.578125,
+       "rss_mb": 1055.1015625,
+       "rss_tree_mb": 1055.10546875,
+       "rss_tree_peak_mb": 1100.56640625,
+       "workpieces": 3000
+      },
+      "pan_selected": {
+       "settled_ms": 1642.1211760025471,
+       "stall_ms": 63.74566801241599,
+       "paint_frames": 62,
+       "paint_ms": 654.0321839565877,
+       "slow_calls": [],
+       "slow_frames": [],
+       "frames": 59,
+       "frame_ms_p50": 6.855401996290311,
+       "frame_ms_p95": 7.996667001862079,
+       "frame_ms_max": 59.30503300623968,
+       "interval_ms_p95": 17.33512498321943,
+       "tail_frame_ms_max": 48.27552699134685,
+       "counts": {
+        "elem_view_update": 3000
+       },
+       "undo_delta": 0,
+       "undo_top": null,
+       "rss_peak_mb": 1096.9375,
+       "rss_mb": 1066.58203125,
+       "rss_tree_mb": 1066.5859375,
+       "rss_tree_peak_mb": 1096.671875,
+       "workpieces": 3000
+      },
+      "pan": {
+       "settled_ms": 1597.1389269980136,
+       "stall_ms": 48.61515498487279,
+       "paint_frames": 62,
+       "paint_ms": 526.0811219050083,
+       "slow_calls": [],
+       "slow_frames": [],
+       "frames": 59,
+       "frame_ms_p50": 5.699328990885988,
+       "frame_ms_p95": 11.598976008826867,
+       "frame_ms_max": 46.65152501547709,
+       "interval_ms_p95": 24.07320699421689,
+       "tail_frame_ms_max": 35.38387099979445,
+       "counts": {
+        "elem_view_update": 3000
+       },
+       "undo_delta": 0,
+       "undo_top": null,
+       "rss_peak_mb": 1096.78515625,
+       "rss_mb": 1066.0,
+       "rss_tree_mb": 1066.0,
+       "rss_tree_peak_mb": 1097.2421875,
+       "workpieces": 3000
+      },
+      "zoom": {
+       "settled_ms": 3751.94448599359,
+       "stall_ms": 63.48640099167824,
+       "paint_frames": 166,
+       "paint_ms": 1189.33453731006,
+       "slow_calls": [],
+       "slow_frames": [
+        [
+         36.1,
+         0.2,
+         35.6,
+         0.2,
+         174866.252
+        ],
+        [
+         62.6,
+         0.1,
+         62.3,
+         0.2,
+         174866.483
+        ],
+        [
+         32.1,
+         29.7,
+         2.3,
+         0.1,
+         174866.52
+        ],
+        [
+         38.4,
+         0.1,
+         38.1,
+         0.2,
+         174866.658
+        ],
+        [
+         41.4,
+         0.1,
+         41.0,
+         0.2,
+         174866.869
+        ],
+        [
+         42.2,
+         0.2,
+         41.8,
+         0.2,
+         174867.07
+        ],
+        [
+         41.7,
+         0.2,
+         41.2,
+         0.2,
+         174867.278
+        ],
+        [
+         40.0,
+         0.3,
+         39.5,
+         0.2,
+         174867.475
+        ],
+        [
+         41.7,
+         0.2,
+         41.3,
+         0.2,
+         174867.686
+        ],
+        [
+         40.8,
+         0.1,
+         40.4,
+         0.2,
+         174867.879
+        ],
+        [
+         42.1,
+         0.2,
+         41.6,
+         0.2,
+         174868.087
+        ],
+        [
+         33.6,
+         0.2,
+         33.3,
+         0.2,
+         174868.281
+        ]
+       ],
+       "frames": 59,
+       "frame_ms_p50": 8.3089440013282,
+       "frame_ms_p95": 9.407467994606122,
+       "frame_ms_max": 9.671123989392072,
+       "interval_ms_p95": 17.254694015718997,
+       "tail_frame_ms_max": 36.121457000263035,
+       "counts": {
+        "elem_comp": 3000,
+        "elem_view_update": 3000,
+        "tasks_updated_emit": 12000,
+        "update_actions_ui": 19,
+        "view_render_req": 3000,
+        "view_render_run": 3000
+       },
+       "undo_delta": 0,
+       "undo_top": null,
+       "rss_peak_mb": 1079.2421875,
+       "rss_mb": 1073.57421875,
+       "rss_tree_mb": 1073.57421875,
+       "rss_tree_peak_mb": 1079.9375,
+       "workpieces": 3000
+      },
+      "rubber_band": {
+       "settled_ms": 3473.077401984483,
+       "stall_ms": 66.58734698430635,
+       "paint_frames": 63,
+       "paint_ms": 2670.483022026019,
+       "slow_calls": [],
+       "slow_frames": [
+        [
+         59.5,
+         27.6,
+         31.7,
+         0.2,
+         174872.223
+        ],
+        [
+         43.9,
+         10.0,
+         33.7,
+         0.2,
+         174872.267
+        ],
+        [
+         60.2,
+         25.6,
+         34.4,
+         0.2,
+         174872.327
+        ],
+        [
+         44.2,
+         9.5,
+         34.5,
+         0.2,
+         174872.372
+        ],
+        [
+         63.6,
+         28.7,
+         34.6,
+         0.2,
+         174872.435
+        ],
+        [
+         44.8,
+         10.3,
+         34.4,
+         0.2,
+         174872.48
+        ],
+        [
+         62.2,
+         27.8,
+         34.2,
+         0.1,
+         174872.542
+        ],
+        [
+         45.9,
+         9.7,
+         36.0,
+         0.2,
+         174872.588
+        ],
+        [
+         66.5,
+         30.1,
+         36.2,
+         0.2,
+         174872.655
+        ],
+        [
+         44.6,
+         8.6,
+         35.9,
+         0.1,
+         174872.766
+        ],
+        [
+         43.8,
+         9.8,
+         33.8,
+         0.2,
+         174872.873
+        ],
+        [
+         43.8,
+         9.8,
+         33.8,
+         0.2,
+         174872.981
+        ]
+       ],
+       "framing": true,
+       "selected": 1442,
+       "press_ms": 17.908092006109655,
+       "release_ms": 31.72056798939593,
+       "frames": 59,
+       "frame_ms_p50": 43.79220199189149,
+       "frame_ms_p95": 60.195125988684595,
+       "frame_ms_max": 66.53279499732889,
+       "interval_ms_p95": 72.13164601125754,
+       "tail_frame_ms_max": 8.001957001397386,
+       "counts": {
+        "update_actions_ui": 17
+       },
+       "undo_delta": 0,
+       "undo_top": null,
+       "rss_peak_mb": 1081.03515625,
+       "rss_mb": 1081.03515625,
+       "rss_tree_mb": 1081.03515625,
+       "rss_tree_peak_mb": 1081.03125,
+       "workpieces": 3000
+      },
+      "layer_step_change": {
+       "settled_ms": 2598.884730017744,
+       "stall_ms": 143.21508302236907,
+       "paint_frames": 74,
+       "paint_ms": 662.1833189565223,
+       "slow_calls": [
+        [
+         "builder_build",
+         174877.508,
+         174877.772,
+         264,
+         "asyncio_5"
+        ],
+        [
+         "run_intent",
+         174877.783,
+         174878.61,
+         827,
+         "asyncio_5"
+        ],
+        [
+         "reattach_slow",
+         174878.653,
+         174878.673,
+         20,
+         "MainThread"
+        ]
+       ],
+       "slow_frames": [
+        [
+         33.2,
+         0.8,
+         31.5,
+         1.0,
+         174877.363
+        ],
+        [
+         58.0,
+         1.0,
+         8.7,
+         5.1,
+         174877.573
+        ],
+        [
+         82.3,
+         0.4,
+         81.8,
+         0.2,
+         174877.88
+        ],
+        [
+         34.8,
+         33.0,
+         1.8,
+         0.0,
+         174877.92
+        ],
+        [
+         43.1,
+         0.3,
+         42.6,
+         0.2,
+         174878.052
+        ],
+        [
+         43.3,
+         0.1,
+         43.0,
+         0.3,
+         174878.32
+        ],
+        [
+         44.7,
+         10.2,
+         15.3,
+         9.0,
+         174878.458
+        ],
+        [
+         44.5,
+         0.2,
+         44.1,
+         0.2,
+         174878.651
+        ],
+        [
+         37.4,
+         0.3,
+         37.0,
+         0.2,
+         174878.847
+        ],
+        [
+         61.4,
+         25.2,
+         35.9,
+         0.2,
+         174879.07
+        ],
+        [
+         65.6,
+         25.0,
+         40.4,
+         0.2,
+         174879.279
+        ],
+        [
+         35.8,
+         0.1,
+         35.5,
+         0.2,
+         174879.456
+        ]
+       ],
+       "call_ms": 28.13095200690441,
+       "counts": {
+        "elem_comp": 1000,
+        "gcode_set_gcode": 1,
+        "gcode_set_text": 1,
+        "main_cb": 1100,
+        "mcb:IntentController._emit_rebuild_finished": 1,
+        "mcb:Pipeline._check_busy": 1,
+        "mcb:_count_calls.<locals>.wrapper": 1005,
+        "mcb:_time_calls.<locals>.wrapper": 93,
+        "on_completed": 3006,
+        "reattach": 1005,
+        "tasks_updated_emit": 4096,
+        "update_actions_ui": 18,
+        "view_render_req": 1000,
+        "view_render_run": 1000
+       },
+       "undo_delta": 1,
+       "undo_top": "Set speed",
+       "rss_peak_mb": 1137.0,
+       "rss_mb": 1074.60546875,
+       "rss_tree_mb": 1074.609375,
+       "rss_tree_peak_mb": 1122.078125,
+       "workpieces": 3000
+      },
+      "layer_hide": {
+       "settled_ms": 1818.8143789884634,
+       "stall_ms": 254.7221620043274,
+       "paint_frames": 26,
+       "paint_ms": 141.8657720205374,
+       "slow_calls": [
+        [
+         "builder_build",
+         174884.326,
+         174884.644,
+         318,
+         "asyncio_5"
+        ],
+        [
+         "run_intent",
+         174884.655,
+         174885.206,
+         551,
+         "asyncio_5"
+        ]
+       ],
+       "slow_frames": [
+        [
+         61.6,
+         34.0,
+         27.4,
+         0.2,
+         174884.277
+        ]
+       ],
+       "call_ms": 158.55264401761815,
+       "counts": {
+        "gcode_set_gcode": 2,
+        "main_cb": 680,
+        "mcb:IntentController._emit_rebuild_finished": 1,
+        "mcb:Pipeline._check_busy": 1,
+        "mcb:_count_calls.<locals>.wrapper": 5,
+        "mcb:_time_calls.<locals>.wrapper": 673,
+        "on_completed": 3006,
+        "reattach": 5,
+        "tasks_updated_emit": 677,
+        "update_actions_ui": 11
+       },
+       "undo_delta": 1,
+       "undo_top": "Toggle layer visibility",
+       "rss_peak_mb": 1119.1640625,
+       "rss_mb": 1062.63671875,
+       "rss_tree_mb": 1062.640625,
+       "rss_tree_peak_mb": 1114.078125,
+       "workpieces": 3000
+      },
+      "layer_show": {
+       "settled_ms": 1698.8480649888515,
+       "stall_ms": 211.0648730013054,
+       "paint_frames": 26,
+       "paint_ms": 216.22415009187534,
+       "slow_calls": [
+        [
+         "builder_build",
+         174886.96,
+         174887.232,
+         272,
+         "asyncio_26"
+        ],
+        [
+         "run_intent",
+         174887.243,
+         174887.791,
+         548,
+         "asyncio_26"
+        ]
+       ],
+       "slow_frames": [
+        [
+         70.6,
+         34.6,
+         35.7,
+         0.4,
+         174886.917
+        ],
+        [
+         51.5,
+         1.2,
+         47.3,
+         3.0,
+         174887.167
+        ],
+        [
+         36.4,
+         35.3,
+         1.1,
+         0.1,
+         174887.401
+        ]
+       ],
+       "call_ms": 146.37492099427618,
+       "counts": {
+        "gcode_set_gcode": 2,
+        "main_cb": 749,
+        "mcb:IntentController._emit_rebuild_finished": 1,
+        "mcb:Pipeline._check_busy": 1,
+        "mcb:_count_calls.<locals>.wrapper": 5,
+        "mcb:_time_calls.<locals>.wrapper": 742,
+        "on_completed": 3006,
+        "reattach": 5,
+        "tasks_updated_emit": 744,
+        "update_actions_ui": 11
+       },
+       "undo_delta": 1,
+       "undo_top": "Toggle layer visibility",
+       "rss_peak_mb": 1118.91015625,
+       "rss_mb": 1061.05859375,
+       "rss_tree_mb": 1061.06640625,
+       "rss_tree_peak_mb": 1120.44921875,
+       "workpieces": 3000
+      },
+      "job_ready_recalculate": {
+       "settled_ms": 828.9234239782672,
+       "stall_ms": 172.34357001143508,
+       "paint_frames": 22,
+       "paint_ms": 149.39623695681803,
+       "slow_calls": [
+        [
+         "builder_build",
+         174891.852,
+         174892.113,
+         261,
+         "asyncio_17"
+        ],
+        [
+         "run_intent",
+         174892.124,
+         174892.662,
+         538,
+         "asyncio_17"
+        ]
+       ],
+       "slow_frames": [
+        [
+         51.0,
+         49.8,
+         1.0,
+         0.1,
+         174891.903
+        ],
+        [
+         40.9,
+         5.1,
+         20.6,
+         10.1,
+         174892.478
+        ]
+       ],
+       "job_ready_ms": 808.6381149769295,
+       "counts": {
+        "gcode_set_gcode": 2,
+        "main_cb": 1103,
+        "mcb:IntentController._emit_rebuild_finished": 1,
+        "mcb:Pipeline._check_busy": 1,
+        "mcb:_count_calls.<locals>.wrapper": 5,
+        "mcb:_time_calls.<locals>.wrapper": 1096,
+        "on_completed": 3006,
+        "reattach": 5,
+        "tasks_updated_emit": 1098,
+        "update_actions_ui": 7
+       },
+       "undo_delta": 0,
+       "undo_top": null,
+       "rss_peak_mb": 1123.55078125,
+       "rss_mb": 1080.59375,
+       "rss_tree_mb": 1080.6015625,
+       "rss_tree_peak_mb": 1123.89453125,
+       "workpieces": 3000
+      },
+      "job_ready_after_edit": {
+       "settled_ms": 2638.0283680045977,
+       "stall_ms": 113.29321499215439,
+       "paint_frames": 74,
+       "paint_ms": 769.3947149382439,
+       "slow_calls": [
+        [
+         "builder_build",
+         174893.71,
+         174893.976,
+         266,
+         "asyncio_14"
+        ],
+        [
+         "run_intent",
+         174893.987,
+         174894.811,
+         824,
+         "asyncio_14"
+        ],
+        [
+         "reattach_slow",
+         174894.849,
+         174894.872,
+         22,
+         "MainThread"
+        ]
+       ],
+       "slow_frames": [
+        [
+         33.0,
+         0.6,
+         32.1,
+         0.4,
+         174893.563
+        ],
+        [
+         52.9,
+         48.6,
+         3.8,
+         0.5,
+         174893.763
+        ],
+        [
+         49.9,
+         44.6,
+         4.3,
+         1.0,
+         174893.916
+        ],
+        [
+         113.2,
+         30.2,
+         82.7,
+         0.3,
+         174894.12
+        ],
+        [
+         37.1,
+         0.1,
+         36.9,
+         0.2,
+         174894.255
+        ],
+        [
+         40.7,
+         0.1,
+         40.4,
+         0.2,
+         174894.535
+        ],
+        [
+         41.8,
+         1.1,
+         40.5,
+         0.2,
+         174894.848
+        ],
+        [
+         34.2,
+         0.1,
+         34.0,
+         0.2,
+         174894.99
+        ],
+        [
+         38.3,
+         0.1,
+         38.1,
+         0.1,
+         174895.431
+        ],
+        [
+         36.9,
+         0.2,
+         36.5,
+         0.2,
+         174895.641
+        ]
+       ],
+       "job_ready_ms": 1369.0920530061703,
+       "counts": {
+        "elem_comp": 1000,
+        "gcode_set_gcode": 1,
+        "gcode_set_text": 1,
+        "main_cb": 1120,
+        "mcb:IntentController._emit_rebuild_finished": 1,
+        "mcb:Pipeline._check_busy": 1,
+        "mcb:_count_calls.<locals>.wrapper": 1005,
+        "mcb:_time_calls.<locals>.wrapper": 113,
+        "on_completed": 3006,
+        "reattach": 1005,
+        "tasks_updated_emit": 4117,
+        "update_actions_ui": 19,
+        "view_render_req": 1000,
+        "view_render_run": 1000
+       },
+       "undo_delta": 1,
+       "undo_top": "Set speed",
+       "rss_peak_mb": 1159.98046875,
+       "rss_mb": 1119.3671875,
+       "rss_tree_mb": 1119.375,
+       "rss_tree_peak_mb": 1156.82421875,
+       "workpieces": 3000
+      },
+      "ruida_encode": {
+       "settled_ms": 222.44413598673418,
+       "stall_ms": 223.1947869877331,
+       "paint_frames": 0,
+       "paint_ms": 0,
+       "slow_calls": [],
+       "slow_frames": [],
+       "encode_ms": 221.9961050141137,
+       "rd_bytes": 687491,
+       "rd_sha256": "70b727a9de0fd4c24b863b4668d8cb2cfdadbb55d36cc85bfe0c9446d2b4c52d",
+       "op_count": 21410,
+       "counts": {},
+       "undo_delta": 0,
+       "undo_top": "Set speed",
+       "rss_peak_mb": 1121.12109375,
+       "rss_mb": 1121.12109375,
+       "rss_tree_mb": 1121.12109375,
+       "rss_tree_peak_mb": 1121.1171875,
+       "workpieces": 3000
+      },
+      "preview_ready": {
+       "settled_ms": 657.4842430127319,
+       "stall_ms": 35.30955201131292,
+       "paint_frames": 12,
+       "paint_ms": 45.88244901970029,
+       "slow_calls": [],
+       "slow_frames": [
+        [
+         35.2,
+         0.4,
+         34.6,
+         0.2,
+         174898.049
+        ]
+       ],
+       "preview_ready_ms": 7.236918987473473,
+       "segments": 1953,
+       "counts": {},
+       "undo_delta": 0,
+       "undo_top": "Set speed",
+       "rss_peak_mb": 1122.5703125,
+       "rss_mb": 1122.5703125,
+       "rss_tree_mb": 1122.5703125,
+       "rss_tree_peak_mb": 1122.5703125,
+       "workpieces": 3000
+      },
+      "group_all": {
+       "settled_ms": 1060.0844199943822,
+       "stall_ms": 630.6401189940516,
+       "paint_frames": 10,
+       "paint_ms": 136.9309259171132,
+       "slow_calls": [],
+       "slow_frames": [
+        [
+         131.7,
+         82.0,
+         49.5,
+         0.2,
+         174905.841
+        ]
+       ],
+       "call_ms": 353.1648200005293,
+       "counts": {
+        "update_actions_ui": 5
+       },
+       "undo_delta": 1,
+       "undo_top": "Group",
+       "rss_peak_mb": 1163.01953125,
+       "rss_mb": 1163.01953125,
+       "rss_tree_mb": 1163.02734375,
+       "rss_tree_peak_mb": 1163.0234375,
+       "workpieces": 3000
+      },
+      "ungroup_all": {
+       "settled_ms": 884.5193559827749,
+       "stall_ms": 345.90649101301096,
+       "paint_frames": 12,
+       "paint_ms": 104.72366193425842,
+       "slow_calls": [],
+       "slow_frames": [
+        [
+         98.5,
+         53.4,
+         44.8,
+         0.2,
+         174907.41
+        ]
+       ],
+       "call_ms": 282.6493210159242,
+       "counts": {
+        "update_actions_ui": 5
+       },
+       "undo_delta": 1,
+       "undo_top": "Ungroup",
+       "rss_peak_mb": 1163.78125,
+       "rss_mb": 1163.78125,
+       "rss_tree_mb": 1163.78125,
+       "rss_tree_peak_mb": 1163.78125,
+       "workpieces": 3000
+      },
+      "copy_100": {
+       "settled_ms": 1351.1381949938368,
+       "stall_ms": 37.028291990282014,
+       "paint_frames": 16,
+       "paint_ms": 69.5421920681838,
+       "slow_calls": [],
+       "slow_frames": [
+        [
+         37.0,
+         5.9,
+         30.9,
+         0.2,
+         174912.266
+        ]
+       ],
+       "copied": 100,
+       "call_ms": 5.068414000561461,
+       "counts": {
+        "update_actions_ui": 2
+       },
+       "undo_delta": 0,
+       "undo_top": null,
+       "rss_peak_mb": 1163.94140625,
+       "rss_mb": 1163.94140625,
+       "rss_tree_mb": 1163.94140625,
+       "rss_tree_peak_mb": 1163.9375,
+       "workpieces": 3000
+      },
+      "paste_100": {
+       "settled_ms": 4839.073998009553,
+       "stall_ms": 531.0282529972028,
+       "paint_frames": 165,
+       "paint_ms": 1437.1340251818765,
+       "slow_calls": [
+        [
+         "builder_build",
+         174915.017,
+         174915.278,
+         261,
+         "asyncio_0"
+        ],
+        [
+         "run_intent",
+         174915.288,
+         174916.036,
+         748,
+         "asyncio_0"
+        ],
+        [
+         "reattach_slow",
+         174916.082,
+         174916.105,
+         23,
+         "MainThread"
+        ]
+       ],
+       "slow_frames": [
+        [
+         101.5,
+         37.2,
+         64.1,
+         0.2,
+         174915.013
+        ],
+        [
+         96.3,
+         7.5,
+         88.5,
+         0.3,
+         174915.355
+        ],
+        [
+         73.5,
+         32.2,
+         41.2,
+         0.2,
+         174915.539
+        ],
+        [
+         55.6,
+         0.1,
+         49.7,
+         5.3,
+         174915.805
+        ],
+        [
+         45.2,
+         0.2,
+         44.8,
+         0.2,
+         174916.079
+        ],
+        [
+         38.9,
+         0.1,
+         38.6,
+         0.2,
+         174916.279
+        ],
+        [
+         65.2,
+         25.9,
+         38.9,
+         0.2,
+         174916.508
+        ],
+        [
+         69.4,
+         26.0,
+         43.2,
+         0.2,
+         174916.717
+        ],
+        [
+         40.3,
+         0.3,
+         39.9,
+         0.2,
+         174916.889
+        ],
+        [
+         43.2,
+         0.1,
+         42.8,
+         0.2,
+         174917.085
+        ],
+        [
+         40.0,
+         0.1,
+         39.7,
+         0.2,
+         174917.284
+        ],
+        [
+         40.3,
+         0.1,
+         40.0,
+         0.2,
+         174917.489
+        ]
+       ],
+       "call_ms": 464.34377299738117,
+       "counts": {
+        "elem_comp": 3200,
+        "elem_invalidate": 100,
+        "elem_render": 100,
+        "elem_xform_chg": 100,
+        "gcode_set_gcode": 1,
+        "gcode_set_text": 1,
+        "main_cb": 236,
+        "mcb:IntentController._emit_rebuild_finished": 1,
+        "mcb:Pipeline._check_busy": 1,
+        "mcb:_count_calls.<locals>.wrapper": 105,
+        "mcb:_time_calls.<locals>.wrapper": 129,
+        "on_completed": 3106,
+        "reattach": 105,
+        "tasks_updated_emit": 12533,
+        "update_actions_ui": 38,
+        "view_render_req": 3100,
+        "view_render_run": 3100
+       },
+       "undo_delta": 1,
+       "undo_top": "Paste item(s)",
+       "rss_peak_mb": 1225.796875,
+       "rss_mb": 1149.4140625,
+       "rss_tree_mb": 1149.421875,
+       "rss_tree_peak_mb": 1221.3359375,
+       "workpieces": 3100
+      },
+      "array_5x5": {
+       "settled_ms": 5146.201416995609,
+       "stall_ms": 2396.7212139978074,
+       "paint_frames": 52,
+       "paint_ms": 716.2495919910725,
+       "slow_calls": [
+        [
+         "builder_build",
+         174927.881,
+         174928.167,
+         286,
+         "asyncio_16"
+        ],
+        [
+         "run_intent",
+         174928.178,
+         174929.161,
+         984,
+         "asyncio_16"
+        ],
+        [
+         "reattach_slow",
+         174929.203,
+         174929.228,
+         24,
+         "MainThread"
+        ]
+       ],
+       "slow_frames": [
+        [
+         487.3,
+         55.6,
+         431.5,
+         0.2,
+         174927.88
+        ],
+        [
+         50.5,
+         48.4,
+         1.9,
+         0.1,
+         174928.315
+        ],
+        [
+         44.9,
+         42.2,
+         2.6,
+         0.1,
+         174929.203
+        ]
+       ],
+       "created": 480,
+       "call_ms": 2291.9042370049283,
+       "counts": {
+        "elem_comp": 960,
+        "elem_invalidate": 480,
+        "elem_render": 480,
+        "elem_xform_chg": 480,
+        "gcode_set_gcode": 2,
+        "gcode_set_text": 1,
+        "main_cb": 1452,
+        "mcb:IntentController._emit_rebuild_finished": 1,
+        "mcb:Pipeline._check_busy": 1,
+        "mcb:_count_calls.<locals>.wrapper": 485,
+        "mcb:_time_calls.<locals>.wrapper": 965,
+        "on_completed": 3486,
+        "reattach": 485,
+        "tasks_updated_emit": 2888,
+        "update_actions_ui": 15,
+        "view_render_req": 480,
+        "view_render_run": 480
+       },
+       "undo_delta": 1,
+       "undo_top": "Create Array",
+       "rss_peak_mb": 1230.33203125,
+       "rss_mb": 1181.1484375,
+       "rss_tree_mb": 1181.15625,
+       "rss_tree_peak_mb": 1227.53515625,
+       "workpieces": 3480
+      },
+      "delete_all": {
+       "settled_ms": 1946.3833819900174,
+       "stall_ms": 1335.8744220167864,
+       "paint_frames": 16,
+       "paint_ms": 29.08897298038937,
+       "slow_calls": [],
+       "slow_frames": [],
+       "call_ms": 1330.580623995047,
+       "counts": {
+        "gcode_set_text": 2,
+        "main_cb": 3,
+        "mcb:IntentController._emit_rebuild_finished": 1,
+        "mcb:Pipeline._check_busy": 1,
+        "mcb:Signal.send": 1,
+        "tasks_updated_emit": 4,
+        "update_actions_ui": 9
+       },
+       "undo_delta": 1,
+       "undo_top": "Remove item(s)",
+       "rss_peak_mb": 1192.40625,
+       "rss_mb": 1192.40625,
+       "rss_tree_mb": 1192.41015625,
+       "rss_tree_peak_mb": 1192.40625,
+       "workpieces": 0
+      },
+      "undo_delete": {
+       "settled_ms": 5854.573605989572,
+       "stall_ms": 553.3873889944516,
+       "paint_frames": 194,
+       "paint_ms": 1323.81938083563,
+       "slow_calls": [
+        [
+         "builder_build",
+         174942.852,
+         174943.124,
+         271,
+         "asyncio_16"
+        ],
+        [
+         "run_intent",
+         174943.133,
+         174945.359,
+         2227,
+         "asyncio_16"
+        ]
+       ],
+       "slow_frames": [
+        [
+         498.0,
+         96.9,
+         400.3,
+         0.7,
+         174942.848
+        ],
+        [
+         32.7,
+         31.2,
+         1.5,
+         0.1,
+         174943.251
+        ],
+        [
+         58.3,
+         0.1,
+         57.4,
+         0.6,
+         174944.46
+        ],
+        [
+         34.1,
+         0.1,
+         33.7,
+         0.3,
+         174944.638
+        ],
+        [
+         36.3,
+         0.2,
+         35.7,
+         0.5,
+         174944.839
+        ],
+        [
+         38.5,
+         0.2,
+         38.1,
+         0.2,
+         174945.041
+        ],
+        [
+         37.4,
+         0.3,
+         36.7,
+         0.4,
+         174945.381
+        ],
+        [
+         30.1,
+         0.1,
+         29.6,
+         0.4,
+         174945.58
+        ],
+        [
+         30.5,
+         0.4,
+         29.7,
+         0.4,
+         174945.779
+        ],
+        [
+         33.3,
+         0.2,
+         32.8,
+         0.3,
+         174945.981
+        ],
+        [
+         33.3,
+         0.1,
+         32.9,
+         0.2,
+         174946.179
+        ],
+        [
+         36.2,
+         0.3,
+         35.8,
+         0.2,
+         174946.393
+        ]
+       ],
+       "call_ms": 494.13219999405555,
+       "counts": {
+        "elem_comp": 6000,
+        "elem_render": 3000,
+        "elem_xform_chg": 3000,
+        "gcode_set_gcode": 1,
+        "gcode_set_text": 1,
+        "main_cb": 3641,
+        "mcb:IntentController._emit_rebuild_finished": 1,
+        "mcb:Pipeline._check_busy": 1,
+        "mcb:_count_calls.<locals>.wrapper": 3005,
+        "mcb:_time_calls.<locals>.wrapper": 634,
+        "on_completed": 3006,
+        "reattach": 3005,
+        "tasks_updated_emit": 12638,
+        "update_actions_ui": 40,
+        "view_render_req": 3000,
+        "view_render_run": 3000
+       },
+       "undo_delta": -1,
+       "undo_top": null,
+       "rss_peak_mb": 1243.84765625,
+       "rss_mb": 1176.41796875,
+       "rss_tree_mb": 1176.421875,
+       "rss_tree_peak_mb": 1236.859375,
+       "workpieces": 3000
+      },
+      "redo_delete": {
+       "settled_ms": 1375.1358299923595,
+       "stall_ms": 1357.6115689938888,
+       "paint_frames": 1,
+       "paint_ms": 9.541039005853236,
+       "slow_calls": [],
+       "slow_frames": [],
+       "call_ms": 1351.9524639996234,
+       "counts": {
+        "gcode_set_text": 2,
+        "main_cb": 3,
+        "mcb:IntentController._emit_rebuild_finished": 1,
+        "mcb:Pipeline._check_busy": 1,
+        "mcb:Signal.send": 1,
+        "tasks_updated_emit": 4,
+        "update_actions_ui": 9
+       },
+       "undo_delta": 1,
+       "undo_top": "Remove item(s)",
+       "rss_peak_mb": 1177.60546875,
+       "rss_mb": 1177.60546875,
+       "rss_tree_mb": 1177.60546875,
+       "rss_tree_peak_mb": 1177.6015625,
+       "workpieces": 0
+      },
+      "save_ryp": {
+       "settled_ms": 759.8163300135639,
+       "stall_ms": 154.56278700730763,
+       "paint_frames": 20,
+       "paint_ms": 55.06147793494165,
+       "slow_calls": [],
+       "slow_frames": [],
+       "call_ms": 149.98323100735433,
+       "ok": true,
+       "file_kb": 915.6474609375,
+       "counts": {},
+       "undo_delta": 0,
+       "undo_top": null,
+       "rss_peak_mb": 1144.88671875,
+       "rss_mb": 1144.88671875,
+       "rss_tree_mb": 1144.890625,
+       "rss_tree_peak_mb": 1144.88671875,
+       "workpieces": 3000
+      },
+      "load_ryp": {
+       "settled_ms": 7565.696336998371,
+       "stall_ms": 2786.7524930043146,
+       "paint_frames": 142,
+       "paint_ms": 955.1536660001148,
+       "slow_calls": [
+        [
+         "builder_build",
+         174959.341,
+         174959.594,
+         253,
+         "asyncio_14"
+        ],
+        [
+         "run_intent",
+         174959.603,
+         174960.456,
+         853,
+         "asyncio_14"
+        ]
+       ],
+       "slow_frames": [
+        [
+         130.7,
+         95.5,
+         34.9,
+         0.2,
+         174960.868
+        ],
+        [
+         31.6,
+         26.0,
+         5.6,
+         0.1,
+         174963.84
+        ],
+        [
+         30.6,
+         0.4,
+         30.0,
+         0.2,
+         174963.888
+        ],
+        [
+         30.1,
+         0.1,
+         29.5,
+         0.5,
+         174964.501
+        ],
+        [
+         31.4,
+         0.1,
+         30.9,
+         0.4,
+         174964.705
+        ],
+        [
+         33.7,
+         0.3,
+         32.9,
+         0.4,
+         174964.931
+        ],
+        [
+         32.1,
+         0.1,
+         31.7,
+         0.3,
+         174965.133
+        ],
+        [
+         34.4,
+         0.1,
+         33.9,
+         0.4,
+         174965.334
+        ],
+        [
+         34.0,
+         0.2,
+         33.7,
+         0.2,
+         174965.551
+        ],
+        [
+         36.0,
+         0.1,
+         35.5,
+         0.3,
+         174965.744
+        ],
+        [
+         37.5,
+         0.2,
+         37.1,
+         0.2,
+         174965.954
+        ],
+        [
+         61.4,
+         24.3,
+         36.9,
+         0.2,
+         174966.169
+        ]
+       ],
+       "call_ms": 1435.6602839834522,
+       "counts": {
+        "elem_comp": 6000,
+        "elem_invalidate": 3000,
+        "elem_render": 3000,
+        "elem_xform_chg": 3000,
+        "gcode_set_gcode": 1,
+        "main_cb": 3008,
+        "mcb:IntentController._emit_rebuild_finished": 1,
+        "mcb:Pipeline._check_busy": 1,
+        "mcb:_count_calls.<locals>.wrapper": 3005,
+        "mcb:_time_calls.<locals>.wrapper": 1,
+        "on_completed": 3006,
+        "reattach": 3005,
+        "tasks_updated_emit": 12009,
+        "update_actions_ui": 30,
+        "view_render_req": 3000,
+        "view_render_run": 3000
+       },
+       "undo_delta": 0,
+       "undo_top": null,
+       "rss_peak_mb": 1455.28515625,
+       "rss_mb": 1455.28515625,
+       "rss_tree_mb": 1455.2890625,
+       "rss_tree_peak_mb": 1455.2734375,
+       "workpieces": 3000
+      },
+      "auto_layout": {
+       "settled_ms": 51443.1229980255,
+       "stall_ms": 443.266975984443,
+       "paint_frames": 482,
+       "paint_ms": 909.7867547825444,
+       "slow_calls": [
+        [
+         "builder_build",
+         175018.787,
+         175019.067,
+         280,
+         "asyncio_14"
+        ],
+        [
+         "run_intent",
+         175019.078,
+         175019.744,
+         666,
+         "asyncio_14"
+        ]
+       ],
+       "slow_frames": [
+        [
+         64.7,
+         7.7,
+         56.6,
+         0.5,
+         174969.239
+        ],
+        [
+         51.4,
+         0.4,
+         50.9,
+         0.2,
+         174969.836
+        ],
+        [
+         48.7,
+         0.2,
+         48.3,
+         0.2,
+         174970.035
+        ],
+        [
+         46.5,
+         0.4,
+         45.9,
+         0.2,
+         175018.34
+        ],
+        [
+         57.4,
+         7.2,
+         50.0,
+         0.2,
+         175018.428
+        ],
+        [
+         32.1,
+         30.8,
+         1.3,
+         0.0,
+         175019.325
+        ],
+        [
+         55.2,
+         0.1,
+         55.0,
+         0.1,
+         175019.48
+        ],
+        [
+         30.7,
+         15.5,
+         5.1,
+         5.1,
+         175019.557
+        ]
+       ],
+       "call_ms": 102.90359100326896,
+       "probe_pos_before": [
+        672.8419737852772,
+        297.68778516190935
+       ],
+       "probe_pos_after": [
+        629.7868648907216,
+        473.29285283095595
+       ],
+       "counts": {
+        "elem_render": 2946,
+        "elem_xform_chg": 3000,
+        "gcode_set_gcode": 2,
+        "gcode_set_text": 1,
+        "main_cb": 374,
+        "mcb:IntentController._emit_rebuild_finished": 1,
+        "mcb:Pipeline._check_busy": 1,
+        "mcb:_count_calls.<locals>.wrapper": 5,
+        "mcb:_time_calls.<locals>.wrapper": 367,
+        "on_completed": 3006,
+        "reattach": 5,
+        "tasks_updated_emit": 797,
+        "update_actions_ui": 431
+       },
+       "undo_delta": 1,
+       "undo_top": "Auto Layout",
+       "rss_peak_mb": 1578.48828125,
+       "rss_mb": 1497.20703125,
+       "rss_tree_mb": 2335.3125,
+       "rss_tree_peak_mb": 2396.921875,
+       "workpieces": 3000
+      },
+      "file_new": {
+       "settled_ms": 4572.8704879875295,
+       "stall_ms": 76.35422100429423,
+       "paint_frames": 19,
+       "paint_ms": 53.50420295144431,
+       "slow_calls": [],
+       "slow_frames": [],
+       "rss_mb_after_new": 1507.6796875,
+       "rss_tree_mb_after_new": 2345.78515625,
+       "fresh_rss_mb": 323.90234375,
+       "after_over_fresh": 4.654735344131019,
+       "counts": {
+        "gcode_set_text": 2,
+        "main_cb": 3,
+        "mcb:IntentController._emit_rebuild_finished": 1,
+        "mcb:Pipeline._check_busy": 1,
+        "mcb:Signal.send": 1,
+        "tasks_updated_emit": 4,
+        "update_actions_ui": 5
+       },
+       "undo_delta": -1,
+       "undo_top": null,
+       "rss_peak_mb": 1508.31640625,
+       "rss_mb": 1508.31640625,
+       "rss_tree_mb": 2346.421875,
+       "rss_tree_peak_mb": 2346.421875,
+       "workpieces": 0
+      }
+     },
+     "renderer": "CairoRenderer",
+     "canvas_px": [
+      1276,
+      359
+     ],
+     "fresh": {
+      "rss_mb": 323.90234375,
+      "rss_tree_mb": 323.90625
+     },
+     "structure": {
+      "layers": [
+       1000,
+       1000,
+       1000
+      ],
+      "groups": 120,
+      "shapes": 3000,
+      "setup_s": 0.09228023898322135
+     },
+     "project_json_kb": 10628.2958984375,
+     "wall_s": 220.57971682597417,
+     "killed_at_s": null
+    }
+   ]
+  }
+ }
+}

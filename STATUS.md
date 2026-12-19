@@ -1,4 +1,4 @@
-# Status (2026-12-18)
+# Status (2026-12-19)
 
 **Done:** workspace, tests, benchmark baseline, macOS guards, setup
 report (`SERVER_SETUP_REPORT.md`, `docs/PERF_AUDIT_SERVER.md`), GitHub
@@ -44,3 +44,16 @@ about 35,000 monkey steps). Full suite on the merged head: 7604 passed,
 dialogs, no autosave (proposed, 1 d), memory still high with 75+ shapes at
 max zoom, ungroup into hundreds of pieces freezes. Waiting on the owner:
 lab-Mac checks in the report, and the owner decisions listed there.
+
+**Smooth and lean (branch `fix/smooth-and-lean`): done, with misses**, see
+`SMOOTH_AND_LEAN_REPORT.md`. Peak RSS in the bench: 465 MB at 300 shapes at
+max zoom, 738 MB at 3000, 1450 MB at 10000 (before: 2.6 GB, 12.9 GB, OOM).
+Group/ungroup/delete/redo under 100/250 ms at 1000/3000; drag at 3000 5-7x
+faster; job bytes identical to the baseline; canvas stills identical; crash
+recovery added; the five small bugs fixed. Missed, with numbers in the
+report: File > New back to a fresh start (1.25x/1.83x), the monkey under
+4 GB (memory creeps to 2.4-2.9 GB in long sessions, cause not established),
+undo delete, array and Add Tabs stalls, nudge and rubber-band frame ratios,
+open .ryp 542 ms; File > New became slower (109-248 ms). Reviewed by Codex,
+Astra and a fresh Fable agent ("Astra vs Fable" section). Nothing ran on a
+Mac: the Mac checks are listed in order at the end of the report.
