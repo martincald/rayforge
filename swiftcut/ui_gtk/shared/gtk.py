@@ -116,8 +116,9 @@ def release_tree_steps(widget: Gtk.Widget) -> Iterator[None]:
         controllers = w.observe_controllers()
         for i in reversed(range(controllers.get_n_items())):
             controller = controllers.get_item(i)
-            w.remove_controller(controller)
-            GObject.signal_handlers_destroy(controller)
+            if isinstance(controller, Gtk.EventController):
+                w.remove_controller(controller)
+                GObject.signal_handlers_destroy(controller)
         GObject.signal_handlers_destroy(w)
         child = w.get_first_child()
         while child is not None:
