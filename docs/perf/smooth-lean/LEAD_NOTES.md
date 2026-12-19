@@ -90,3 +90,27 @@ undo_job_bytes: equal at 1000 and 3000.
   _update_actions_and_ui per change, O(N^2)); seed 1 OOM at undo_spam
   with 12 concurrent full-size vips renders (render caches).
 - SenderSignal duplicates P2-M's KeyedSignal: keep KeyedSignal.
+
+## Merge of wave 1 into fix/smooth-and-lean (lead)
+- Order: P1-B (4844cb85c), P1-F (c0393c48f), registry tests ported to
+  the budget (49045ec2f), P2-M (30e2d7cb7, KeyedSignal kept over
+  SenderSignal), P2/P4-S (18e593a00), P5 (4d4f7a029), P6 (7cc6af113),
+  dead blinker clean-up removed (30b3a1d26), card sync once per command
+  (6a3e0bbbc: Doc.in_batch; test_a_command_syncs_each_card_once failed
+  (3,1,1) on the merged head).
+- P1 decision: B over A. Memory tie (A 549/883/1704, B 587/889/1757);
+  A's culling left off-screen shapes at stale resolution: 4_mid_drag 355
+  px / 6_mid_drag_all 1233 px differ (max delta 60), drag +10 %. B:
+  24/24 identical (lead-verified), lead zoom_sweep 3000 895 MB flat
+  across zoom levels (755-792), 10000 1715 MB.
+- P1-A Codex findings worth checking on B: launch tokens per view render,
+  queued-request supersede, try/finally in when_done, empty-render loops,
+  drops from other threads hop to main + identity tokens, WorkPiece
+  whole-render cache (A dropped it: -180 MB at 10000; B budgets it).
+- Merged head 30b3a1d26: pixi run test 7861 passed, 12 skipped, 5
+  xfailed; UI files 141: two red: test_layers_ungroup_many (fixed in
+  6a3e0bbbc) and test_memory_gates (File > New ratio 1.41x at 300,
+  2.07x at 3000 after the zoom sweep; peaks pass).
+- Wave 2 launched: P3-A, P3-B from 30b3a1d26; P1-N (File > New memory,
+  auto_layout tree peak) and P2-R (P2/P4 stalls, add-tabs-cardinal
+  hang) from 6a3e0bbbc.

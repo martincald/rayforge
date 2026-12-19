@@ -185,6 +185,18 @@ def memory_diagnosis(step, name):
             f"view entries {len(vm._view_entries)}, bitmaps {len(bm)} "
             f"totalling {sum(bm) >> 20} MB, largest {max(bm, default=0) >> 20} MB"
         )
+        # Every render cache (base, comp, view, tile, vips) lives here.
+        from swiftcut.shared.util.render_budget import budget
+
+        kinds = budget.stats()
+        lines.append(
+            f"render budget {sum(b for _n, b in kinds.values()) >> 20} MB "
+            f"of {budget.limit_bytes >> 20} MB: "
+            + ", ".join(
+                f"{k} {n} / {b >> 20} MB"
+                for k, (n, b) in sorted(kinds.items())
+            )
+        )
         surf = 0
         n_surf = 0
         for a in gc.get_objects():
