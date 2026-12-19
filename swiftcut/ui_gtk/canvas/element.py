@@ -488,7 +488,20 @@ class CanvasElement:
         new_surface = future.result()
 
         # Schedule the UI-modifying part to run on the main thread
-        GLib.idle_add(self._apply_surface, new_surface)
+        GLib.idle_add(self._apply_if_current, new_surface, generation)
+
+    def _apply_if_current(
+        self, new_surface: cairo.ImageSurface | None, generation: int
+    ) -> bool:
+        """
+        Applies a finished render on the main thread, unless the element
+        left the canvas or a newer render started since the worker
+        checked it: applied late, it wrote over what was made since (an
+        element made for the same model shares its caches).
+        """
+        if self.canvas is not None and generation == self._update_generation:
+            self._apply_surface(new_surface)
+        return False
 
     def _apply_surface(self, new_surface: cairo.ImageSurface | None) -> bool:
         """
