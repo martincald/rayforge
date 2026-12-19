@@ -177,14 +177,17 @@ class ViewManager:
         from ...core.step import Step
         from ...core.workpiece import WorkPiece
 
+        workpiece_uids = set()
         for item in origins or (origin,):
             if isinstance(item, WorkPiece):
-                self._cleanup_views_for_workpiece(item.uid)
+                workpiece_uids.add(item.uid)
             elif isinstance(item, Step):
                 self._cleanup_views_for_step(item.uid)
             elif item is not None:
                 # A layer or group left: its parts are not listed.
                 self._cleanup_views_not_in_doc()
+        if workpiece_uids:
+            self._cleanup_views_for_workpieces(workpiece_uids)
 
     def _cleanup_views_not_in_doc(self):
         doc = self._pipeline.doc
@@ -197,8 +200,8 @@ class ViewManager:
             if composite_id[0] not in live:
                 self._remove_view_entry(composite_id)
 
-    def _cleanup_views_for_workpiece(self, workpiece_uid: str):
-        """Remove all view entries for a workpiece."""
+    def _cleanup_views_for_workpieces(self, workpiece_uids: set[str]):
+        """Remove all view entries for the workpieces."""
         # Collect keys from both _view_entries and _source_artifact_handles
         all_keys = set(self._view_entries.keys()) | set(
             self._source_artifact_handles.keys()
@@ -206,7 +209,7 @@ class ViewManager:
         keys_to_remove = [
             composite_id
             for composite_id in all_keys
-            if composite_id[0] == workpiece_uid
+            if composite_id[0] in workpiece_uids
         ]
         for composite_id in keys_to_remove:
             self._remove_view_entry(composite_id)
@@ -214,7 +217,7 @@ class ViewManager:
         if keys_to_remove:
             logger.debug(
                 f"Cleaned up {len(keys_to_remove)} view entries for "
-                f"workpiece {workpiece_uid}"
+                f"{len(workpiece_uids)} workpiece(s)"
             )
 
     def _cleanup_views_for_step(self, step_uid: str):
