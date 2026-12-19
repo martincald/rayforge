@@ -148,6 +148,9 @@ class GroupsColumn(Gtk.Box):
         scrolled.set_child(self.listbox)
         self.card.append(scrolled)
         self._rows = RowSync(self.listbox, self._make_row, self._row_removed)
+        # A sync of the rows waits for the end of a document batch (see
+        # _sync_rows).
+        self._sync_due = False
 
         click = Gtk.GestureClick()
         click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
@@ -204,7 +207,7 @@ class GroupsColumn(Gtk.Box):
 
     def do_destroy(self):
         self._rows.cancel()
-        idle_scheduler.cancel((self, "sync"))
+        self._sync_due = False
         self._disconnect_signals()
 
     def _on_doc_changed(self, sender, **kwargs):
@@ -220,25 +223,40 @@ class GroupsColumn(Gtk.Box):
         """
         The rows follow at once, or once the document's batch (a
         command, an undo) is over while one is open: an array of a
-        group sends a change per group made.
+        group sends a change per group made. Once over: when the
+        history says so, or at the next idle call for a batch outside
+        the history.
         """
         if self.doc._batch_depth:
-            idle_scheduler.submit(
-                (self, "sync"), self._sync_rows_later(), 1, PANEL_TAG
-            )
+            if not self._sync_due:
+                self._sync_due = True
+                idle_scheduler.call_soon(self._sync_due_rows)
             return
-        idle_scheduler.cancel((self, "sync"))
+        self._sync_due = False
         self._rebuild()
 
-    def _sync_rows_later(self):
+    def _sync_due_rows(self):
+        if not self._sync_due:
+            return
+        if self.doc._batch_depth:
+            idle_scheduler.call_soon(self._sync_due_rows)
+            return
+        self._sync_due = False
         self._rebuild()
-        yield
+
+    def _finish_rows(self):
+        """
+        Completes the rows now (a sync still due, rows still to come):
+        a press or a drop lands on the rows of the layer as it is.
+        """
+        self._sync_due_rows()
+        idle_scheduler.flush(PANEL_TAG)
 
     def _on_history_changed(self, sender, **kwargs):
-        # A command, an undo or a redo is over: its rows now.
-        key = (self, "sync")
-        if idle_scheduler.pending(key=key) and not self.doc._batch_depth:
-            idle_scheduler.cancel(key)
+        # A command, an undo or a redo is over: its rows now, not an
+        # idle call later.
+        if self._sync_due and not self.doc._batch_depth:
+            self._sync_due = False
             self._rebuild()
 
     def _rebuild(self):
@@ -398,8 +416,7 @@ class GroupsColumn(Gtk.Box):
         self._rebuild()
 
     def _on_pressed(self, gesture, n_press, x, y):
-        # Rows still to come or to go first (see _sync_rows).
-        idle_scheduler.flush(PANEL_TAG)
+        self._finish_rows()
         widget = self.pick(x, y, Gtk.PickFlags.DEFAULT)
         while widget is not None and widget is not self:
             if widget in self._arrows:
@@ -421,7 +438,7 @@ class GroupsColumn(Gtk.Box):
         return None
 
     def _on_right_click_pressed(self, gesture, n_press, x, y):
-        idle_scheduler.flush(PANEL_TAG)
+        self._finish_rows()
         group = self._node_at(x, y)
         if group is None:
             return

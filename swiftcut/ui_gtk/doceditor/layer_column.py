@@ -360,6 +360,9 @@ class LayerColumn(Gtk.Box):
         self.card.append(scrolled)
 
         self._rows = RowSync(self.listbox, self._make_row, self._row_removed)
+        # A sync of the rows waits for the end of a document batch (see
+        # _sync_rows).
+        self._sync_due = False
         self._rebuild_workpiece_list()
 
     def _setup_layer_drag_source(self):
@@ -517,7 +520,7 @@ class LayerColumn(Gtk.Box):
 
     def do_destroy(self):
         self._rows.cancel()
-        idle_scheduler.cancel((self, "sync"))
+        self._sync_due = False
         self.layer.updated.disconnect(self._on_layer_updated)
         self.layer.descendant_added.disconnect(
             self._on_layer_structure_changed
@@ -546,27 +549,41 @@ class LayerColumn(Gtk.Box):
         The rows follow the layer at once, or once the document's batch
         (a command, an undo) is over while one is open: an array of a
         group sent 26 changes, each a pass over every row. The order
-        follows the layer at once either way.
+        follows the layer at once either way. Once over: when the
+        history says so, or at the next idle call for a batch outside
+        the history.
         """
         if self.doc._batch_depth:
             self._ordered_items = self._content_items()
-            idle_scheduler.submit(
-                (self, "sync"), self._sync_rows_later(), 1, PANEL_TAG
-            )
+            if not self._sync_due:
+                self._sync_due = True
+                idle_scheduler.call_soon(self._sync_due_rows)
             return
-        idle_scheduler.cancel((self, "sync"))
+        self._sync_due = False
         self._rebuild_workpiece_list()
 
-    def _sync_rows_later(self):
+    def _sync_due_rows(self):
+        if not self._sync_due:
+            return
+        if self.doc._batch_depth:
+            idle_scheduler.call_soon(self._sync_due_rows)
+            return
+        self._sync_due = False
         self._rebuild_workpiece_list()
-        yield
+
+    def _finish_rows(self):
+        """
+        Completes the rows now (a sync still due, rows still to come):
+        a press or a drop lands on the rows of the layer as it is.
+        """
+        self._sync_due_rows()
+        idle_scheduler.flush(PANEL_TAG)
 
     def _on_history_changed(self, sender, **kwargs):
         # A command, an undo or a redo is over: its rows now, not an
-        # idle slice later.
-        key = (self, "sync")
-        if idle_scheduler.pending(key=key) and not self.doc._batch_depth:
-            idle_scheduler.cancel(key)
+        # idle call later.
+        if self._sync_due and not self.doc._batch_depth:
+            self._sync_due = False
             self._rebuild_workpiece_list()
 
     def _on_active_layer_changed(self, sender, **kwargs):
@@ -591,9 +608,7 @@ class LayerColumn(Gtk.Box):
         self.editor.layer.set_layer_visibility(self.layer, new_visibility)
 
     def _on_column_clicked(self, gesture, n_press, x, y):
-        # Rows still to come or to go first: the click is on a row of
-        # the layer as it is.
-        idle_scheduler.flush(PANEL_TAG)
+        self._finish_rows()
         self._pressed_clicked_item = None
         picked = self.pick(x, y, Gtk.PickFlags.DEFAULT)
         if picked is not None:
@@ -699,7 +714,7 @@ class LayerColumn(Gtk.Box):
         self.edit_item_requested.send(self, item=wp, action_name=action_name)
 
     def _on_right_click_pressed(self, gesture, n_press, x, y):
-        idle_scheduler.flush(PANEL_TAG)
+        self._finish_rows()
         widget = self.pick(x, y, Gtk.PickFlags.DEFAULT)
         clicked_item = None
         while widget and widget is not self:
@@ -750,7 +765,7 @@ class LayerColumn(Gtk.Box):
         self._popup_context_menu(menu, gesture)
 
     def _on_drop(self, drop_target, value, x, y):
-        idle_scheduler.flush(PANEL_TAG)
+        self._finish_rows()
         if not value:
             logger.debug("Drop: rejected, empty value")
             return False
@@ -915,7 +930,7 @@ class LayerColumn(Gtk.Box):
 
     def _on_drop_enter(self, drop_target, x, y):
         # A drop's place is a row index: every row there first.
-        idle_scheduler.flush(PANEL_TAG)
+        self._finish_rows()
         logger.debug("Enter(%s): x=%d y=%d", self.layer.name, x, y)
         return Gdk.DragAction.MOVE
 

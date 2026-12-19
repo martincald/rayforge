@@ -151,3 +151,38 @@ def test_a_command_syncs_each_card_once(
     # not once per item or per group touched.
     assert max(array, group, ungroup) <= 2, (array, group, ungroup)
     editor.cleanup()
+
+
+def test_a_small_command_leaves_the_editor_idle(
+    ui_context_initializer, ui_task_mgr
+):
+    """
+    The cards' sync after a command is no job of the idle scheduler:
+    a group of three shapes never makes the document busy (a busy
+    period ends with document_settled, which refreshes the previews).
+    """
+    from swiftcut.shared.util.idle_scheduler import idle_scheduler
+
+    editor = DocEditor(
+        task_manager=ui_task_mgr, context=ui_context_initializer
+    )
+    LayersTab(editor)
+    layer = editor.doc.active_layer
+    shapes = [_shape(n) for n in range(3)]
+    layer.add_children(shapes)
+    _settle()
+    seen = []
+
+    def on_busy(sender, busy):
+        seen.append(busy)
+
+    idle_scheduler.busy_changed.connect(on_busy)
+    try:
+        editor.group.group_items(shapes)
+        _settle()
+    finally:
+        idle_scheduler.busy_changed.disconnect(on_busy)
+
+    assert seen == []
+    assert len(editor.doc.item_groups) == 1
+    editor.cleanup()
