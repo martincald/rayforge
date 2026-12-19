@@ -1176,10 +1176,12 @@ def mock_gesture(x, y):
     return gesture
 
 
-def drag_all():
+def drag_all(own_hit=False):
     """
     A press on one selected shape, FRAMES drag steps (one per frame, one
-    way), the release: the selection moves as one.
+    way), the release: the selection moves as one. With own_hit, the
+    shape pressed is the nearest selected one a press at its centre hits
+    (not a shape over it, whose press would select it alone).
     """
     gesture = mock_gesture(0, 0)
     state = {}
@@ -1187,13 +1189,23 @@ def drag_all():
     def press():
         elems = list(surface.find_by_type(WorkPieceElement))
         cx, cy = surface.get_width() / 2.0, surface.get_height() / 2.0
-        elem = min(
+        ranked = sorted(
             (e for e in elems if e.selected),
             key=lambda e: (
                 (screen_center(e)[0] - cx) ** 2
                 + (screen_center(e)[1] - cy) ** 2
             ),
         )
+        elem = ranked[0]
+        if own_hit:
+            elem = next(
+                e
+                for e in ranked
+                if surface._get_body_hit(
+                    *surface._get_world_coords(*screen_center(e))
+                )
+                is e
+            )
         x, y = screen_center(elem)
         state["elem"] = elem
         state["x0"] = elem.get_world_bounding_box()[0]
@@ -1251,7 +1263,7 @@ def drag_interleaved():
     as many runs of the z-order as it has shapes, past any bound on
     layers: the drag draws directly (the fallback), and this times it.
     """
-    drag = drag_all()
+    drag = drag_all(own_hit=True)
 
     def run():
         def select_every_other():
