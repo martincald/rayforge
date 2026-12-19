@@ -18,6 +18,7 @@ from typing import (
 
 from blinker import Signal
 
+from ..util import safety_net
 from .context import ExecutionContext
 from .pool import WorkerPoolManager
 from .task import Task
@@ -577,11 +578,13 @@ class TaskManager:
         context.task = task
         try:
             await task.run(context)
-        except Exception:
+        except Exception as e:
             # This is the master error handler for all background tasks.
             logger.exception(
                 f"Unhandled exception in managed task '{task.key}'"
             )
+            if not getattr(e, "user_notified", False):
+                safety_net.notify_user()
         finally:
             context.flush()
             self._cleanup_task(task)

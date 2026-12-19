@@ -7,7 +7,7 @@ import swiftcut.config (which has import-time side effects driven by
 the RAYFORGE_CONFIG_DIR env var that tests/conftest.py already sets).
 """
 
-from pathlib import Path
+import pytest
 
 from swiftcut.config import (
     MIGRATION_MARKER_FILENAME,
@@ -349,3 +349,45 @@ def test_config_save_is_atomic_and_corrupt_file_recovers(tmp_path, caplog):
         reloaded = ConfigManager(path, Machines())
     assert reloaded.config.getting_started_seen
     assert "backup" in caplog.text
+
+
+WRONG_TYPES = b"machine: 5\nlanguage: [1]\nunits: {}\n"
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"",
+        b"\x00\xff{{{ not: [yaml\n\t\tbad\x80" * 20,
+        b"- 1\n- 2\n",
+        b"42\n",
+        WRONG_TYPES,
+        b"{",
+    ],
+)
+def test_a_damaged_config_file_starts_the_app_with_defaults(tmp_path, content):
+    """
+    A config.yaml full of garbage (a disk error, a text editor that
+    saved it in another encoding) stopped the app at start: no window.
+    """
+    from blinker import Signal
+
+    from swiftcut.core.config import ConfigManager
+
+    class Machines:
+        machine_removed = Signal()
+
+        @staticmethod
+        def get_machine_by_id(machine_id):
+            return None
+
+    path = tmp_path / "config.yaml"
+    path.write_bytes(content)
+
+    manager = ConfigManager(path, Machines())
+
+    assert manager.config is not None
+    assert manager.config.machine is None
+    kept = tmp_path / "config.yaml.corrupt"
+    if content not in (b"", WRONG_TYPES):
+        assert kept.read_bytes() == content

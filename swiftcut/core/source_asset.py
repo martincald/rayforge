@@ -57,6 +57,10 @@ class SourceAsset(IAsset):
         init=False, default_factory=OrderedDict, repr=False
     )
 
+    _thumbnail_cache: dict = field(
+        init=False, default_factory=dict, repr=False, compare=False
+    )
+
     _BASE_IMAGE_CACHE_MAX_SIZE: ClassVar[int] = 10
 
     def __post_init__(self):
@@ -117,7 +121,17 @@ class SourceAsset(IAsset):
         """Returns a PNG thumbnail of the rendered image."""
         try:
             if self.thumbnail_data:
-                return self._scale_png(self.thumbnail_data, size)
+                # The asset browser asks for every card's thumbnail on
+                # each document change; scaling it again each time put
+                # seconds on the main thread once a document held a few
+                # dozen imports.
+                key = (size, id(self.thumbnail_data))
+                if key not in self._thumbnail_cache:
+                    self._thumbnail_cache.clear()
+                    self._thumbnail_cache[key] = self._scale_png(
+                        self.thumbnail_data, size
+                    )
+                return self._thumbnail_cache[key]
             return None
         except Exception:
             logger.exception("Failed to generate source thumbnail")

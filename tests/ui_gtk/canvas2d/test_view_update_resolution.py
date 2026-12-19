@@ -97,3 +97,44 @@ def test_a_render_after_a_zoom_records_the_new_scale(element):
     elem._start_update()
     assert elem._rendered_view_scale == pytest.approx(ppm)
     assert elem.trigger_view_update(ppm) is False
+
+
+def test_a_zoomed_in_render_stays_under_the_pixel_budget(element):
+    """
+    At the largest zoom a 120 mm part asked for an 8192 x 8192 buffer
+    (256 MB) per shape; twenty of them took the process past 30 GB.
+    """
+    s, elem, renders = element
+    elem.data.set_size(120, 80)
+    s.set_zoom(1e6)  # clamped to the pixel-density ceiling
+    renders.clear()
+
+    elem._start_update()
+    elem._update_future.result(5)
+
+    assert renders, "no render was started"
+    width, height = renders[-1]
+    assert width * height <= 4096 * 4096
+    assert width >= 1 and height >= 1
+    # and it is known to be below the screen's resolution, so a later
+    # call for the same resolution does not render it again
+    assert elem._rendered_view_scale < s.get_view_scale()[0]
+
+
+def test_many_shapes_share_the_buffer_budget(element, monkeypatch):
+    """
+    75 shapes at the largest zoom took 20 GB: each rendered a buffer as
+    if it were the only one. With many, each gets its share.
+    """
+    s, elem, renders = element
+    elem.data.set_size(120, 80)
+    s.set_zoom(1e6)
+    monkeypatch.setattr(s, "buffered_element_count", lambda: 200)
+    renders.clear()
+
+    elem._start_update()
+    elem._update_future.result(5)
+
+    width, height = renders[-1]
+    assert width * height <= 512 * 1024 * 1024 // 200 + 1024
+    assert width * height >= 1024 * 1024 // 2  # not shrunk to nothing

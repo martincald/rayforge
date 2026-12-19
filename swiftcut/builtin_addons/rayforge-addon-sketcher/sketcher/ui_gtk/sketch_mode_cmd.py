@@ -67,9 +67,18 @@ class SketchModeCmd:
 
             self._win.menubar.set_menu_model(sketch_studio.menu_model)
             self._win.insert_action_group("sketch", sketch_studio.action_group)
-            self._win.add_controller(sketch_studio.shortcut_controller)
+            self._attach_controller(sketch_studio.shortcut_controller)
         except Exception:
             logger.exception("Failed to load sketch for editing")
+
+    def _attach_controller(self, controller):
+        """
+        Adds the studio's shortcut controller to the window once. A
+        second New Sketch or Edit Sketch while a sketch is open used to
+        add it again, which GTK refuses with a CRITICAL.
+        """
+        if controller.get_widget() is None:
+            self._win.add_controller(controller)
 
     def exit_sketch_mode(self):
         """Returns to the main 2D/3D view from the SketchStudio."""
@@ -98,7 +107,7 @@ class SketchModeCmd:
 
             self._win.menubar.set_menu_model(sketch_studio.menu_model)
             self._win.insert_action_group("sketch", sketch_studio.action_group)
-            self._win.add_controller(sketch_studio.shortcut_controller)
+            self._attach_controller(sketch_studio.shortcut_controller)
         except Exception:
             logger.exception("Failed to load sketch definition for editing")
 
@@ -216,4 +225,4 @@ class SketchModeCmd:
             self._editor.file.export_object_to_path(file_path, selected[0])
 
         except GLib.Error as e:
-            logger.error(f"Error saving file: {e.message}")
+            file_dialogs.log_dialog_error(e, "Error saving file")

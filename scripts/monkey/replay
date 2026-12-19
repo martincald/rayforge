@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Replays a monkey run, from the directory it left.
+
+    python scripts/monkey/replay <out dir> [--steps N] [--out DIR]
+
+The driver is seeded: step N's action and its random choices come from
+Random(f"{seed}:{N}"), so the same seed with the same options does the
+same actions in the same order. This reads the seed and options from
+<out dir>/result.json and starts the run again; it stops at the step a
+finding was made (with --steps) to save time.
+
+To read what happened first, look at <out dir>/last50.jsonl (the last
+50 actions of the run) and <out dir>/findings in result.json.
+
+Run it through pixi so the app's Python is used:
+
+    MONKEY_PYTHON=$PWD/.pixi/envs/default/bin/python \
+        pixi run python scripts/monkey/replay <out dir>
+"""
+
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("dir", type=Path)
+    ap.add_argument("--steps", type=int, help="stop after this many steps")
+    ap.add_argument("--out", default="/tmp/monkey-replay")
+    args = ap.parse_args()
+    result = json.loads((args.dir / "result.json").read_text())
+    options = result.get("options", {})
+    cmd = [
+        sys.executable,
+        str(HERE / "run"),
+        "--seed",
+        str(result["seed"]),
+        "--steps",
+        str(args.steps or options.get("steps") or result["steps"]),
+        "--out",
+        args.out,
+    ]
+    if options.get("sim"):
+        cmd.append("--sim")
+    if options.get("quit"):
+        cmd.append("--quit")
+    if options.get("only"):
+        cmd += ["--only", options["only"]]
+    for spec in options.get("corrupt") or ():
+        cmd += ["--corrupt", spec]
+    if options.get("threads") is False:
+        cmd.append("--no-threads")
+    print(" ".join(cmd), flush=True)
+    return subprocess.call(cmd)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

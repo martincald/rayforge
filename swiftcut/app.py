@@ -64,15 +64,18 @@ def _read_language_from_config() -> str | None:
 
     from swiftcut.config import CONFIG_FILE
 
-    if not CONFIG_FILE.exists():
-        return None
     try:
-        with open(CONFIG_FILE, "r") as f:
+        with open(CONFIG_FILE, "r", encoding="utf-8") as f:
             data = yaml.safe_load(f)
-            if data and data.get("language"):
-                return data["language"]
-    except (OSError, yaml.YAMLError) as e:
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, yaml.YAMLError) as e:
+        # ValueError covers UnicodeDecodeError: a damaged config.yaml
+        # must not stop the app from starting.
         logger.warning(f"Could not read language from config: {e}")
+        return None
+    if isinstance(data, dict) and isinstance(data.get("language"), str):
+        return data["language"] or None
     return None
 
 
@@ -214,6 +217,17 @@ def handle_exception(exc_type, exc_value, exc_traceback):
     # A splash left up would hide that startup failed.
     splash.close()
 
+    from swiftcut.shared.util import safety_net
+
+    if safety_net.is_active():
+        # Past startup: a callback failed, the app carries on. Tell the
+        # user once, calmly, and keep the log open (logging.shutdown()
+        # below would close the session log for good).
+        safety_net.notify_user()
+        for handler in logging.getLogger().handlers:
+            handler.flush()
+        return
+
     # Format rather than print: in a windowed launch sys.stderr can be None,
     # and traceback.print_exception then writes the traceback nowhere.
     text = "".join(
@@ -244,6 +258,9 @@ def main():
 
     # Set the global exception handler.
     sys.excepthook = handle_exception
+    from swiftcut.shared.util import safety_net
+
+    safety_net.install()
 
     # A document with thousands of shapes is hundreds of thousands of
     # live objects; the default thresholds collect them over and over.
@@ -275,6 +292,11 @@ def main():
     gi.require_version("Adw", "1")
     from gi.repository import Adw, Gio, GLib, Gtk
 
+    # SWIFTCUT_DEBUG_THREADS=1: report widgets used off the main thread.
+    from swiftcut.shared.util import thread_guard
+
+    thread_guard.install()
+
     if os.environ.get("SNAP"):
         settings = Gtk.Settings.get_default()
         if settings:
@@ -295,6 +317,21 @@ def main():
             self.set_accels_for_action(
                 "app.preferences", [f"{PRIMARY_ACCEL}comma"]
             )
+
+        def _install_safety_net(self):
+            """
+            From here on an unexpected error in a callback, a thread or
+            a task is logged and shown once as a toast on the window.
+            """
+            from swiftcut.shared.tasker import task_mgr
+            from swiftcut.shared.util import safety_net
+            from swiftcut.ui_gtk.shared.toast import show_toast
+
+            win = self.win
+            safety_net.set_notifier(
+                lambda text: show_toast(win.toast_overlay, text)
+            )
+            task_mgr.loop.set_exception_handler(safety_net.asyncio_handler)
 
         def _register_app_actions(self):
             action_specs = (
@@ -366,6 +403,7 @@ def main():
             from swiftcut.ui_gtk.mainwindow import MainWindow
 
             self.win = MainWindow(application=self)
+            self._install_safety_net()
 
             # Take the splash down once the window is actually on screen.
             self.win.connect("map", self._on_window_mapped)

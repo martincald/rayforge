@@ -106,14 +106,18 @@ class DialectManager:
         """Loads user-defined dialects from individual YAML files."""
         for f in self.base_dir.glob("*.yaml"):
             try:
-                with open(f, "r") as stream:
+                with open(f, "r", encoding="utf-8") as stream:
                     data = yaml.safe_load(stream)
+                    if not isinstance(data, dict):
+                        raise TypeError("a dialect file must hold a mapping")
                     dialect = GcodeDialect.from_dict(
                         data, registry=self._registry
                     )
                     dialect.is_custom = True
                     self.register(dialect)
-            except (yaml.YAMLError, ValueError, TypeError) as e:
+            except Exception as e:  # noqa: BLE001 - a user's YAML file
+                # Any damage (empty, a list, bad bytes, a missing key): the
+                # other dialects load, and so does the app.
                 logger.error(f"Failed to load custom dialect from {f}: {e}")
 
     def load_all(self):

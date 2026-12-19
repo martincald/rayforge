@@ -90,6 +90,33 @@ class TestRecipeManager:
         assert recipe2 is not None
         assert recipe2.name == "Recipe 2"
 
+    @pytest.mark.parametrize(
+        "damage",
+        [
+            b"\x00\xff{{{ not: [yaml\n\t\tbad\x80",
+            b"- 1\n- 2\n",
+            b"42\n",
+            b"name: [1, 2]\nuid: x\n",
+            b"name: {a: 1}\n",
+            b"uid: [1]\nname: ok\n",
+            b"name: ok\nsettings: 5\ntarget_step_types: 7\n",
+        ],
+    )
+    def test_a_damaged_recipe_file_is_skipped_and_the_rest_work(
+        self, recipes_dir: Path, damage: bytes
+    ):
+        """
+        A recipe whose name was not text stopped the app at start (its
+        sort key called .lower() on a list).
+        """
+        (recipes_dir / "good.yaml").write_text("uid: good\nname: Good\n")
+        (recipes_dir / "damaged.yaml").write_bytes(damage)
+
+        manager = RecipeManager(recipes_dir)
+
+        assert "good" in manager.recipes
+        assert [r.name for r in manager.find_recipes([], None)] == ["Good"]
+
     def test_load_invalid_recipe_file(self, recipes_dir: Path):
         """Test that the manager skips invalid recipe files."""
         with open(recipes_dir / "invalid.yaml", "w") as f:

@@ -741,6 +741,10 @@ class ImportDialog(Adw.Dialog):
             return
 
         if self._layers_expander is not None:
+            # The mode row outlives the expander: it must be free to join
+            # the next one (a row with a parent cannot be added again).
+            if self.layer_import_mode_row.get_parent() is not None:
+                self._layers_expander.remove(self.layer_import_mode_row)
             self.layers_group.remove(self._layers_expander)
             self._layers_expander = None
 

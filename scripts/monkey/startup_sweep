@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+# ruff: noqa: S603
+"""
+Start the app on config trees with one file damaged, one case per
+(file, damage), and report which ones did not come up.
+
+    pixi run python scripts/monkey/startup_sweep [--jobs 2] [--out DIR]
+
+A case passes when the monkey run reaches its end ("done") with the
+app still alive. A damaged file must be recovered from or skipped, with
+a line in the log, never a crash or a window that does not appear.
+"""
+
+import argparse
+import json
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+FILES = [
+    "config.yaml",
+    "ai.yaml",
+    "machines/2f8f7281-9982-4473-a9b0-d72ff48630c2.yaml",
+    "machines/a2c84b52-eaed-40d5-91ba-3b54370e5c3c.yaml",
+    "dialects/23dc0985-8851-49aa-812d-95692000b81e.yaml",
+    "recipes/3mm_acrylic_cut.yaml",
+    "materials/test-materials/__library__.yaml",
+    "materials/test-materials/birch_plywood.yaml",
+]
+KINDS = ["empty", "garbage", "truncated", "wrongtypes", "list", "delete"]
+
+
+def case(args, rel, kind, seed):
+    out = Path(args.out) / f"{Path(rel).stem[:16]}-{kind}"
+    cmd = [
+        sys.executable,
+        str(HERE / "run"),
+        "--seed", str(seed),
+        "--steps", "4",
+        "--only", "wait",
+        "--max-minutes", "3",
+        "--no-threads",
+        "--corrupt", f"{rel}:{kind}",
+        "--out", str(out),
+    ]
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    try:
+        result = json.loads(p.stdout.strip().splitlines()[-1])
+    except (IndexError, ValueError):
+        result = {"status": "no result", "findings": -1}
+    # A machine file the app skipped says so in the log (an ERROR with the
+    # traceback): that is the recovery working, not a finding.
+    if result["status"] == "done" and result["findings"]:
+        try:
+            detail = json.loads(
+                (Path(result["out"]) / "result.json").read_text()
+            )["findings"]
+        except (OSError, ValueError, KeyError):
+            detail = []
+        if detail and all(
+            "Failed to load machine from" in f["text"] for f in detail
+        ):
+            result["findings"] = 0
+    return rel, kind, result
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--jobs", type=int, default=2)
+    ap.add_argument("--out", default="/tmp/swiftcut-startup-sweep")
+    args = ap.parse_args()
+    bad = 0
+    with ThreadPoolExecutor(args.jobs) as pool:
+        futures = [
+            pool.submit(case, args, rel, kind, 100 + i)
+            for i, (rel, kind) in enumerate(
+                (r, k) for r in FILES for k in KINDS
+            )
+        ]
+        for f in futures:
+            rel, kind, r = f.result()
+            ok = r["status"] == "done" and r["findings"] == 0
+            bad += not ok
+            print(f"{'ok  ' if ok else 'FAIL'} {rel} {kind}: "
+                  f"{r['status']}, {r['findings']} findings", flush=True)
+    print(f"{bad} of {len(FILES) * len(KINDS)} cases failed")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

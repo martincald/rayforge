@@ -207,6 +207,22 @@ class Canvas(Gtk.DrawingArea):
         self.edit_drag_begin = Signal()
         self.edit_drag_end = Signal()
 
+    def buffered_element_count(self) -> int:
+        """
+        How many elements of the canvas keep a render buffer. Counted
+        again at most every half second: the budget they share does not
+        need to be exact, and every element asks when it renders.
+        """
+        now = time.monotonic()
+        cached = getattr(self, "_buffered_count_cache", None)
+        if cached is not None and now - cached[0] < 0.5:
+            return cached[1]
+        count = sum(
+            1 for e in self.root.get_all_children_recursive() if e.buffered
+        )
+        self._buffered_count_cache = (now, count)
+        return count
+
     def add(self, elem: CanvasElement):
         """Adds a top-level element to the canvas."""
         self.root.add(elem)

@@ -39,6 +39,35 @@ class TestMachineManager:
         assert manager.base_dir == tmp_path
         assert isinstance(manager.machines, dict)
 
+    @pytest.mark.parametrize(
+        "damage",
+        [
+            b"",
+            b"- 1\n- 2\n",
+            b"42\n",
+            b"\x00\xff{{{ not: [yaml\n\t\tbad\x80",
+            b"machine: 5\nname: [1]\nversion: x\n",
+            b"machine: {driver: [1], id: 7, name: {}}\n",
+        ],
+    )
+    def test_a_damaged_machine_file_is_skipped_not_fatal(
+        self, lite_context, tmp_path, damage
+    ):
+        """
+        One damaged machine file stopped the app from starting (no
+        window); the good machine beside it must still load.
+        """
+        good = MachineManager(tmp_path)
+        machine = Machine(lite_context)
+        machine.name = "Good"
+        good.add_machine(machine)
+        (tmp_path / "damaged.yaml").write_bytes(damage)
+
+        manager = MachineManager(tmp_path)
+
+        assert machine.id in manager.machines
+        assert "damaged" not in manager.machines
+
     def test_manager_add_machine(self, lite_context, tmp_path):
         """Test adding a machine to the manager."""
         manager = MachineManager(tmp_path)

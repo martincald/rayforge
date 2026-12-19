@@ -97,6 +97,8 @@ class Pipeline:
         self.data_stale = Signal()
         self.pipeline_error = Signal()
         self.assembly_warnings = Signal()
+        # Sent with the old and the new document after the swap.
+        self.doc_changed = Signal()
 
         self._raygeo_pipeline = RaygeoPipeline(budget_bytes=cache_budget_bytes)
         self._intent_ctl = IntentController(
@@ -110,6 +112,7 @@ class Pipeline:
 
         if doc:
             self._intent_ctl.connect()
+            doc.descendant_removed.connect(self._on_descendant_removed)
             if self._doc and self._has_workflow_content():
                 self._intent_ctl._schedule_rebuild()
 
@@ -168,11 +171,17 @@ class Pipeline:
     def doc(self, new_doc: Doc | None) -> None:
         if self._doc is new_doc:
             return
+        old_doc = self._doc
+        if old_doc is not None:
+            old_doc.descendant_removed.disconnect(self._on_descendant_removed)
         self._doc = new_doc
-        self._wp_handles.clear()
-        self._last_job_handle = None
+        if new_doc is not None:
+            new_doc.descendant_removed.connect(self._on_descendant_removed)
+        self._release_all_handles()
+        self._release_job_handle()
         self._last_aggregate_output = None
         self._intent_ctl.set_doc(new_doc)
+        self.doc_changed.send(self, old_doc=old_doc, new_doc=new_doc)
 
     @property
     def machine(self) -> Machine | None:
@@ -262,6 +271,60 @@ class Pipeline:
     def set_cache_budget_bytes(self, budget: int) -> None:
         """Update the pipeline cache byte budget dynamically."""
         self._raygeo_pipeline.set_cache_budget_bytes(budget)
+
+    def _on_descendant_removed(
+        self, sender: Any = None, *, origin: Any = None, **kwargs: Any
+    ) -> None:
+        """Let go of the artifacts of workpieces and steps that left.
+
+        Each removed workpiece used to keep its artifact in the store for
+        the rest of the session (a student who imports, deletes and
+        imports again grew the process by the size of every part ever
+        imported). A workpiece that comes back (undo) is delivered again
+        by the next build.
+        """
+        from ..core.step import Step
+
+        gone_wp: set[str] = set()
+        gone_step: set[str] = set()
+        for item in kwargs.get("origins") or (origin,):
+            if isinstance(item, WorkPiece):
+                gone_wp.add(item.uid)
+            elif isinstance(item, Step):
+                gone_step.add(item.uid)
+            elif item is not None:
+                # a layer or group: its descendants are not listed
+                self._release_handles_not_in_doc()
+                return
+        if not gone_wp and not gone_step:
+            return
+        for key in [
+            k for k in self._wp_handles if k[0] in gone_wp or k[1] in gone_step
+        ]:
+            self._store.release(self._wp_handles.pop(key))
+
+    def _release_job_handle(self) -> None:
+        handle, self._last_job_handle = self._last_job_handle, None
+        if handle is None:
+            return
+        try:
+            self._store.release(handle)
+        except Exception:
+            # A document swap goes on whatever state the old job is in.
+            logger.debug("Could not release the previous job", exc_info=True)
+
+    def _release_all_handles(self) -> None:
+        for handle in list(self._wp_handles.values()):
+            self._store.release(handle)
+        self._wp_handles.clear()
+
+    def _release_handles_not_in_doc(self) -> None:
+        doc = self._doc
+        if doc is None:
+            return
+        live_wp = {w.uid for w in doc.all_workpieces}
+        for key in [k for k in self._wp_handles if k[0] not in live_wp]:
+            self._store.release(self._wp_handles.pop(key))
 
     # ------------------------------------------------------------------
     # Shutdown

@@ -30,6 +30,15 @@ logger = logging.getLogger(__name__)
 max_workers = max(1, (os.cpu_count() or 1) - 2)
 # Define a maximum dimension for our rendering buffers to prevent cairo errors.
 MAX_BUFFER_DIM = 8192
+# A buffer of 8192 x 8192 is 256 MB, and every element has one (plus a
+# second copy while it is being made): twenty shapes zoomed in on took
+# the process past 30 GB. 16 million pixels (64 MB) is still sharper than
+# the screen shows a single shape at the largest zoom.
+MAX_BUFFER_PIXELS = 4096 * 4096
+# Together the buffers of all the shapes may take this many pixels (2 GB):
+# with 75 shapes at the largest zoom each gets a share, not 64 MB.
+TOTAL_BUFFER_PIXELS = 512 * 1024 * 1024
+MIN_BUFFER_PIXELS = 1024 * 1024
 # An axis whose on-screen extent is smaller than this many pixels is treated
 # as flat for hit-testing, e.g. a perfectly horizontal line has zero height.
 FLAT_HIT_THRESHOLD_PX = 1.0
@@ -363,6 +372,16 @@ class CanvasElement:
         for child in self.children:
             child.trigger_update()
 
+    def _buffer_pixel_budget(self) -> int:
+        """
+        The most pixels this element's buffer may have: its share of
+        TOTAL_BUFFER_PIXELS among the elements of the canvas that have
+        one, between MIN_BUFFER_PIXELS and MAX_BUFFER_PIXELS.
+        """
+        count = self.canvas.buffered_element_count() if self.canvas else 1
+        share = TOTAL_BUFFER_PIXELS // max(1, count)
+        return max(MIN_BUFFER_PIXELS, min(MAX_BUFFER_PIXELS, share))
+
     def _start_update(self) -> bool:
         """
         Submits the rendering task to the background thread pool.
@@ -391,16 +410,22 @@ class CanvasElement:
         render_height = round(self.height * scale_y)
 
         # Clamp the render dimensions to the maximum allowed size
+        requested = self.width * scale_x
+        unclamped_width = render_width
         render_width = min(render_width, MAX_BUFFER_DIM)
         render_height = min(render_height, MAX_BUFFER_DIM)
+        budget = self._buffer_pixel_budget()
+        if render_width * render_height > budget:
+            shrink = (budget / (render_width * render_height)) ** 0.5
+            render_width = max(1, int(render_width * shrink))
+            render_height = max(1, int(render_height * shrink))
         # The resolution this render is made for, in pixels per world
         # unit of the view (less when the buffer limit cuts it): a caller
         # that would only re-render for a higher one can tell it is current.
-        requested = self.width * scale_x
         view_scale = self.canvas.view_transform.get_abs_scale()[0]
         self._rendered_view_scale = (
-            view_scale * min(1.0, MAX_BUFFER_DIM / requested)
-            if requested > 0
+            view_scale * min(1.0, render_width / unclamped_width)
+            if requested > 0 and unclamped_width > 0
             else view_scale
         )
 

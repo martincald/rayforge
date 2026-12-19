@@ -232,3 +232,23 @@ class TestLegacyConfigMigration:
 
         assert machine2.dialect_uid == first_uid
         assert machine2.dialect_migrated is False
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        b"",
+        b"- 1\n- 2\n",
+        b"42\n",
+        b"\x00\xff{{{ not: [yaml\n\t\tbad\x80",
+    ],
+)
+def test_a_damaged_dialect_file_is_skipped_not_fatal(temp_dialect_dir, damage):
+    """An empty dialect file stopped the app at start (data.get on None)."""
+    (temp_dialect_dir / "damaged.yaml").write_bytes(damage)
+    builtin_count = len(DialectManager(temp_dialect_dir / "none")._registry)
+
+    manager = DialectManager(temp_dialect_dir)
+
+    assert len(manager._registry) == builtin_count
+    assert manager.get("grbl") is not None

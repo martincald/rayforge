@@ -194,6 +194,11 @@ class RecipeManager:
                 # Ensure UID from file content is used, but fallback
                 # to filename
                 recipe.uid = data.get("uid", file.stem)
+                if not (
+                    isinstance(recipe.uid, str)
+                    and isinstance(recipe.name, str)
+                ):
+                    raise TypeError("a recipe's uid and name must be text")
                 self.recipes[recipe.uid] = recipe
 
             except Exception as e:  # noqa: BLE001 - arbitrary user YAML file

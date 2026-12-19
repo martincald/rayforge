@@ -172,9 +172,16 @@ class MaterialLibrary:
                 with open(meta_file, "r", encoding="utf-8") as f:
                     meta_data = yaml.safe_load(f)
                 if isinstance(meta_data, dict):
-                    self._display_name = meta_data.get("name", "")
-                    self._library_id = meta_data.get("id", "")
-            except (OSError, yaml.YAMLError) as e:
+                    name, lib_id = (
+                        meta_data.get("name", ""),
+                        meta_data.get("id", ""),
+                    )
+                    self._display_name = name if isinstance(name, str) else ""
+                    self._library_id = (
+                        lib_id if isinstance(lib_id, str) else ""
+                    )
+            except (OSError, ValueError, yaml.YAMLError) as e:
+                # ValueError covers UnicodeDecodeError
                 logger.warning(
                     f"Could not load library metadata from {meta_file}: {e}"
                 )
@@ -188,7 +195,9 @@ class MaterialLibrary:
                 material = Material.from_file(file_path)
                 self._materials[material.uid] = material
                 logger.debug(f"Loaded material: {material.uid}")
-            except (OSError, yaml.YAMLError) as e:
+            except Exception as e:  # noqa: BLE001 - a user's YAML file
+                # Any damage (not a mapping, wrong types, bad bytes): the
+                # other materials still load.
                 logger.warning(
                     f"Failed to load material from {file_path}: {e}"
                 )

@@ -316,3 +316,33 @@ def test_oversize_dialog_answers_scale_or_cancel(response, scale):
     finally:
         dialog.force_close()
         parent.destroy()
+
+
+@pytest.mark.parametrize("kind", ["folder", "broken-link", "missing", "type"])
+def test_a_file_that_cannot_be_imported_says_so(kind, tmp_path):
+    """
+    A folder named like a drawing, a link to nothing, a file gone since
+    it was chosen and a file of no known type used to be skipped in
+    silence, or (the first three) to raise in the dialog's constructor.
+    """
+    target = tmp_path / ("thing.svg" if kind != "type" else "thing.xyz")
+    if kind == "folder":
+        target.mkdir()
+    elif kind == "broken-link":
+        target.symlink_to(tmp_path / "nothing.svg")
+    elif kind == "type":
+        target.write_bytes(b"x")
+    editor = MagicMock()
+    editor.file.get_importer_info.return_value = (None, None)
+    messages = []
+    editor.notification_requested.send.side_effect = (
+        lambda sender, message: messages.append(message)
+    )
+
+    infos = import_handler._get_file_infos(
+        editor, [Gio.File.new_for_path(str(target))]
+    )
+
+    assert infos == []
+    assert len(messages) == 1
+    assert "thing" in messages[0]

@@ -86,6 +86,17 @@ class OpsCacheRegistry:
                         f"~{self._wp_bytes.get(lru_uid, 0) >> 20}MB"
                     )
                     elem.clear_all_ops_caches()
+                    # An element that could not say what it freed (its
+                    # per-step surfaces never reported their removal) left
+                    # its bytes counted, and this loop picked it again and
+                    # again, for ever, on the main thread: the app froze.
+                    # Its caches are gone: so are its bytes.
+                    leftover = self._wp_bytes.get(lru_uid, 0)
+                    if leftover > 0:
+                        self._wp_bytes[lru_uid] = 0
+                        self._total_bytes = max(
+                            0, self._total_bytes - leftover
+                        )
                 else:
                     freed = self._wp_bytes.pop(lru_uid, 0)
                     self._total_bytes = max(0, self._total_bytes - freed)

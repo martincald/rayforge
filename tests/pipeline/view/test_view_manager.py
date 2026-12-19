@@ -17,7 +17,11 @@ from swiftcut.pipeline.pipeline import Pipeline
 from swiftcut.pipeline.view.view_compute import (
     render_workpiece_view_in_process,
 )
-from swiftcut.pipeline.view.view_manager import ViewEntry, ViewManager
+from swiftcut.pipeline.view.view_manager import (
+    MAX_CONCURRENT_VIEW_RENDERS,
+    ViewEntry,
+    ViewManager,
+)
 
 
 @pytest.fixture
@@ -1284,3 +1288,56 @@ def test_get_view_handle(view_manager):
 def test_get_view_handle_missing(view_manager):
     result = view_manager.get_view_handle("nonexistent", "step_uid")
     assert result is None
+
+
+def test_draining_many_valid_queued_views_does_not_recurse(
+    view_manager, source_handle, context
+):
+    """
+    Each queued view that is still valid used to drain the queue from
+    inside its own request, one stack level per view: a few hundred of
+    them (an undo of a big edit) raised RecursionError in the main loop.
+    """
+    count = 3000
+    for i in range(count):
+        key = (f"wp{i}", "step")
+        view_manager._source_artifact_handles[key] = source_handle
+        view_manager._pending_render_queue.append(key)
+    view_manager._current_view_context = context
+    with patch.object(view_manager, "_is_view_stale", return_value=False):
+        view_manager._drain_pending_render_queue()
+
+    assert view_manager._pending_render_queue == []
+    view_manager._task_manager.run_thread.assert_not_called()
+    # every slot taken for a valid view was given back
+    for _ in range(MAX_CONCURRENT_VIEW_RENDERS):
+        assert view_manager._render_semaphore.acquire(blocking=False)
+
+
+def test_swapping_the_document_lets_go_of_the_old_views(
+    view_manager, source_handle, mock_store
+):
+    """
+    File > New and Open swap the pipeline's document. The views and
+    source handles of the old document's parts stayed for the session
+    (monkey seeds 11-13: hundreds of artifacts for an empty document),
+    and removals in the new document were not heard.
+    """
+    old_doc, new_doc = MagicMock(), MagicMock()
+    key = ("wp-old", "step-old")
+    view_manager._source_artifact_handles[key] = source_handle
+    view_manager._view_entries[key] = ViewEntry(handle=None)
+
+    view_manager._on_pipeline_doc_changed(
+        None, old_doc=old_doc, new_doc=new_doc
+    )
+
+    assert not view_manager._view_entries
+    assert not view_manager._source_artifact_handles
+    mock_store.release.assert_called_with(source_handle)
+    old_doc.descendant_removed.disconnect.assert_called_once_with(
+        view_manager._on_doc_item_removed
+    )
+    new_doc.descendant_removed.connect.assert_called_once_with(
+        view_manager._on_doc_item_removed
+    )
