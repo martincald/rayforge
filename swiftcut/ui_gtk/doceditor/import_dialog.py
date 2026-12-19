@@ -154,7 +154,10 @@ class ImportDialog(Adw.Dialog):
         main_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.set_child(main_box)
 
-        header_bar = Adw.HeaderBar()
+        # Cancel and Import are the dialog's buttons; no window buttons.
+        header_bar = Adw.HeaderBar(
+            show_start_title_buttons=False, show_end_title_buttons=False
+        )
         main_box.append(header_bar)
 
         # Banner for errors (e.g. SVG parse errors)

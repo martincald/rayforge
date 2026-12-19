@@ -37,7 +37,10 @@ from swiftcut.ui_gtk.doceditor.import_dialog import ImportDialog
 ROUNDS = int(os.environ.get("FSI_ROUNDS", "50"))
 OUT = Path(os.environ["FSI_OUT"])
 SVG = Path(os.environ["FSI_SVG"])
-ENTRIES = ("action", "chooser-callback", "drop")
+HOLD_S = float(os.environ.get("FSI_HOLD", "0"))  # time to take a screenshot
+ENTRIES = tuple(
+    os.environ.get("FSI_ENTRIES", "action,chooser-callback,drop").split(",")
+)
 editor = win.doc_editor
 surface = win.surface
 
@@ -164,6 +167,7 @@ def one_round(i):
         on_main(win.fullscreen)
         time.sleep(0.3)
         res["dialog_after_toggle"] = on_main(_dialog_state)
+    time.sleep(HOLD_S)
     on_main(lambda: _import_dialogs()[-1]._on_import_clicked(None))
     res["dialog_closed"] = _wait(lambda: not _import_dialogs())
     uiperf.settle(extra_s=0.3)
