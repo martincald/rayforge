@@ -410,6 +410,11 @@ def main():
             self.win = MainWindow(application=self)
             self._install_safety_net()
 
+            # Short of memory, the render caches give way.
+            from swiftcut.shared.util.memory_pressure import pressure
+
+            pressure.start()
+
             # Take the splash down once the window is actually on screen.
             self.win.connect("map", self._on_window_mapped)
 
