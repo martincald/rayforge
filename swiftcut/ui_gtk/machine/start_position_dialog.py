@@ -7,6 +7,7 @@ from gi.repository import Adw, Gtk
 
 from ...context import get_context
 from ...machine.models.machine import Machine
+from ..shared.dialog_parent import dialog_parent
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +87,5 @@ def request_start(
         start(None)
         return
     dialog = StartPositionDialog(machine.last_job_start, start)
-    if isinstance(parent, Gtk.Window):
-        dialog.set_transient_for(parent)
+    dialog.set_transient_for(dialog_parent(parent))
     dialog.present()

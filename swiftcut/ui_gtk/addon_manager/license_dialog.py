@@ -2,12 +2,12 @@ import logging
 import threading
 from collections.abc import Callable
 from gettext import gettext as _
-from typing import cast
 
-from gi.repository import Adw, GLib, Gtk
+from gi.repository import Adw, GLib
 
 from ...context import get_context
 from ...license.gumroad_provider import GumroadProvider
+from ..shared.dialog_parent import dialog_parent
 
 logger = logging.getLogger(__name__)
 
@@ -111,7 +111,7 @@ class LicenseEntryDialog(Adw.MessageDialog):
 
     def _show_error(self, message: str):
         error_dialog = Adw.MessageDialog(
-            transient_for=cast(Gtk.Window | None, self.get_transient_for()),
+            transient_for=dialog_parent(self),
             modal=True,
             heading=_("License Invalid"),
             body=message,
@@ -163,7 +163,7 @@ class LicenseRequiredDialog(Adw.MessageDialog):
             handler()
 
     def _show_license_entry_dialog(self):
-        parent = self.get_transient_for()
+        parent = dialog_parent(self)
         self.close()
 
         entry_dialog = LicenseEntryDialog(

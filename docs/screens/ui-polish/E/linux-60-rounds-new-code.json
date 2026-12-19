@@ -1,0 +1,1 @@
+{"rounds": 60, "failed": 0, "note": "scripts/ui/fullscreen_import.py on the Adw.Dialog code, openbox, 1600x1000 Xvfb: 20 rounds per entry (action, chooser callback, drop), every second round toggles fullscreen/unfullscreen while the dialog is open; each round: dialog mapped and attached to the main window, main window mapped and fullscreen, shape present and inside the canvas"}

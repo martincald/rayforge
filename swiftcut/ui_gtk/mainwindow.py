@@ -822,10 +822,18 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_items_imported(self, sender, *, items, individual: bool):
         """
         Shapes imported individually are selected (a hidden layer's
-        shapes cannot be).
+        shapes cannot be). An import that lands outside the view, which
+        is zoomed in or resized, brings the whole bed back into view.
         """
         if individual:
             self.surface.select_items(items)
+        boxes = [item.bbox for item in items if hasattr(item, "bbox")]
+        if boxes:
+            x0 = min(b[0] for b in boxes)
+            y0 = min(b[1] for b in boxes)
+            x1 = max(b[0] + b[2] for b in boxes)
+            y1 = max(b[1] + b[3] for b in boxes)
+            self.surface.reveal_world_point((x0 + x1) / 2, (y0 + y1) / 2)
 
     def _on_start_corner_hovered(self, sender, *, hovered: bool):
         self.surface.set_start_corner_hovered(hovered)

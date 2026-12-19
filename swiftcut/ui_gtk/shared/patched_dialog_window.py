@@ -10,6 +10,10 @@ from .keyboard import is_primary_modifier
 # & https://gitlab.gnome.org/GNOME/gtk/-/issues/7313
 
 
+# The most of its parent's width and height a dialog window takes.
+MAX_PARENT_SHARE = 0.95
+
+
 class PatchedDialogWindow(Adw.Window):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -17,6 +21,27 @@ class PatchedDialogWindow(Adw.Window):
         key_controller = Gtk.EventControllerKey()
         key_controller.connect("key-pressed", self._on_key_pressed)
         self.add_controller(key_controller)
+
+    def present(self):
+        self._fit_to_parent()
+        super().present()
+
+    def _fit_to_parent(self):
+        """
+        Keeps the window inside the one it belongs to. A window sized
+        for a roomy desktop can be taller than a laptop screen in full
+        screen, which puts its title bar and buttons off screen.
+        """
+        parent = self.get_transient_for()
+        if parent is None:
+            return
+        max_w = int(parent.get_width() * MAX_PARENT_SHARE)
+        max_h = int(parent.get_height() * MAX_PARENT_SHARE)
+        width, height = self.get_default_size()
+        new_w = min(width, max_w) if width > 0 and max_w > 0 else width
+        new_h = min(height, max_h) if height > 0 and max_h > 0 else height
+        if (new_w, new_h) != (width, height):
+            self.set_default_size(new_w, new_h)
 
     def _on_key_pressed(self, controller, keyval, keycode, state):
         if keyval == Gdk.KEY_Escape or (

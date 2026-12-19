@@ -184,7 +184,7 @@ def open_dialog(ui_context_initializer, ui_task_mgr):
     yield open_
 
     for dialog in dialogs:
-        dialog.destroy()
+        dialog.force_close()
     _iterate_until_idle()
     editor.cleanup()
 
@@ -234,7 +234,7 @@ class TestTheDialog:
         assert _choices(dialog.import_as_row) == FOUR_WAY
         assert dialog.import_as_row.get_selected() == 0
         assert dialog.layers_group.get_visible()
-        order = _descendants(dialog)
+        order = _descendants(dialog.get_child())
         assert order.index(dialog.import_as_group) < order.index(
             dialog.layers_group
         )
@@ -712,7 +712,8 @@ def import_from_dialog(ui_context_initializer, ui_task_mgr):
     editor = DocEditor(
         task_manager=ui_task_mgr, context=ui_context_initializer
     )
-    parent = Gtk.Window()
+    parent = Adw.Window()
+    parent.present()
     parent.item_revealer = MagicMock()
     dialogs = []
     make_dialog = import_handler.ImportDialog
@@ -740,7 +741,7 @@ def import_from_dialog(ui_context_initializer, ui_task_mgr):
     yield editor, import_
 
     for dialog in dialogs:
-        dialog.destroy()
+        dialog.force_close()
     parent.destroy()
     _iterate_until_idle()
     editor.cleanup()

@@ -36,7 +36,7 @@ from ...image.svg.importer import SvgImporter
 from ...image.svg.svgutil import ILLUSTRATOR_PPI, PPI, units_per_inch
 from ...shared.units.formatter import format_value
 from ..layout import SPACE_CONTROL, SPACE_GROUP
-from ..shared.patched_dialog_window import PatchedDialogWindow
+from ..shared.keyboard import is_primary_modifier
 from ..shared.slider import create_slider
 
 if TYPE_CHECKING:
@@ -58,14 +58,19 @@ _OPERATION_LABELS = {
 }
 
 
-class ImportDialog(PatchedDialogWindow):
+class ImportDialog(Adw.Dialog):
     """
     A dialog for importing images with live preview of vectorization.
+
+    An Adw.Dialog, presented inside the main window with
+    ``present(window)``: it is not a toplevel of its own, so it follows
+    the window into and out of full screen, and it is sized to fit
+    inside it.
     """
 
     def __init__(
         self,
-        parent: Gtk.Window,
+        parent: Gtk.Widget,
         editor: "DocEditor",
         file_path: Path,
         mime_type: str,
@@ -73,7 +78,7 @@ class ImportDialog(PatchedDialogWindow):
         source_asset: SourceAsset | None = None,
         initial_spec: VectorizationSpec | None = None,
     ):
-        super().__init__(transient_for=parent, modal=True)
+        super().__init__()
         self.editor = editor
         self.file_path = file_path
         self.mime_type = mime_type
@@ -138,12 +143,21 @@ class ImportDialog(PatchedDialogWindow):
         )
 
         self.set_title(_("Import Image"))
-        self.set_default_size(1100, 800)
+        self.set_content_width(1100)
+        self.set_content_height(800)
+        self.set_follows_content_size(False)
+
+        key_controller = Gtk.EventControllerKey()
+        key_controller.connect("key-pressed", self._on_key_pressed)
+        self.add_controller(key_controller)
 
         main_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.set_content(main_box)
+        self.set_child(main_box)
 
-        header_bar = Adw.HeaderBar()
+        # Cancel and Import are the dialog's buttons; no window buttons.
+        header_bar = Adw.HeaderBar(
+            show_start_title_buttons=False, show_end_title_buttons=False
+        )
         main_box.append(header_bar)
 
         # Banner for errors (e.g. SVG parse errors)
@@ -1212,6 +1226,12 @@ class ImportDialog(PatchedDialogWindow):
             layer_per_source_layer=self.layer_per_source_row.get_active(),
             layer_operations=self._layer_operation_overrides(),
         )
+
+    def _on_key_pressed(self, controller, keyval, keycode, state):
+        if is_primary_modifier(state) and keyval == Gdk.KEY_w:
+            self.close()
+            return True
+        return False
 
     def _on_import_clicked(self, button):
         final_spec = self._get_current_spec()
