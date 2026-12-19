@@ -26,6 +26,8 @@ from raygeo.geo.types import Point, Rect
 from raygeo.ops.part import Part
 
 from ..context import get_context
+from ..shared.util.render_budget import VIPS_IMAGE_OVERHEAD
+from ..shared.util.render_budget import budget as render_budget
 from .asset_registry import asset_type_registry
 from .geometry_provider import IGeometryProvider
 from .item import DocItem
@@ -248,8 +250,26 @@ class WorkPiece(DocItem):
             f"WP {self.uid[:8]}: Clearing all caches (render and boundaries)."
         )
         self._render_cache.clear()
+        uid = self.uid
+        render_budget.discard_where(
+            lambda k: isinstance(k, tuple) and k[:2] == ("vips", uid)
+        )
         self._boundaries_cache = None
         self._fills_cache = None
+
+    def _cache_render(self, key: tuple[int, int], image: pyvips.Image):
+        """
+        Keeps a render for its size, counted in the render budget (the
+        bytes of its RGBA pixels and the operations it holds), which
+        drops it when it is the least recently used.
+        """
+        cache = self._render_cache
+        cache[key] = image
+        render_budget.put(
+            ("vips", self.uid, *key),
+            key[0] * key[1] * 4 + VIPS_IMAGE_OVERHEAD,
+            lambda: cache.pop(key, None),
+        )
 
     @property
     def source(self) -> SourceAsset | None:
@@ -813,9 +833,22 @@ class WorkPiece(DocItem):
         Orchestrates data retrieval, rendering, cropping, and masking.
         """
         key = (width, height)
-        if key in self._render_cache:
-            return self._render_cache[key]
+        cached = self._render_cache.get(key)
+        if cached is not None:
+            render_budget.touch(("vips", self.uid, *key))
+            return cached
 
+        final_image = self._render_vips_image(width, height)
+
+        if final_image:
+            self._cache_render(key, final_image)
+
+        return final_image
+
+    def _render_vips_image(
+        self, width: int, height: int
+    ) -> pyvips.Image | None:
+        """The vips image of get_vips_image, rendered (not cached)."""
         # 1. Resolve Context
         ctx = self._resolve_render_context()
         if not ctx:
@@ -851,14 +884,9 @@ class WorkPiece(DocItem):
                 )
 
         # 4. Process (Crop/Mask/Resize) based on the spec
-        final_image = self._process_rendered_image_from_spec(
+        return self._process_rendered_image_from_spec(
             raw_image, spec, (width, height), ctx.source_pixel_dims
         )
-
-        if final_image:
-            self._render_cache[key] = final_image
-
-        return final_image
 
     def get_local_size(self) -> tuple[float, float]:
         """
@@ -1089,6 +1117,27 @@ class WorkPiece(DocItem):
         if not final_image:
             return None
         normalized_image = util.normalize_to_rgba(final_image)
+        if not normalized_image:
+            return None
+        return util.vips_rgba_to_cairo_surface(normalized_image)
+
+    def render_view_to_pixels(
+        self, width: int, height: int
+    ) -> cairo.ImageSurface | None:
+        """
+        render_to_pixels for the canvas, which keeps the surface: the
+        vips image is not kept (each costs some 70 KB of operations
+        besides its pixels, and a canvas rendering thousands of shapes
+        at every zoom held hundreds of megabytes of them).
+        """
+        from ..image import util
+
+        image = self._render_cache.get((width, height))
+        if image is None:
+            image = self._render_vips_image(width, height)
+        if not image:
+            return None
+        normalized_image = util.normalize_to_rgba(image)
         if not normalized_image:
             return None
         return util.vips_rgba_to_cairo_surface(normalized_image)

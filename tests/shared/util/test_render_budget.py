@@ -131,3 +131,13 @@ def test_concurrent_puts_keep_the_total_exact():
     expected = sum(budget.size_of(k) for k in list(budget._entries))
     assert budget.total_bytes == expected
     assert budget.total_bytes <= 10_000
+
+
+def test_drop_where_drops_the_matching_entries_and_calls_their_drops():
+    dropped = []
+    budget = RenderBudget(limit_bytes=1000)
+    for key in (("a", 1), ("a", 2), ("b", 1)):
+        budget.put(key, 10, _dropper(dropped, key))
+    budget.drop_where(lambda k: k[0] == "a")
+    assert sorted(dropped) == [("a", 1), ("a", 2)]
+    assert ("b", 1) in budget and budget.total_bytes == 10

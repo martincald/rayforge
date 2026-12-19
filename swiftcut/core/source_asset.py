@@ -12,6 +12,8 @@ from typing import TYPE_CHECKING, Any, ClassVar
 import pyvips
 from blinker import Signal
 
+from ..shared.util.render_budget import VIPS_IMAGE_OVERHEAD
+from ..shared.util.render_budget import budget as render_budget
 from .asset import IAsset
 
 logger = logging.getLogger(__name__)
@@ -70,21 +72,40 @@ class SourceAsset(IAsset):
         self, data_id: int, width: int, height: int
     ) -> pyvips.Image | None:
         key = (data_id, width, height)
-        return self._base_image_cache.get(key)
+        image = self._base_image_cache.get(key)
+        if image is not None:
+            render_budget.touch(("asset", self._uid, *key))
+        return image
 
     def cache_base_image(
         self, data_id: int, width: int, height: int, image: pyvips.Image
     ) -> None:
+        """
+        Keeps a base render, counted in the render budget (its pixels
+        and the operations it holds); the budget drops it when it is
+        the least recently used.
+        """
         key = (data_id, width, height)
-        if key in self._base_image_cache:
-            self._base_image_cache.move_to_end(key)
+        cache = self._base_image_cache
+        if key in cache:
+            cache.move_to_end(key)
         else:
-            self._base_image_cache[key] = image
-        while len(self._base_image_cache) > self._BASE_IMAGE_CACHE_MAX_SIZE:
-            self._base_image_cache.popitem(last=False)
+            cache[key] = image
+        render_budget.put(
+            ("asset", self._uid, *key),
+            image.width * image.height * image.bands + VIPS_IMAGE_OVERHEAD,
+            lambda: cache.pop(key, None),
+        )
+        while len(cache) > self._BASE_IMAGE_CACHE_MAX_SIZE:
+            old, _image = cache.popitem(last=False)
+            render_budget.discard(("asset", self._uid, *old))
 
     def clear_base_image_cache(self) -> None:
         self._base_image_cache.clear()
+        uid = self._uid
+        render_budget.discard_where(
+            lambda k: isinstance(k, tuple) and k[:2] == ("asset", uid)
+        )
 
     @property
     def uid(self) -> str:
