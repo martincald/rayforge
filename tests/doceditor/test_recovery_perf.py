@@ -1,0 +1,133 @@
+"""
+The recovery snapshot does not stall the main thread: at 3000 shapes
+(the bench's fixture, imported as separate shapes) the main-thread step
+takes well under the 50 ms gate, and while the worker writes the main
+thread is never kept waiting for the interpreter lock that long.
+
+The gate is 50 ms; the tests assert two thirds of it, so a loaded
+machine (wall times +-30 %) does not make them flaky. Run with -s to
+see the numbers.
+"""
+
+import asyncio
+import importlib.util
+import json
+import statistics
+import threading
+import time
+import zipfile
+from pathlib import Path
+
+import pytest
+import pytest_asyncio
+
+from swiftcut.core.vectorization_spec import PassthroughSpec
+from swiftcut.doceditor import recovery
+from swiftcut.doceditor.file_cmd import project_json
+from swiftcut.shared.util.gc_tuning import tune_gc
+
+
+def _load_fixture_module():
+    path = (
+        Path(__file__).parents[2] / "scripts" / "perf" / "scaling_fixture.py"
+    )
+    spec = importlib.util.spec_from_file_location("scaling_fixture", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+scaling_fixture = _load_fixture_module()
+N = 3000
+GATE_MS = 50.0
+LIMIT_MS = GATE_MS * 2 / 3
+
+
+def _longest_main_thread_gap(work) -> float:
+    """
+    Runs work on a thread while this (main) thread wakes every 1 ms:
+    the longest time between two wakes, in ms.
+    """
+    done = threading.Event()
+
+    def run():
+        try:
+            work()
+        finally:
+            done.set()
+
+    thread = threading.Thread(target=run)
+    last = time.perf_counter()
+    worst = 0.0
+    thread.start()
+    while not done.is_set():
+        time.sleep(0.001)
+        now = time.perf_counter()
+        worst = max(worst, now - last)
+        last = now
+    thread.join()
+    return worst * 1000
+
+
+@pytest_asyncio.fixture
+async def big_editor(doc_editor, task_mgr, tmp_path, test_machine_and_config):
+    machine, _config = test_machine_and_config
+    machine.set_axis_extents(*scaling_fixture.BED_MM)
+    dxf = tmp_path / "shapes.dxf"
+    scaling_fixture.make_dxf(dxf, N)
+    doc_editor.file.load_file_from_path(
+        dxf, None, PassthroughSpec(), split_paths=True
+    )
+    deadline = time.monotonic() + 300
+    while task_mgr.has_tasks():
+        assert time.monotonic() < deadline, "import did not finish"
+        await asyncio.sleep(0.05)
+    await doc_editor.wait_until_settled(timeout=300)
+    assert len(doc_editor.doc.all_workpieces) == N
+    tune_gc()  # as the app runs
+    return doc_editor
+
+
+@pytest.mark.asyncio
+async def test_snapshot_main_thread_step_at_3000_shapes(big_editor):
+    times = []
+    for _ in range(9):
+        start = time.perf_counter()
+        captured = recovery.capture(big_editor)
+        times.append((time.perf_counter() - start) * 1000)
+        del captured  # the app drops it on the worker thread
+    median = statistics.median(times)
+    print(
+        f"\ncapture at N={N}: median {median:.1f} ms, "
+        f"max {max(times):.1f} ms, runs {[round(t, 1) for t in times]}"
+    )
+    assert median < LIMIT_MS
+
+
+@pytest.mark.asyncio
+async def test_snapshot_write_does_not_hold_the_main_thread(
+    big_editor, tmp_path
+):
+    store = recovery.RecoveryStore(tmp_path / "recovery")
+    gaps = []
+    for _ in range(3):
+        frozen, meta, _data = recovery.capture(big_editor)
+        gaps.append(
+            _longest_main_thread_gap(
+                lambda f=frozen, m=meta: store.write(f, m, store.epoch)
+            )
+        )
+    data = big_editor.doc.to_dict()
+    one_shot = _longest_main_thread_gap(lambda: json.dumps(data, indent=2))
+    print(
+        f"\nlongest main-thread gap while writing at N={N}: "
+        f"{[round(g, 1) for g in gaps]} ms; "
+        f"{store.snapshot_path.stat().st_size / 1024:.0f} KB "
+        f"(one json.dumps on a thread instead: {one_shot:.1f} ms)"
+    )
+    assert statistics.median(gaps) < LIMIT_MS
+    with zipfile.ZipFile(store.snapshot_path) as zf:
+        written = json.loads(zf.read("project.json"))
+    assert written == json.loads(project_json(big_editor.doc))
+    store.finish()

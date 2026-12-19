@@ -1,0 +1,486 @@
+"""
+Crash recovery (doceditor/recovery.py): snapshots of the unsaved
+document, offered once after SwiftCut did not close normally.
+
+A dead instance is simulated two ways: in this process by closing the
+session's lock file (the OS lock goes with it, as when a process dies),
+and for real by a child process that ends with os._exit.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import threading
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from swiftcut.core.doc import Doc
+from swiftcut.core.workpiece import WorkPiece
+from swiftcut.doceditor import recovery
+from swiftcut.doceditor.file_cmd import project_json
+
+ROOT = Path(__file__).parents[2]
+
+CHILD = """
+import os, sys
+from pathlib import Path
+from swiftcut.doceditor import recovery
+
+directory, mode = Path(sys.argv[1]), sys.argv[2]
+store = recovery.RecoveryStore(directory)
+doc = {"uid": "u", "type": "doc", "children": [{"name": "v1"}]}
+meta = {"file_path": "/lab/plan.ryp", "saved_at": 1.0, "version": "t"}
+store.write(recovery.freeze(doc), meta, store.epoch)
+if mode == "crash_mid_write":
+    def crash(*args, **kwargs):
+        os._exit(9)
+    recovery._fsync_path = crash
+    doc["children"][0]["name"] = "v2"
+    store.write(recovery.freeze(doc), meta, store.epoch)
+elif mode == "clean":
+    store.finish()
+    sys.exit(0)
+elif mode == "live":
+    print("ready", flush=True)
+    sys.stdin.read()
+os._exit(1)
+"""
+
+
+def _child(directory: Path, mode: str, tmp_path: Path, **kwargs):
+    env = dict(os.environ, RAYFORGE_CONFIG_DIR=str(tmp_path / "child-cfg"))
+    return subprocess.Popen(
+        [sys.executable, "-c", CHILD, str(directory), mode],
+        cwd=ROOT,
+        env=env,
+        text=True,
+        **kwargs,
+    )
+
+
+def _run_child(directory: Path, mode: str, tmp_path: Path) -> int:
+    proc = _child(directory, mode, tmp_path)
+    return proc.wait(timeout=120)
+
+
+def _project(snapshot: Path) -> dict:
+    with zipfile.ZipFile(snapshot) as zf:
+        return json.loads(zf.read("project.json"))
+
+
+def _session_files(directory: Path) -> list[str]:
+    return sorted(p.name for p in directory.iterdir())
+
+
+def _add(editor, name: str) -> WorkPiece:
+    wp = WorkPiece(name=name)
+    wp.set_size(10, 10)
+    editor.edit.add_items([wp])
+    return wp
+
+
+def _names(editor) -> set[str]:
+    return {wp.name for wp in editor.doc.all_workpieces}
+
+
+def _crash(store: recovery.RecoveryStore, autosaver=None) -> None:
+    """This session dies: its OS lock goes, its files stay."""
+    if autosaver is not None:
+        autosaver.stop()
+    os.close(store._fd)
+
+
+@pytest.fixture
+def directory(tmp_path):
+    return tmp_path / "recovery"
+
+
+@pytest.fixture
+def clock():
+    return [0.0]
+
+
+@pytest.fixture
+def saver(doc_editor, directory, clock):
+    store = recovery.RecoveryStore(directory)
+    autosaver = recovery.Autosaver(
+        doc_editor, store, clock=lambda: clock[0], interval=60.0
+    )
+    yield store, autosaver
+    autosaver.stop()
+
+
+# --- when snapshots are written ------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_snapshot_written_when_dirty_after_the_interval(
+    doc_editor, saver, clock
+):
+    store, autosaver = saver
+    _add(doc_editor, "first")
+    clock[0] = 59.0
+    assert not autosaver.tick()
+    assert not store.snapshot_path.exists()
+
+    clock[0] = 60.0
+    assert autosaver.tick()
+    autosaver.wait()
+    assert store.snapshot_path.exists()
+    assert _project(store.snapshot_path) == json.loads(
+        project_json(doc_editor.doc)
+    )
+
+    # Nothing new since: no second write, whatever the time.
+    clock[0] = 500.0
+    assert not autosaver.tick()
+
+    # At most every interval: a change at 501 waits until 561.
+    clock[0] = 501.0
+    _add(doc_editor, "second")
+    assert not autosaver.tick()
+    clock[0] = 560.9
+    assert not autosaver.tick()
+    clock[0] = 561.0
+    assert autosaver.tick()
+    autosaver.wait()
+    names = {
+        wp["name"]
+        for layer in _project(store.snapshot_path)["children"]
+        for wp in layer.get("children", [])
+        if wp.get("type") == "workpiece"
+    }
+    assert {"first", "second"} <= names
+
+
+@pytest.mark.asyncio
+async def test_no_snapshot_while_the_document_is_saved(
+    doc_editor, saver, clock, tmp_path
+):
+    store, autosaver = saver
+    clock[0] = 1000.0
+    assert not autosaver.tick()
+
+    _add(doc_editor, "a")
+    assert doc_editor.file.save_project_to_path(tmp_path / "plan.ryp")
+    clock[0] = 5000.0
+    assert not autosaver.tick()
+    assert not store.snapshot_path.exists()
+
+
+# --- atomic writes ----------------------------------------------------------
+
+
+def test_a_crash_mid_write_leaves_the_previous_snapshot(directory, tmp_path):
+    """The child writes v1, then dies inside the write of v2."""
+    assert _run_child(directory, "crash_mid_write", tmp_path) == 9
+    snapshots = list(directory.glob("*.ryp"))
+    assert len(snapshots) == 1
+    assert _project(snapshots[0])["children"][0]["name"] == "v1"
+    assert list(directory.glob("*.tmp")), "the crash left its temp file"
+
+    store = recovery.RecoveryStore(directory)
+    candidate = store.claim_orphan()
+    assert candidate is not None and not candidate.damaged
+    assert candidate.file_path == "/lab/plan.ryp"
+    assert not list(directory.glob("*.tmp")), "the temp file is swept"
+    store.finish()
+
+
+def test_a_failed_write_keeps_the_previous_snapshot(directory, monkeypatch):
+    store = recovery.RecoveryStore(directory)
+    meta = {"file_path": None, "saved_at": 1.0, "version": "t"}
+    doc = {"uid": "u", "type": "doc", "children": [{"name": "v1"}]}
+    assert store.write(recovery.freeze(doc), meta, store.epoch)
+    before = store.snapshot_path.read_bytes()
+
+    def half_then_fail(path, text):
+        path.write_bytes(b"PK\x03\x04" + text.encode()[: len(text) // 2])
+        raise OSError("disk full")
+
+    monkeypatch.setattr(recovery, "write_project", half_then_fail)
+    doc["children"][0]["name"] = "v2"
+    with pytest.raises(OSError):
+        store.write(recovery.freeze(doc), meta, store.epoch)
+    assert store.snapshot_path.read_bytes() == before
+    assert not list(directory.glob("*.tmp"))
+    store.finish()
+
+
+# --- offered once, only after an unclean exit -----------------------------
+
+
+def test_offered_once_after_an_unclean_exit(directory, tmp_path):
+    assert _run_child(directory, "crash", tmp_path) == 1
+
+    second = recovery.RecoveryStore(directory)
+    candidate = second.claim_orphan()
+    assert candidate is not None and not candidate.damaged
+    assert candidate.saved_at == 1.0
+    second.decline(candidate)
+    second.finish()
+
+    third = recovery.RecoveryStore(directory)
+    assert third.claim_orphan() is None
+    third.finish()
+    assert _session_files(directory) == [recovery.DECLINED_NAME]
+
+
+def test_not_offered_after_a_clean_exit(directory, tmp_path):
+    assert _run_child(directory, "clean", tmp_path) == 0
+    assert _session_files(directory) == []
+
+    store = recovery.RecoveryStore(directory)
+    assert store.claim_orphan() is None
+    store.finish()
+
+
+def test_a_live_instance_is_never_touched(directory, tmp_path):
+    proc = _child(
+        directory,
+        "live",
+        tmp_path,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+    )
+    assert proc.stdout is not None and proc.stdin is not None
+    try:
+        assert proc.stdout.readline().strip() == "ready"
+        files = _session_files(directory)
+        second = recovery.RecoveryStore(directory)
+        assert second.claim_orphan() is None
+        second.finish()
+        assert _session_files(directory) == files
+    finally:
+        proc.stdin.close()
+        assert proc.wait(timeout=60) == 1
+
+    # Dead now: offered to the next start.
+    third = recovery.RecoveryStore(directory)
+    assert third.claim_orphan() is not None
+    third.finish()
+
+
+def test_two_starts_do_not_both_claim_it(directory):
+    first = recovery.RecoveryStore(directory)
+    meta = {"file_path": None, "saved_at": 1.0, "version": "t"}
+    first.write(recovery.freeze({"children": []}), meta, first.epoch)
+    _crash(first)
+
+    a = recovery.RecoveryStore(directory)
+    b = recovery.RecoveryStore(directory)
+    assert a.claim_orphan() is not None
+    assert b.claim_orphan() is None
+    a.finish()
+    b.finish()
+
+
+# --- restore ----------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_restore_opens_the_snapshot_unsaved_under_its_path(
+    doc_editor, saver, directory, tmp_path
+):
+    store, autosaver = saver
+    plan = tmp_path / "plan.ryp"
+    _add(doc_editor, "saved")
+    assert doc_editor.file.save_project_to_path(plan)
+    _add(doc_editor, "unsaved")
+    autosaver.snapshot_now()
+    autosaver.wait()
+    _crash(store, autosaver)
+
+    # The next start: the startup project is open, clean.
+    assert doc_editor.file.load_project_from_path(plan)
+    assert _names(doc_editor) == {"saved"}
+    second = recovery.RecoveryStore(directory)
+    autosaver2 = recovery.Autosaver(doc_editor, second)
+    candidate = second.claim_orphan()
+    assert candidate is not None and candidate.file_path == str(plan)
+
+    assert recovery.restore(doc_editor, second, candidate)
+    assert _names(doc_editor) == {"saved", "unsaved"}
+    assert doc_editor.file_path == plan
+    assert not doc_editor.is_saved
+    # Kept as this session's snapshot until the next one.
+    assert second.snapshot_path.exists()
+    assert not candidate.snapshot.exists()
+    autosaver2.stop()
+    second.finish()
+    assert _session_files(directory) == []
+
+
+@pytest.mark.asyncio
+async def test_restore_of_an_untitled_document(doc_editor, saver, directory):
+    store, autosaver = saver
+    _add(doc_editor, "draft")
+    autosaver.snapshot_now()
+    autosaver.wait()
+    _crash(store, autosaver)
+
+    doc_editor.set_doc(Doc())
+    doc_editor.mark_as_saved()
+    second = recovery.RecoveryStore(directory)
+    candidate = second.claim_orphan()
+    assert candidate is not None and candidate.file_path is None
+    assert recovery.restore(doc_editor, second, candidate)
+    assert _names(doc_editor) == {"draft"}
+    assert doc_editor.file_path is None
+    assert not doc_editor.is_saved
+    second.finish()
+
+
+# --- normal save, clean exit ------------------------------------------------
+
+
+def _saved(path: Path) -> tuple[list[str], bytes]:
+    with zipfile.ZipFile(path) as zf:
+        return zf.namelist(), zf.read("project.json")
+
+
+@pytest.mark.asyncio
+async def test_normal_save_is_unchanged(doc_editor, directory, tmp_path):
+    _add(doc_editor, "a")
+    _add(doc_editor, "b")
+    assert doc_editor.file.save_project_to_path(tmp_path / "without.ryp")
+    without = _saved(tmp_path / "without.ryp")
+
+    store = recovery.RecoveryStore(directory)
+    autosaver = recovery.Autosaver(doc_editor, store)
+    doc_editor.mark_as_unsaved()
+    autosaver.snapshot_now()
+    autosaver.wait()
+    assert store.snapshot_path.exists()
+    with_path = tmp_path / "with.ryp"
+    assert doc_editor.file.save_project_to_path(with_path)
+
+    assert _saved(with_path) == without
+    assert doc_editor.file_path == with_path
+    assert doc_editor.is_saved
+    assert not store.snapshot_path.exists(), "obsolete after the save"
+    autosaver.stop()
+    store.finish()
+
+
+@pytest.mark.asyncio
+async def test_a_write_finishing_after_the_save_is_dropped(
+    doc_editor, saver, tmp_path, monkeypatch
+):
+    store, autosaver = saver
+    release = threading.Event()
+    real = recovery.write_project
+
+    def slow(path, text):
+        assert release.wait(30)
+        real(path, text)
+
+    monkeypatch.setattr(recovery, "write_project", slow)
+    _add(doc_editor, "a")
+    autosaver.snapshot_now()
+    assert doc_editor.file.save_project_to_path(tmp_path / "plan.ryp")
+    release.set()
+    autosaver.wait()
+    assert not store.snapshot_path.exists()
+    assert not list(store.directory.glob("*.tmp"))
+
+
+@pytest.mark.asyncio
+async def test_removed_at_a_clean_exit(doc_editor, saver, directory):
+    store, autosaver = saver
+    _add(doc_editor, "a")
+    autosaver.snapshot_now()
+    autosaver.wait()
+    assert store.snapshot_path.exists()
+    autosaver.stop()
+    store.finish()
+    assert _session_files(directory) == []
+
+    # Nothing to offer to the next start.
+    after = recovery.RecoveryStore(directory)
+    assert after.claim_orphan() is None
+    after.finish()
+
+
+# --- damaged snapshots ------------------------------------------------------
+
+
+def _dead_session(directory: Path, name: str, content: bytes) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / f"{name}.lock").write_bytes(b"")
+    snapshot = directory / f"{name}.ryp"
+    snapshot.write_bytes(content)
+    return snapshot
+
+
+@pytest.mark.parametrize(
+    "content",
+    [b"", b"not a zip at all", b"PK\x03\x04" + b"\x00" * 64],
+    ids=["empty", "garbage", "bad-zip"],
+)
+def test_a_damaged_snapshot_is_kept_aside(directory, content):
+    _dead_session(directory, "dead-1", content)
+    store = recovery.RecoveryStore(directory)
+    candidate = store.claim_orphan()
+    assert candidate is not None and candidate.damaged
+    kept = store.set_aside(candidate)
+    assert kept.read_bytes() == content
+    assert not (directory / "dead-1.lock").exists()
+    store.finish()
+
+    after = recovery.RecoveryStore(directory)
+    assert after.claim_orphan() is None
+    after.finish()
+
+
+def test_a_truncated_snapshot_is_damaged(directory):
+    first = recovery.RecoveryStore(directory)
+    meta = {"file_path": None, "saved_at": 1.0, "version": "t"}
+    items = [{"name": f"wp{i}", "data": "x" * 200} for i in range(200)]
+    first.write(recovery.freeze({"children": items}), meta, first.epoch)
+    _crash(first)
+    data = first.snapshot_path.read_bytes()
+    first.snapshot_path.write_bytes(data[: len(data) // 2])
+
+    store = recovery.RecoveryStore(directory)
+    candidate = store.claim_orphan()
+    assert candidate is not None and candidate.damaged
+    store.set_aside(candidate)
+    store.finish()
+
+
+def test_a_dead_session_without_snapshot_is_cleaned_up(directory):
+    directory.mkdir(parents=True)
+    (directory / "dead-2.lock").write_bytes(b"")
+    store = recovery.RecoveryStore(directory)
+    assert store.claim_orphan() is None
+    assert not (directory / "dead-2.lock").exists()
+    store.finish()
+
+
+# --- the snapshot's JSON ----------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_the_snapshot_is_the_project_and_shares_nothing(doc_editor):
+    for i in range(5):
+        _add(doc_editor, f"wp{i}")
+    data = doc_editor.doc.to_dict()
+    frozen = recovery.freeze(data)
+    assert json.loads(recovery.encode(frozen)) == json.loads(
+        project_json(doc_editor.doc)
+    )
+
+    def containers(value, found):
+        if isinstance(value, dict | list):
+            found.add(id(value))
+            items = value.values() if isinstance(value, dict) else value
+            for item in items:
+                containers(item, found)
+        return found
+
+    live = containers(data, set())
+    assert not containers(frozen, set()) & live
