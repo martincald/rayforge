@@ -1671,6 +1671,91 @@ def new_cycles():
     return run
 
 
+def _live_counts():
+    """
+    Live WorkPiece, WorkPieceArtifact and WorkPieceElement objects (gc
+    after a collection), the document's own workpieces and assets, and
+    Python's allocated blocks (pymalloc included, unlike glibc's heap).
+    """
+    import gc
+    import sys
+
+    from swiftcut.core.workpiece import WorkPiece
+    from swiftcut.pipeline.artifact.workpiece import WorkPieceArtifact
+    from swiftcut.ui_gtk.canvas2d.elements.workpiece import WorkPieceElement
+
+    gc.collect()
+    kinds = (WorkPiece, WorkPieceArtifact, WorkPieceElement)
+    counts = dict.fromkeys((k.__name__ for k in kinds), 0)
+    for o in gc.get_objects():
+        for k in kinds:
+            if isinstance(o, k):
+                counts[k.__name__] += 1
+    counts["doc_workpieces"] = len(editor.doc.all_workpieces)
+    counts["doc_assets"] = len(editor.doc.get_all_assets())
+    counts["allocated_blocks"] = sys.getallocatedblocks()
+    return counts
+
+
+def _holders(obj, depth=4, width=4):
+    """
+    What keeps obj alive: its referrers, theirs, and so on (frames and
+    the probe's own lists skipped), as indented lines; a dict is named
+    by the object that owns it and the key that holds the child.
+    """
+    import gc
+    import types
+
+    lines, seen = [], {id(obj)}
+
+    def name(o, child):
+        if isinstance(o, dict):
+            owners = [
+                x for x in gc.get_referrers(o)
+                if getattr(x, "__dict__", None) is o
+            ]
+            keys = [k for k, v in o.items() if v is child][:1]
+            if owners:
+                t = type(owners[0])
+                return f"__dict__ of {t.__module__}.{t.__qualname__} {keys}"
+            return f"dict {keys} ({len(o)} entries)"
+        t = type(o)
+        size = f" ({len(o)})" if isinstance(o, (list, tuple, set)) else ""
+        return f"{t.__module__}.{t.__qualname__}{size}"
+
+    def walk(o, level):
+        if level >= depth:
+            return
+        refs = [
+            r for r in gc.get_referrers(o)
+            if id(r) not in seen
+            and not isinstance(r, types.FrameType)
+            and r is not lines
+        ]
+        for r in refs[:width]:
+            seen.add(id(r))
+            lines.append("  " * level + name(r, o))
+            if not isinstance(r, types.ModuleType):
+                walk(r, level + 1)
+
+    gc.collect()
+    walk(obj, 0)
+    return lines
+
+
+def _survivor_holders():
+    """The holders of one WorkPiece alive but not in the document."""
+    import gc
+
+    from swiftcut.core.workpiece import WorkPiece
+
+    in_doc = {id(w) for w in editor.doc.all_workpieces}
+    for o in gc.get_objects():
+        if isinstance(o, WorkPiece) and id(o) not in in_doc:
+            return _holders(o)
+    return []
+
+
 def delete_cycles():
     """
     Import, select all, delete, in one document, again and again
@@ -1695,6 +1780,7 @@ def delete_cycles():
             after.append(read_status("VmRSS:"))
             in_use.append(on_main(_glibc_in_use_mb))
         depth = on_main(lambda: len(editor.history_manager.undo_stack))
+        live_before = on_main(_live_counts)
 
         def clear():
             editor.history_manager.clear()
@@ -1705,6 +1791,8 @@ def delete_cycles():
         time.sleep(3.0)
         cleared_rss = read_status("VmRSS:")
         cleared_in_use = on_main(_glibc_in_use_mb)
+        live_cleared = on_main(_live_counts)
+        holders = on_main(_survivor_holders)
 
         from swiftcut.shared.util import memory
 
@@ -1725,6 +1813,9 @@ def delete_cycles():
             "undo_depth": depth,
             "rss_mb_after_history_cleared": cleared_rss,
             "glibc_in_use_mb_after_history_cleared": cleared_in_use,
+            "live_after_delete": live_before,
+            "live_after_history_cleared": live_cleared,
+            "survivor_holders": holders,
         }
 
     return run
@@ -2102,6 +2193,76 @@ def first_items(count):
     return on_main(get)
 
 
+def sync_cards_calls():
+    """
+    How often the asset browser rebuilds its card grid (opt-in): the
+    number of AssetBrowser._sync_cards calls, and their time, during a
+    paste of 100, group all, ungroup, a delete of 100 and its undo, and
+    delete all and its undo. Run on the old code and the new to compare.
+    """
+
+    def run():
+        import gc
+
+        from swiftcut.ui_gtk.doceditor.asset_browser import AssetBrowser
+
+        calls = {"n": 0, "ms": 0.0}
+        original = AssetBrowser._sync_cards
+
+        def counting(self, doc):
+            t = time.perf_counter()
+            try:
+                return original(self, doc)
+            finally:
+                calls["n"] += 1
+                calls["ms"] += (time.perf_counter() - t) * 1000.0
+
+        def browsers():
+            return sum(isinstance(o, AssetBrowser) for o in gc.get_objects())
+
+        mark = history_depth()
+        out = {
+            "assets": on_main(lambda: len(editor.doc.get_all_assets())),
+            "browsers": on_main(browsers),
+        }
+
+        def step(name, fn):
+            calls["n"], calls["ms"] = 0, 0.0
+            fn()
+            settle_quietly()
+            out[f"{name}_calls"] = calls["n"]
+            out[f"{name}_ms"] = round(calls["ms"], 1)
+
+        on_main(lambda: setattr(AssetBrowser, "_sync_cards", counting))
+        try:
+            items = first_items(COPY_COUNT)
+            on_main(surface.select_items, items)
+            settle_quietly()
+            on_main(lambda: surface.copy_requested.send(surface, items=items))
+            step(
+                "paste_100",
+                lambda: on_main(lambda: surface.paste_requested.send(surface)),
+            )
+            select_everything()
+            step("group_all", lambda: on_main(act("group")))
+            step("ungroup", lambda: on_main(act("ungroup")))
+            doomed = first_items(COPY_COUNT)
+            on_main(surface.select_items, doomed)
+            settle_quietly()
+            step("delete_100", lambda: on_main(act("remove")))
+            step("undo_delete_100", lambda: on_main(act("undo")))
+            select_everything()
+            step("delete_all", lambda: on_main(act("remove")))
+            step("undo_delete_all", lambda: on_main(act("undo")))
+        finally:
+            on_main(lambda: setattr(AssetBrowser, "_sync_cards", original))
+        restore(mark)
+        deselect()
+        return out
+
+    return run
+
+
 def forward_job_bytes():
     """
     The job after each bulk action, forward (opt-in): paste of 100,
@@ -2444,6 +2605,7 @@ def main():
     deselect()
     action("undo_job_bytes", undo_job_bytes(), opt_in=True)
     action("forward_job_bytes", forward_job_bytes(), opt_in=True)
+    action("sync_cards_calls", sync_cards_calls(), opt_in=True)
     action("delete_cycles", delete_cycles(), opt_in=True)
     if "add_tabs_cardinal" in ONLY:
         select_everything()

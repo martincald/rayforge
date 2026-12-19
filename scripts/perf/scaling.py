@@ -81,6 +81,7 @@ ACTIONS = (
     "redo_delete",
     "undo_job_bytes",
     "forward_job_bytes",
+    "sync_cards_calls",
     "delete_cycles",
     "add_tabs_cardinal",
     "pan_tabs",
