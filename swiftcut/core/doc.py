@@ -308,6 +308,7 @@ class Doc(DocItem):
         the latest origin and an `origins` tuple of all of them. An
         import of 300 pieces is one descendant_added, not 300, each of
         which redrew, re-laid out and re-measured the whole document.
+        The groups' `changed` (ItemGroups) is sent once, after them.
         The history runs every command in one (HistoryManager.batch).
         """
         self._batch_depth += 1
@@ -319,6 +320,7 @@ class Doc(DocItem):
                 batched, self._batched = self._batched, {}
                 for signal, (sender, kwargs, origins) in batched.items():
                     signal.send(sender, **kwargs, origins=tuple(origins))
+                self.item_groups.flush_changed()
 
     def send_bubbled(self, sender: DocItem, signal: Signal, kwargs: dict):
         """
