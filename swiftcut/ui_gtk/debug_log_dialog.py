@@ -55,7 +55,12 @@ class DebugLogDialog(Adw.MessageDialog):
             spacing=SPACE_GROUP,
         )
         content_box.set_margin_top(SPACE_GROUP)
-        content_box.append(self._include_switch)
+        # A row belongs in a list box: loose in a Box, GTK logged a
+        # CRITICAL each time the dialog took focus.
+        rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        rows.add_css_class("boxed-list")
+        rows.append(self._include_switch)
+        content_box.append(rows)
         self.set_extra_child(content_box)
 
         self.add_response("cancel", _("Cancel"))
