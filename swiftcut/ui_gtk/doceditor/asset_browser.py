@@ -358,8 +358,12 @@ class AssetBrowser(Gtk.Box):
         for asset in visible:
             card = old_cards.pop(asset.uid, None)
             if card is not None:
-                card.asset = asset
-                card.invalidate()
+                # The same asset keeps its thumbnail (its own updated
+                # signal renews it): every shape added or removed came
+                # here and made each thumbnail again.
+                if card.asset is not asset:
+                    card.asset = asset
+                    card.invalidate()
                 card.refresh()
             else:
                 card = AssetCard(asset)
