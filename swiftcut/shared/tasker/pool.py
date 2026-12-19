@@ -573,23 +573,31 @@ class WorkerPoolManager:
                 self._spawn_replacement_worker()
 
     def _spawn_replacement_worker(self):
-        """Start a single replacement worker process."""
-        process = self._mp_context.Process(
-            target=_worker_main_loop,
-            args=(
-                self._task_queue,
-                self._result_queue,
-                self._log_level,
-                self._initializer,
-                self._initargs,
-                self._adoption_signals,
-                self._shared_state,
-            ),
-            daemon=True,
-        )
-        process.start()
-        assert process.pid is not None
+        """
+        Start a single replacement worker process, unless the pool is
+        shutting down: under the lock shutdown sets _shutting_down
+        under, so a replacement is either among the workers shutdown
+        stops or never started (the TaskManager stops an idle pool,
+        possibly while a dead worker's replacement is due).
+        """
         with self._lock:
+            if self._shutting_down:
+                return
+            process = self._mp_context.Process(
+                target=_worker_main_loop,
+                args=(
+                    self._task_queue,
+                    self._result_queue,
+                    self._log_level,
+                    self._initializer,
+                    self._initargs,
+                    self._adoption_signals,
+                    self._shared_state,
+                ),
+                daemon=True,
+            )
+            process.start()
+            assert process.pid is not None
             self._workers.append(process)
             self._pid_to_worker[process.pid] = process
         logger.info(f"Replacement worker PID {process.pid} started.")
@@ -599,7 +607,8 @@ class WorkerPoolManager:
         Shuts down the worker pool, terminating all worker processes.
         """
         logger.info("Shutting down worker pool.")
-        self._shutting_down = True
+        with self._lock:
+            self._shutting_down = True
         try:
             for worker in self._workers:
                 pid = worker.pid

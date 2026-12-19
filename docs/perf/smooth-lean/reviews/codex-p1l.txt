@@ -1,0 +1,111 @@
+I found **three retirement-related defects** and **four existing lifecycle defects** that remain relevant to this change.
+
+## Retirement-related defects
+
+**1. High — Worker death can leave an untracked replacement worker alive.**  
+`swiftcut/shared/tasker/pool.py:569–595`, `manager.py:928–933`
+
+- The listener detects the death of the sole worker and removes it from `_workers`.
+- `worker_died.send()` synchronously finalizes the last task under the test scheduler, starting the retirement thread.
+- Retirement sees an empty worker list, sends no poison pills, and starts shutting down the listener.
+- The listener resumes and unconditionally spawns a replacement worker. There is no second `_shutting_down` check.
+- The replacement can survive retirement, blocked on `task_queue.get()`, because shutdown has already passed its worker termination phase.
+
+**2. Medium — `restart_worker_pool()` can dereference `None`.**  
+`swiftcut/shared/tasker/manager.py:121–126, 922–925`
+
+Restart checks that `_pool` exists before acquiring `_lock`. Between that check and acquisition, retirement can acquire both locks and clear `_pool`. Restart then executes `self._pool.shutdown()` on `None`, raising `AttributeError`.
+
+**3. Medium — An exception in a completion callback prevents idle retirement.**  
+`swiftcut/shared/tasker/manager.py:879–897`
+
+The last process task is removed from tracking, then its `when_done` callback raises. Execution never reaches `_retire_idle_pool()`. Both managers and the worker remain resident indefinitely if no further process task runs. With the synchronous scheduler, the exception also propagates out of the listener loop, leaving subsequent submissions without a result listener.
+
+## Existing lifecycle defects
+
+**4. High — Shutdown can accept a task into a stopping pool.**  
+`swiftcut/shared/tasker/manager.py:463–483, 1022–1043`, `pool.py:610–618`
+
+Shutdown snapshots active tasks, releases `_lock`, then acquires `_pool_lock` and sends the sole worker its poison pill. A concurrent `run_process()` registers a new task and submits it under `_lock`, without checking `_closed` or acquiring `_pool_lock`. The job lands behind the poison pill. The worker exits, and the task never finalizes.
+
+The cold-start equivalent also exists at `manager.py:504–506`: the helper returns immediately when `_closed` is true, leaving its registered task unfinished.
+
+**5. High — Worker death before recording ownership permanently loses a task.**  
+`swiftcut/shared/tasker/pool.py:127–207, 539–547, 568–573`
+
+Kill a worker after it dequeues a job but before it records `_wpool:{pid}` or sends `running`. Health checking finds neither ownership record, classifies the worker as idle, and replaces it without emitting `worker_died` for the lost task. The task remains active indefinitely. If cancelled, it remains a zombie indefinitely. Either state prevents retirement.
+
+**6. High — Restart can strand an active task permanently.**  
+`swiftcut/shared/tasker/manager.py:125–128`, `pool.py:603, 624–640`
+
+Restart while the sole worker is executing a long-running task. Shutdown times out and terminates it. Health checking is disabled by `_shutting_down`, and restart neither finalizes nor resubmits the interrupted task. The new pool has no knowledge of it. Its tracking entry also prevents subsequent idle retirement.
+
+**7. Medium — Cancellation during registration can leave a cancelled task reporting `running`.**  
+`swiftcut/shared/tasker/manager.py:463–472, 548–556, 865–867`
+
+A concurrent cancellation occurs immediately after `run_process()` releases its registration lock. Cancellation marks the task `canceled` and moves it into `_zombie_tasks`. The submitting thread then unconditionally overwrites its status with `running`. Finalization removes the zombie but skips the status assignment because `task.is_cancelled()` is true. The returned task consequently reports `running` permanently. The equivalent interleaving applies to invisible tasks.
+
+## No defect established
+
+- **Ordinary submission versus idle retirement:** I found no interleaving that hands a properly tracked task to a retiring pool. Registration precedes submission, and retirement checks active, zombie, and invisible tasks under the same lock.
+- **Lock ordering and synchronous finalization:** I found no direct deadlock in the new retirement path. The nonblocking `_pool_lock` acquisition and separate shutdown thread avoid the obvious lock inversion and listener self-join.
+- **Shutdown racing retirement:** Shutdown can return before detached retirement finishes, but I found no independent double-shutdown defect in that interleaving.
+- **Tab-handle caches:** I found no justified stale-transform or stale-scale defect in the inspected canvas paths. The transform key covers the computation inputs, and the ordinary zoom, pan, resize, and tile paths replace the view matrix or advance the frame.
+
+This was a static concurrency review of the requested diff and surrounding implementation. I did not run stress tests.
+21,010
+I found **three retirement-related defects** and **four existing lifecycle defects** that remain relevant to this change.
+
+## Retirement-related defects
+
+**1. High — Worker death can leave an untracked replacement worker alive.**  
+`swiftcut/shared/tasker/pool.py:569–595`, `manager.py:928–933`
+
+- The listener detects the death of the sole worker and removes it from `_workers`.
+- `worker_died.send()` synchronously finalizes the last task under the test scheduler, starting the retirement thread.
+- Retirement sees an empty worker list, sends no poison pills, and starts shutting down the listener.
+- The listener resumes and unconditionally spawns a replacement worker. There is no second `_shutting_down` check.
+- The replacement can survive retirement, blocked on `task_queue.get()`, because shutdown has already passed its worker termination phase.
+
+**2. Medium — `restart_worker_pool()` can dereference `None`.**  
+`swiftcut/shared/tasker/manager.py:121–126, 922–925`
+
+Restart checks that `_pool` exists before acquiring `_lock`. Between that check and acquisition, retirement can acquire both locks and clear `_pool`. Restart then executes `self._pool.shutdown()` on `None`, raising `AttributeError`.
+
+**3. Medium — An exception in a completion callback prevents idle retirement.**  
+`swiftcut/shared/tasker/manager.py:879–897`
+
+The last process task is removed from tracking, then its `when_done` callback raises. Execution never reaches `_retire_idle_pool()`. Both managers and the worker remain resident indefinitely if no further process task runs. With the synchronous scheduler, the exception also propagates out of the listener loop, leaving subsequent submissions without a result listener.
+
+## Existing lifecycle defects
+
+**4. High — Shutdown can accept a task into a stopping pool.**  
+`swiftcut/shared/tasker/manager.py:463–483, 1022–1043`, `pool.py:610–618`
+
+Shutdown snapshots active tasks, releases `_lock`, then acquires `_pool_lock` and sends the sole worker its poison pill. A concurrent `run_process()` registers a new task and submits it under `_lock`, without checking `_closed` or acquiring `_pool_lock`. The job lands behind the poison pill. The worker exits, and the task never finalizes.
+
+The cold-start equivalent also exists at `manager.py:504–506`: the helper returns immediately when `_closed` is true, leaving its registered task unfinished.
+
+**5. High — Worker death before recording ownership permanently loses a task.**  
+`swiftcut/shared/tasker/pool.py:127–207, 539–547, 568–573`
+
+Kill a worker after it dequeues a job but before it records `_wpool:{pid}` or sends `running`. Health checking finds neither ownership record, classifies the worker as idle, and replaces it without emitting `worker_died` for the lost task. The task remains active indefinitely. If cancelled, it remains a zombie indefinitely. Either state prevents retirement.
+
+**6. High — Restart can strand an active task permanently.**  
+`swiftcut/shared/tasker/manager.py:125–128`, `pool.py:603, 624–640`
+
+Restart while the sole worker is executing a long-running task. Shutdown times out and terminates it. Health checking is disabled by `_shutting_down`, and restart neither finalizes nor resubmits the interrupted task. The new pool has no knowledge of it. Its tracking entry also prevents subsequent idle retirement.
+
+**7. Medium — Cancellation during registration can leave a cancelled task reporting `running`.**  
+`swiftcut/shared/tasker/manager.py:463–472, 548–556, 865–867`
+
+A concurrent cancellation occurs immediately after `run_process()` releases its registration lock. Cancellation marks the task `canceled` and moves it into `_zombie_tasks`. The submitting thread then unconditionally overwrites its status with `running`. Finalization removes the zombie but skips the status assignment because `task.is_cancelled()` is true. The returned task consequently reports `running` permanently. The equivalent interleaving applies to invisible tasks.
+
+## No defect established
+
+- **Ordinary submission versus idle retirement:** I found no interleaving that hands a properly tracked task to a retiring pool. Registration precedes submission, and retirement checks active, zombie, and invisible tasks under the same lock.
+- **Lock ordering and synchronous finalization:** I found no direct deadlock in the new retirement path. The nonblocking `_pool_lock` acquisition and separate shutdown thread avoid the obvious lock inversion and listener self-join.
+- **Shutdown racing retirement:** Shutdown can return before detached retirement finishes, but I found no independent double-shutdown defect in that interleaving.
+- **Tab-handle caches:** I found no justified stale-transform or stale-scale defect in the inspected canvas paths. The transform key covers the computation inputs, and the ordinary zoom, pan, resize, and tile paths replace the view matrix or advance the frame.
+
+This was a static concurrency review of the requested diff and surrounding implementation. I did not run stress tests.

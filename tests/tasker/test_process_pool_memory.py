@@ -8,6 +8,7 @@ its 144 MB, with the two manager processes, after it was done.
 
 import multiprocessing
 import os
+import signal
 import threading
 import time
 from pathlib import Path
@@ -160,3 +161,60 @@ def test_a_layout_replaced_while_it_runs_lets_the_next_one_run(
     assert results[0].get_status() == "completed"
     assert results[0].result() == "again"
     assert time.monotonic() - started < 10
+
+
+def test_a_when_done_that_raises_still_lets_the_pool_go(monkeypatch):
+    """As the app's scheduler does, an error in a callback is logged;
+    the pool goes all the same."""
+    monkeypatch.delenv("RAYFORGE_MAX_WORKERS", raising=False)
+    errors: list[Exception] = []
+
+    def scheduler(f, *args, **kwargs):
+        try:
+            f(*args, **kwargs)
+        except Exception as e:  # noqa: BLE001 - recorded for the test
+            errors.append(e)
+
+    tm = TaskManager(main_thread_scheduler=scheduler)
+    try:
+        before = _children()
+
+        def on_done(task: Task):
+            raise RuntimeError("the layout could not be applied")
+
+        tm.run_process(quick, "laid out", key="layout", when_done=on_done)
+        assert _eventually(lambda: bool(errors))
+        assert _eventually(lambda: not (_children() - before), timeout=15)
+        assert tm._pool is None
+    finally:
+        tm.shutdown()
+
+
+def test_a_worker_that_dies_leaves_no_process_behind(
+    manager: TaskManager, tmp_path
+):
+    """The dead worker's task fails; the replacement the pool starts
+    for it goes with the idle pool, not left behind."""
+    before = _children()
+    results: list[Task] = []
+    done = threading.Event()
+
+    def on_done(task: Task):
+        results.append(task)
+        done.set()
+
+    manager.run_process(
+        wait_for_file, str(tmp_path / "never"), key="layout", when_done=on_done
+    )
+    assert _eventually(
+        lambda: (
+            manager._pool is not None and bool(manager._pool._worker_task_map)
+        )
+    )
+    pid = next(iter(manager._pool._worker_task_map))
+    os.kill(pid, signal.SIGKILL)
+    assert done.wait(30)
+    assert results[0].get_status() == "failed"
+    assert _eventually(lambda: not (_children() - before), timeout=20), (
+        f"still running: {sorted(_children() - before)}"
+    )

@@ -118,11 +118,12 @@ class TaskManager:
         to worker processes. The shared_state is preserved.
         No-op if the pool has never been started (lazy init).
         """
-        if self._pool is None:
-            logger.info("Worker pool not started yet; restart is a no-op.")
-            return
-        logger.info("Restarting worker pool to apply configuration changes...")
         with self._lock:
+            # Checked under the lock: an idle pool is let go under it.
+            if self._pool is None:
+                logger.info("Worker pool not running; restart is a no-op.")
+                return
+            logger.info("Restarting worker pool to apply configuration...")
             self._pool.shutdown()
             self._pool = WorkerPoolManager(**self._pool_kwargs)
             self._connect_pool_signals(self._pool)
@@ -879,22 +880,25 @@ class TaskManager:
 
         # Call the user's callback if it was stored on the task.
         when_done = task.when_done_callback
-        if when_done:
-            logger.debug(
-                f"Invoking when_done callback for task '{key}' "
-                f"(id: {task.id})."
-            )
-            when_done(task)
-        else:
-            logger.debug(
-                f"No when_done callback to invoke for task '{key}' "
-                f"(id: {task.id})."
-            )
+        try:
+            if when_done:
+                logger.debug(
+                    f"Invoking when_done callback for task '{key}' "
+                    f"(id: {task.id})."
+                )
+                when_done(task)
+            else:
+                logger.debug(
+                    f"No when_done callback to invoke for task '{key}' "
+                    f"(id: {task.id})."
+                )
 
-        with self._lock:
-            if task._visible:
-                self._emit_tasks_updated_unsafe()
-        self._retire_idle_pool()
+            with self._lock:
+                if task._visible:
+                    self._emit_tasks_updated_unsafe()
+        finally:
+            # A when_done that raised still lets an idle pool go.
+            self._retire_idle_pool()
 
     def _retire_idle_pool(self) -> None:
         """
