@@ -53,3 +53,10 @@ def test_shrinking_below_the_limit_goes_back_to_the_natural_height():
     scroller.fit_rows(3)
     assert scroller.get_propagate_natural_height()
     assert _natural(scroller) == box.measure(Gtk.Orientation.VERTICAL, -1)[1]
+
+
+def test_a_horizontal_measure_reports_no_baseline():
+    scroller, _box = _scroller(3)
+    for_size = -1
+    result = scroller.do_measure(Gtk.Orientation.HORIZONTAL, for_size)
+    assert result[2:] == (-1, -1)
