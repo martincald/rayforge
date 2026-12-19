@@ -445,8 +445,12 @@ async def test_pause_and_stop_on_a_silent_device_do_not_raise(driver, device):
 async def test_a_reconnect_storm_leaves_no_leaked_sockets_or_tasks(
     driver, device
 ):
+    # Linux lists a process's descriptors in /proc/self/fd, macOS in
+    # /dev/fd.
+    fd_dir = "/proc/self/fd" if os.path.isdir("/proc/self/fd") else "/dev/fd"
+
     def fds():
-        return len(os.listdir("/proc/self/fd"))
+        return len(os.listdir(fd_dir))
 
     assert await _connected(driver)
     await driver.cleanup()
