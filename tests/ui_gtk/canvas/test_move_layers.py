@@ -329,3 +329,31 @@ def test_a_still_shape_selected_mid_drag_draws_directly(surface):
 
     assert len(s._view_tiles) == 0
     assert np.abs(frame - _direct(s)).max() == 0
+
+
+def test_a_layered_group_move_sets_the_transforms_apply_move_sets(
+    world_surface_factory,
+):
+    def drag(layered: bool):
+        s = world_surface_factory(widget_w=WIDGET[0], widget_h=WIDGET[1])
+        s.get_scale_factor = lambda: SCALE
+        boxes = [
+            CanvasElement(
+                20.0 + 30 * i, 30.0, 20.0, 20.0, background=(1, 0, 0, 1)
+            )
+            for i in range(3)
+        ]
+        for box in boxes:
+            s.add(box)
+        if not layered:
+            s.layered_frames_allowed = lambda: False
+        _select(s, boxes[0], boxes[2])
+        gesture = _press(s, *_screen(s, boxes[0]))
+        for dx, dy in [(5, 3), (11, 7), (17, -4)]:
+            s.on_mouse_drag(gesture, dx, dy)
+        assert s._move_layered is layered
+        return [b.transform.for_cairo() for b in boxes], [
+            b.dirty for b in boxes
+        ]
+
+    assert drag(True) == drag(False)

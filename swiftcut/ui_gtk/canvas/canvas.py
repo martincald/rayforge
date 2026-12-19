@@ -456,6 +456,33 @@ class Canvas(Gtk.DrawingArea):
             if not self._move_draw_depth:
                 self._move_draw_queued = False
 
+    def _apply_group_move(
+        self, group: MultiSelectionGroup, world_dx: float, world_dy: float
+    ):
+        """
+        group.apply_move(world_dx, world_dy). For a move drawn from move
+        layers, the same transforms and dirty flags with less work per
+        element: the parents, which do not react to a child's move (see
+        _move_layers_feasible), are marked once, not once per child, and
+        one redraw is asked for.
+        """
+        if not self._move_layered:
+            group.apply_move(world_dx, world_dy)
+            return
+        group.transform = Matrix.translation(world_dx, world_dy)
+        parents: dict[int, CanvasElement] = {}
+        for state in group.initial_states:
+            elem: CanvasElement = state["elem"]
+            elem.transform = state["parent_inv_world"] @ (
+                group.transform @ state["initial_world"]
+            )
+            elem.mark_dirty(ancestors=False, recursive=True)
+            if isinstance(elem.parent, CanvasElement):
+                parents[id(elem.parent)] = elem.parent
+        for parent in parents.values():
+            parent.mark_dirty(ancestors=True)
+        self.queue_draw()
+
     def view_tiles_allowed(self) -> bool:
         """
         Whether the drawing depends on nothing but the view transform
@@ -1625,7 +1652,7 @@ class Canvas(Gtk.DrawingArea):
             pivot = self._rotation_pivot
             if self._moving:
                 with self._move_draws():
-                    self._selection_group.apply_move(world_dx, world_dy)
+                    self._apply_group_move(group, world_dx, world_dy)
                 self._move_offset = (world_dx, world_dy)
                 self.transform_moved.send(
                     self, elements=self._selection_group.elements
