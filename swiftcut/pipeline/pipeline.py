@@ -389,6 +389,10 @@ class Pipeline:
     ) -> None:
         if self._is_shutting_down or output is None:
             return
+        if workpiece.doc is not self._doc or step.doc is not self._doc:
+            # Queued before its workpiece (or step) left the document:
+            # nothing would ever release a handle kept for it.
+            return
         source_dims = output.source_dimensions
         gen_size = workpiece.size if workpiece else (0.0, 0.0)
         artifact = WorkPieceArtifact(

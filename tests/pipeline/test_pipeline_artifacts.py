@@ -140,6 +140,60 @@ class TestPipelineArtifacts:
         await asyncio.to_thread(task_mgr.wait_until_settled, 5000)
 
     @pytest.mark.asyncio
+    async def test_a_delivery_after_the_removal_keeps_no_artifact(
+        self,
+        doc,
+        task_mgr,
+        context_initializer,
+        contour_step_class,
+    ):
+        """
+        A workpiece output queued for the main thread before its
+        workpiece was deleted lands after the deletion (the controller
+        still finds the workpiece in the last build's map). The view
+        manager ignores it; the pipeline used to put it in the store
+        and keep the handle for the rest of the session (deferred
+        item 5 of the many-shapes report). Replays that late delivery
+        for every deleted workpiece, then counts what is left.
+        """
+        n = 6
+        pieces = [WorkPiece(name=f"p{i}.svg") for i in range(n)]
+        for piece in pieces:
+            layer = self._setup_doc_with_workpiece(doc, piece)
+        step = contour_step_class.create(context_initializer)
+        layer.workflow.add_step(step)
+        store = context_initializer.artifact_store
+        pipeline = Pipeline(doc, task_mgr, store, context_initializer.machine)
+        ctl = pipeline._intent_ctl
+        delivered = {}
+
+        def remember(sender, *, step, workpiece, output, generation_id):
+            delivered[workpiece.uid] = (step, workpiece, output)
+
+        ctl.workpiece_artifact_ready.connect(remember)
+        deadline = asyncio.get_running_loop().time() + 10.0
+        while (
+            pipeline.is_busy and asyncio.get_running_loop().time() < deadline
+        ):
+            await asyncio.sleep(0.05)
+        assert len(pipeline._wp_handles) == n
+        assert set(delivered) == {p.uid for p in pieces}
+        before = len(store._handles)
+
+        for piece in pieces[:4]:
+            layer.remove_child(piece)
+            st, wp, output = delivered[piece.uid]
+            # The queued main-thread callback runs after the removal.
+            ctl._reattach(f"workpiece:{wp.uid}:{st.uid}", wp, output)
+        await asyncio.to_thread(task_mgr.wait_until_settled, 5000)
+        await asyncio.sleep(0.2)
+
+        gone = {p.uid for p in pieces[:4]}
+        assert not [k for k in pipeline._wp_handles if k[0] in gone]
+        assert len(pipeline._wp_handles) == n - 4
+        assert len(store._handles) == before - 4
+
+    @pytest.mark.asyncio
     async def test_replacing_the_document_gives_up_the_artifacts(
         self,
         doc,
