@@ -1,4 +1,5 @@
 import logging
+import shutil
 from dataclasses import dataclass, fields
 from enum import Enum
 from pathlib import Path
@@ -449,6 +450,10 @@ class ConfigManager:
 
         try:
             data, _ = load_yaml_with_backup(self.filepath)
+            if data and not isinstance(data, dict):
+                raise TypeError(
+                    f"expected a mapping, found {type(data).__name__}"
+                )
             if not data:
                 logger.info("Config file is empty, creating default config.")
                 self.config = Config()
@@ -466,10 +471,28 @@ class ConfigManager:
                     )
                 else:
                     logger.info("Config loaded but no machine set.")
-        except (OSError, yaml.YAMLError) as e:
+        except (
+            OSError,
+            ValueError,  # includes UnicodeDecodeError
+            TypeError,
+            KeyError,
+            AttributeError,
+            yaml.YAMLError,
+        ) as e:
             logger.error(
                 f"Failed to load config file: {e}. Creating a default config."
             )
+            self._keep_damaged_file()
             self.config = Config()
 
         return self.config
+
+    def _keep_damaged_file(self) -> None:
+        """Copy the unreadable file aside, before a save replaces it."""
+        try:
+            shutil.copy2(
+                self.filepath,
+                self.filepath.with_name(self.filepath.name + ".corrupt"),
+            )
+        except OSError:
+            logger.debug("Could not keep the damaged config", exc_info=True)
