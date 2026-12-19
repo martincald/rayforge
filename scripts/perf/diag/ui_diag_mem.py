@@ -70,6 +70,11 @@ PHASES = [
 ]
 editor = win.doc_editor
 surface = win.surface
+if os.environ.get("MEMDIAG_NO_RELEASE") == "1":
+    # Leave the old document to the phases: no release after a swap.
+    import swiftcut.ui_gtk.mainwindow as _mw
+
+    _mw.release_document = lambda doc: None
 result = {"n": N, "phases": PHASES, "checkpoints": []}
 _old = {}
 
@@ -925,6 +930,14 @@ def main():
                     "SourceAssetSegment",
                 ):
                     start = next(
+                        (
+                            o
+                            for o in gc.garbage
+                            if type(o).__name__ == kind
+                            and getattr(o, "_parent", 0) is None
+                        ),
+                        None,
+                    ) or next(
                         (o for o in gc.garbage if type(o).__name__ == kind),
                         None,
                     )
@@ -958,6 +971,105 @@ def main():
                     ]
                     cycles[kind] = " -> ".join(steps)
                 probe["cycles"] = cycles
+                # The cycles themselves: strongly connected components of
+                # the garbage with more than one object, by make-up.
+                if os.environ.get("MEMDIAG_SCC") == "1":
+                    objs = list(gc.garbage)
+                    index_of = {id(o): i for i, o in enumerate(objs)}
+                    edges = [
+                        [
+                            index_of[id(r)]
+                            for r in gc.get_referents(o)
+                            if id(r) in index_of
+                        ]
+                        for o in objs
+                    ]
+                    idx = [-1] * len(objs)
+                    low = [0] * len(objs)
+                    on = [False] * len(objs)
+                    stack, sccs, counter = [], [], [0]
+                    for root in range(len(objs)):
+                        if idx[root] != -1:
+                            continue
+                        work = [(root, 0)]
+                        while work:
+                            v, pi = work.pop()
+                            if pi == 0:
+                                idx[v] = low[v] = counter[0]
+                                counter[0] += 1
+                                stack.append(v)
+                                on[v] = True
+                            recurse = False
+                            for i in range(pi, len(edges[v])):
+                                w = edges[v][i]
+                                if idx[w] == -1:
+                                    work.append((v, i + 1))
+                                    work.append((w, 0))
+                                    recurse = True
+                                    break
+                                if on[w]:
+                                    low[v] = min(low[v], idx[w])
+                            if recurse:
+                                continue
+                            if low[v] == idx[v]:
+                                comp = []
+                                while True:
+                                    w = stack.pop()
+                                    on[w] = False
+                                    comp.append(w)
+                                    if w == v:
+                                        break
+                                if len(comp) > 1:
+                                    sccs.append(comp)
+                            if work:
+                                u = work[-1][0]
+                                low[u] = min(low[u], low[v])
+                    in_scc = sum(len(c) for c in sccs)
+                    shapes = Counter()
+                    for c in sccs:
+                        kinds = Counter(type(objs[i]).__name__ for i in c)
+                        key = ", ".join(
+                            f"{k}x{v}" for k, v in kinds.most_common(6)
+                        )
+                        shapes[key] += 1
+
+                    def brief(o):
+                        t = type(o).__name__
+                        if t == "function":
+                            return f"function {o.__qualname__}"
+                        if t == "cell":
+                            try:
+                                return (
+                                    f"cell->{type(o.cell_contents).__name__}"
+                                )
+                            except ValueError:
+                                return "cell(empty)"
+                        if isinstance(o, dict):
+                            return f"dict keys={list(o)[:4]!r:.120}"
+                        if isinstance(o, weakref.ref):
+                            cb = getattr(o, "__callback__", None)
+                            tgt = o()
+                            return (
+                                f"{t} -> {type(tgt).__name__} cb="
+                                f"{getattr(cb, '__qualname__', cb)}"
+                            )
+                        return t
+
+                    samples = {}
+                    for c in sccs:
+                        kinds = Counter(type(objs[i]).__name__ for i in c)
+                        key = ", ".join(
+                            f"{k}x{v}" for k, v in kinds.most_common(6)
+                        )
+                        if key not in samples:
+                            samples[key] = [brief(objs[i]) for i in c][:14]
+                    probe["scc_samples"] = samples
+                    probe["scc"] = {
+                        "objects_in_cycles": in_scc,
+                        "components": len(sccs),
+                        "kinds": shapes.most_common(15),
+                    }
+                    del objs, edges, index_of
                 t2 = time.perf_counter()
                 del gc.garbage[:]
                 gc.collect()
