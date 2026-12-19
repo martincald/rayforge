@@ -724,6 +724,31 @@ def rss_tree_mb():
     return total / 1024.0 / 1024.0
 
 
+class TreePeak:
+    """
+    The highest resident set of the app and its worker processes while
+    an action runs, sampled every 50 ms (VmHWM covers only this
+    process; the workers' peaks between samples can be missed).
+    """
+
+    def __init__(self):
+        self.peak_mb = 0.0
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def _run(self):
+        while not self._stop.is_set():
+            self.peak_mb = max(self.peak_mb, rss_tree_mb())
+            self._stop.wait(0.05)
+
+    def stop(self):
+        self._stop.set()
+        self._thread.join()
+        self.peak_mb = max(self.peak_mb, rss_tree_mb())
+        return self.peak_mb
+
+
 def timed_main(fn):
     """Runs fn on the main thread; (result, its duration in ms)."""
 
@@ -802,6 +827,7 @@ def action(name, fn, always=False):
     if ONLY and name not in ONLY and not always:
         return
     reset_peak()
+    tree_peak = TreePeak()
     global dump_armed
     dump_armed = name != "import"
     if STALLDUMP_FILE is not None:
@@ -860,6 +886,12 @@ def action(name, fn, always=False):
             if t0 <= f[0] <= end + 0.25
         ][:12]
         record.update(extra or {})
+        if "release_t" in record:
+            # The longest main-thread gap from the release on: the
+            # stall a user feels when the drag ends.
+            record["release_stall_ms"] = watchdog.longest(
+                record.pop("release_t"), end + 0.25
+            )
     except TimeoutError as e:
         # A wait inside the action ran out: recorded as a timeout.
         record["timeout_s"] = TIMEOUT_S
@@ -880,6 +912,7 @@ def action(name, fn, always=False):
     record["rss_peak_mb"] = read_status("VmHWM:")
     record["rss_mb"] = read_status("VmRSS:")
     record["rss_tree_mb"] = rss_tree_mb()
+    record["rss_tree_peak_mb"] = tree_peak.stop()
     record["workpieces"] = on_main(lambda: len(editor.doc.all_workpieces))
     results["actions"][name] = record
     results.pop("in_progress", None)
@@ -1103,11 +1136,13 @@ def drag_all():
     def run():
         selected, press_ms = timed_main(press)
         frames = uiperf.drive(surface, step, FRAMES, tail_s=0.5)
+        release_t = time.perf_counter()
         _none, release_ms = timed_main(release)
         return {
             "selected": selected,
             "press_ms": press_ms,
             "release_ms": release_ms,
+            "release_t": release_t,
             "moved_mm": state.get("moved_mm"),
             **frame_stats(frames),
         }
@@ -1132,6 +1167,117 @@ def nudge():
             "selected": len(on_main(surface.get_selected_items)),
             "key_ms": ms,
             "moved_mm": on_main(lambda: probe.pos[0]) - x0,
+        }
+
+    return run
+
+
+def nudge_repeat():
+    """
+    An arrow key held down: one Right key press per frame, FRAMES
+    frames, as key repeat sends them (selection: all).
+    """
+
+    def step(_i):
+        surface.on_key_pressed(None, Gdk.KEY_Right, 0, Gdk.ModifierType(0))
+
+    def run():
+        probe = on_main(lambda: surface.get_selected_items()[0])
+        x0 = on_main(lambda: probe.pos[0])
+        frames = uiperf.drive(surface, step, FRAMES, tail_s=0.5)
+        return {
+            "selected": len(on_main(surface.get_selected_items)),
+            "moved_mm": on_main(lambda: probe.pos[0]) - x0,
+            **frame_stats(frames),
+        }
+
+    return run
+
+
+def zoom_sweep():
+    """
+    From the whole bed to the highest zoom the canvas allows, doubling
+    the zoom each level; at each level the view visits a 3 x 3 grid of
+    pan positions across the bed and waits until all is quiet (every
+    visible shape rendered). At the highest zoom everything is selected
+    and dragged. The record's rss_peak_mb and rss_tree_peak_mb are the
+    memory high-water marks of all of it.
+    """
+
+    def level_positions():
+        cam = surface._camera
+        xs = (cam._min_pan_x, cam._max_pan_x)
+        ys = (cam._min_pan_y, cam._max_pan_y)
+        if not all(abs(v) < 1e9 for v in xs + ys):
+            return [(0.0, 0.0)]
+        out = []
+        for fy in (0.0, 0.5, 1.0):
+            for fx in (0.0, 0.5, 1.0):
+                out.append(
+                    (
+                        xs[0] + (xs[1] - xs[0]) * fx,
+                        ys[0] + (ys[1] - ys[0]) * fy,
+                    )
+                )
+        return out
+
+    def run():
+        on_main(surface.unselect_all)
+        fit()
+        levels = []
+        zoom = 1.0
+        while True:
+            on_main(lambda z=zoom: surface.set_zoom(z))
+            reached = on_main(lambda: surface.zoom_level)
+            for px, py in on_main(level_positions):
+                on_main(lambda x=px, y=py: surface.set_pan(x, y))
+                if wait_settled(timeout_s=60) is False:
+                    raise TimeoutError(f"zoom {reached:.2f} never settled")
+            levels.append(
+                {
+                    "zoom": reached,
+                    "rss_mb": read_status("VmRSS:"),
+                    "rss_tree_mb": rss_tree_mb(),
+                }
+            )
+            if reached < zoom * 0.999:
+                break
+            zoom = reached * 2.0
+        on_main(lambda: surface.set_pan(0.0, 0.0))
+        settle_quietly()
+        select_everything()
+        mark = history_depth()
+        dragged = drag_all()()
+        restore(mark)
+        on_main(surface.unselect_all)
+        fit()
+        return {
+            "levels": levels,
+            "max_zoom": levels[-1]["zoom"],
+            "dragged": dragged.get("selected"),
+        }
+
+    return run
+
+
+def file_new():
+    """
+    File > New (the unsaved work dropped, as "Don't Save" does), then
+    quiet for 3 s: rss_mb_after_new against the resident set the app
+    had at the start, before the scene was imported.
+    """
+
+    def run():
+        on_main(win.project_cmd._do_create_new_project)
+        settle_quietly()
+        time.sleep(3.0)
+        after = read_status("VmRSS:")
+        fresh = results.get("fresh", {}).get("rss_mb")
+        return {
+            "rss_mb_after_new": after,
+            "rss_tree_mb_after_new": rss_tree_mb(),
+            "fresh_rss_mb": fresh,
+            "after_over_fresh": after / fresh if fresh else None,
         }
 
     return run
@@ -1566,6 +1712,10 @@ def main():
     results["canvas_px"] = on_main(
         lambda: (surface.get_width(), surface.get_height())
     )
+    results["fresh"] = {
+        "rss_mb": read_status("VmRSS:"),
+        "rss_tree_mb": rss_tree_mb(),
+    }
 
     action("import", import_scene(), always=True)
     imported = results["actions"].get("import", {})
@@ -1589,12 +1739,16 @@ def main():
     restore(mark)
     action("nudge", nudge())
     restore(mark)
+    action("nudge_repeat", nudge_repeat())
+    restore(mark)
     action("pan_selected", frames_of(gesture_pan))
     fit()
     deselect()
     action("pan", frames_of(gesture_pan))
     fit()
     action("zoom", frames_of(gesture_zoom))
+    fit()
+    action("zoom_sweep", zoom_sweep())
     fit()
     action("rubber_band", rubber_band())
     deselect()
@@ -1648,6 +1802,7 @@ def main():
 
     select_everything()
     action("auto_layout", auto_layout())
+    action("file_new", file_new())
 
 
 uiperf.run(main)

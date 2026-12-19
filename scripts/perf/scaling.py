@@ -57,9 +57,11 @@ ACTIONS = (
     "select_all",
     "drag_all",
     "nudge",
+    "nudge_repeat",
     "pan_selected",
     "pan",
     "zoom",
+    "zoom_sweep",
     "rubber_band",
     "layer_step_change",
     "layer_hide",
@@ -79,6 +81,7 @@ ACTIONS = (
     "save_ryp",
     "load_ryp",
     "auto_layout",
+    "file_new",
 )
 
 
