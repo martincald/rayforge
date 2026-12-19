@@ -284,7 +284,7 @@ class ImportDialog(PatchedDialogWindow):
                 ImportGrouping.INDIVIDUAL,
             ]
         labels = {
-            ImportGrouping.BY_SOURCE: _("By source layers and groups"),
+            ImportGrouping.BY_SOURCE: _("By layers and groups"),
             ImportGrouping.PIECES: _("Pieces"),
             ImportGrouping.INDIVIDUAL: _("Individual shapes"),
             ImportGrouping.SINGLE: _("Single shape"),
@@ -295,8 +295,6 @@ class ImportDialog(PatchedDialogWindow):
             title=_("Import as"),
             model=Gtk.StringList.new([labels[g] for g in self._groupings]),
             selected=0,
-            # The choice on its own line: beside the title it is cut.
-            use_subtitle=True,
         )
         self.import_as_row.connect(
             "notify::selected", self._on_import_as_changed

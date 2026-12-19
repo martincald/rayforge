@@ -70,7 +70,7 @@ SWITCH_PLATE = (
     TESTS_DIR / "image" / "lightburn" / "assets" / "switch_plate.lbrn2"
 )
 FOUR_WAY = [
-    "By source layers and groups",
+    "By layers and groups",
     "Pieces",
     "Individual shapes",
     "Single shape",
@@ -267,7 +267,7 @@ class TestTheDialog:
         ]
         assert [row.get_active() for row in rows] == [False, True, True]
         sensitive = {
-            "By source layers and groups": [True, True, True],
+            "By layers and groups": [True, True, True],
             "Pieces": [True, True, False],
             "Individual shapes": [False, True, False],
             "Single shape": [False, True, False],
@@ -452,7 +452,7 @@ class TestBySourceReadsTheFilesLayers:
         assert dialog.layer_import_mode_row.get_sensitive()
         assert dialog.layer_import_mode_row.get_selected() == 0  # Map
         dialog.layer_import_mode_row.set_selected(2)
-        _choose(dialog, "By source layers and groups")
+        _choose(dialog, "By layers and groups")
         assert dialog.layer_import_mode_row.get_selected() == 1
         _choose(dialog, "Single shape")
         assert dialog.layer_import_mode_row.get_selected() == 2
@@ -1232,14 +1232,6 @@ class TestAFileThatCannotBeRead:
 
 
 class TestTheOptionsThatApply:
-    def test_the_choice_has_its_own_line_and_is_not_cut(
-        self, open_dialog, tmp_path
-    ):
-        dialog, _responses = open_dialog(
-            _paths_dxf(tmp_path / "paths.dxf"), DxfImporter
-        )
-        assert dialog.import_as_row.get_use_subtitle()
-
     def test_trace_settings_are_hidden_while_importing_vectors(
         self, open_dialog, tmp_path
     ):

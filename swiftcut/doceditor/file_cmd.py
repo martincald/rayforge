@@ -135,7 +135,7 @@ class PreviewResult:
     Contains the rendered image bytes, the document items to display, and the
     parsing context needed for correct rendering. A direct vector preview
     of a file with structure also holds its ImportTree, the grouping
-    "By source layers and groups" gets for it, whether it looks like
+    "By layers and groups" gets for it, whether it looks like
     traced artwork, and the tree's warnings (what will not be imported).
     size_mm is the size of what will be imported (the box around its
     content), in mm.
