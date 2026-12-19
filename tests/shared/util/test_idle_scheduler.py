@@ -164,3 +164,13 @@ def test_slice_units_caps_a_job_per_slice():
     assert len(log) == 4
     _drain(sched)
     assert len(log) == 10
+
+
+def test_calls_go_before_the_next_unit_of_a_job():
+    sched = IdleScheduler(budget_s=1.0, clock=_Clock(0.0001))
+    log = []
+    sched.submit("job", _job(log, "job", 50), 50, slice_units=5)
+    _iterate()
+    sched.call_soon(log.append, ("call", 0))
+    _iterate()
+    assert log[5] == ("call", 0)

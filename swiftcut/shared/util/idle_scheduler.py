@@ -6,15 +6,15 @@ Two kinds of work share one GLib idle source and one time budget per
 main-loop iteration (BUDGET_S):
 
 * calls (call_soon, from any thread): one-shot callables, run in the
-  order they came. The task manager hands its main-thread callbacks
-  here. A burst of thousands of them (one per pipeline result) used to
-  be thousands of idle sources, which GLib dispatches all in one
-  iteration: one long freeze.
+  order they came, before any job's next unit. The task manager hands
+  its main-thread callbacks here. A burst of thousands of them (one
+  per pipeline result) used to be thousands of idle sources, which
+  GLib dispatches all in one iteration: one long freeze.
 * jobs (submit, main thread only): an iterator per consumer (a canvas
   layer, a layers-panel card), one unit of work per step. Jobs take
-  turns with each other and with the calls. A job submitted under a
-  key that has one pending replaces it: a consumer reconciles against
-  the live model, so the newest reconcile covers the older one.
+  turns with each other. A job submitted under a key that has one
+  pending replaces it: a consumer reconciles against the live model,
+  so the newest reconcile covers the older one.
 
 Whatever needs the whole result now (a click, select all) flushes the
 jobs of its tag first (flush). busy_changed says when the first job
@@ -240,26 +240,28 @@ class IdleScheduler:
         deadline = self._clock() + self.budget_s
         counts: dict[Hashable, int] = {}
         while True:
-            lanes = [None, *self._jobs]
-            ran = False
-            for _ in range(len(lanes)):
-                lane = lanes[self._next % len(lanes)]
-                self._next += 1
-                if lane is None:
-                    ran = self._run_call() or ran
-                else:
-                    job = self._jobs.get(lane)
-                    if job is None:
-                        continue
-                    if job.slice_units and counts.get(lane, 0) >= (
-                        job.slice_units
-                    ):
-                        continue
-                    counts[lane] = counts.get(lane, 0) + 1
-                    self._step(job)
-                    ran = True
+            # Calls first: they are short (a pipeline result, a machine
+            # callback, a task's end) and none waits behind a job.
+            while self._run_call():
                 if self._clock() >= deadline:
                     return self._rearm()
+            keys = list(self._jobs)
+            ran = False
+            for _ in range(len(keys)):
+                key = keys[self._next % len(keys)]
+                self._next += 1
+                job = self._jobs.get(key)
+                if job is None or (
+                    job.slice_units and counts.get(key, 0) >= job.slice_units
+                ):
+                    continue
+                counts[key] = counts.get(key, 0) + 1
+                self._step(job)
+                ran = True
+                if self._clock() >= deadline:
+                    return self._rearm()
+                if self._calls:
+                    break
             if not ran:
                 return self._rearm()
 
