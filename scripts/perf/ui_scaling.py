@@ -2031,6 +2031,19 @@ def auto_layout():
             out["cancelled_at_s"] = TIMEOUT_S
         time.sleep(0.5)  # its result is applied on the main loop
         out["probe_pos_after"] = on_main(lambda: tuple(probe.pos))
+        dump = os.environ.get("PERF_LAYOUT_DUMP")
+        if dump:
+            # Every shape's place after the layout, in document order:
+            # (name, x, y, angle), to compare two runs placement by
+            # placement.
+            def places():
+                return [
+                    (wp.name, *wp.pos, wp.angle)
+                    for wp in editor.doc.all_workpieces
+                ]
+
+            with open(dump, "w", encoding="utf-8") as fh:
+                json.dump(on_main(places), fh)
         return out
 
     return run
@@ -2165,6 +2178,13 @@ def main():
     if "add_tabs_cardinal" in ONLY:
         select_everything()
         action("add_tabs_cardinal", add_tabs_cardinal(), opt_in=True)
+        # With the 4N tab handles in view: the frames of a pan, and the
+        # frames drawn while nothing happens (opt-in, after the tabs).
+        deselect()
+        fit()
+        action("pan_tabs", frames_of(gesture_pan), opt_in=True)
+        fit()
+        action("idle_tabs", idle_cpu(), opt_in=True)
         restore(mark)
         deselect()
 
