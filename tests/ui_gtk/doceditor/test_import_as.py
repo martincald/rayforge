@@ -828,18 +828,10 @@ class TestImportedFromTheDialog:
         layers = list(editor.doc.layers)
         before = set(editor.doc.all_workpieces)
 
-        # Read while it is open: a closed dialog lets go of its widgets.
-        subtitles = []
-        import_(
-            PLATES,
-            DxfImporter,
-            lambda dialog: subtitles.append(
-                dialog.import_as_row.get_subtitle()
-            ),
-        )
+        dialog = import_(PLATES, DxfImporter)
 
         added = [wp for wp in editor.doc.all_workpieces if wp not in before]
-        assert subtitles == [FALLBACK]
+        assert dialog.import_as_row.get_subtitle() == FALLBACK
         assert editor.doc.layers == layers
         assert {wp.layer for wp in added} == {editor.doc.active_layer}
         assert sorted(_contours(wp) for wp in added) == [4, 5]

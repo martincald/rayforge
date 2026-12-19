@@ -10,6 +10,7 @@ preview's workpiece (the monkey's seed 1: 43 dialogs after 30 imports,
 glibc in use growing about 7 MB per import).
 """
 
+import asyncio
 import gc
 import os
 import sys
@@ -59,13 +60,21 @@ def settle(task_mgr, timeout=30.0):
     pump()
 
 
-@pytest.mark.parametrize("how", ["cancel", "import"])
+@pytest.mark.parametrize("how", ["cancel", "import", "while previewing"])
 def test_a_closed_import_dialog_is_freed(
-    how, ui_context_initializer, ui_task_mgr
+    how, ui_context_initializer, ui_task_mgr, caplog, monkeypatch
 ):
     editor = DocEditor(
         task_manager=ui_task_mgr, context=ui_context_initializer
     )
+    if how == "while previewing":
+        make_preview = editor.file.generate_preview
+
+        async def slow_preview(*args, **kwargs):
+            await asyncio.sleep(0.5)
+            return await make_preview(*args, **kwargs)
+
+        monkeypatch.setattr(editor.file, "generate_preview", slow_preview)
     window = Adw.Window()
     window.present()
     refs = []
@@ -79,9 +88,18 @@ def test_a_closed_import_dialog_is_freed(
         )
         dialog.response.connect(lambda sender, **kw: None, weak=False)
         dialog.present(window)
-        settle(ui_task_mgr)
-        assert dialog._preview_result is not None
-        if how == "import":
+        if how == "while previewing":
+            # Closed while its preview is still being made: the preview
+            # ends without error and the dialog is freed after it.
+            assert ui_task_mgr.has_tasks()
+            dialog.close()
+            pump(0.1)  # the release runs at idle, the preview still waits
+        else:
+            settle(ui_task_mgr)
+            assert dialog._preview_result is not None
+        if how == "while previewing":
+            pass
+        elif how == "import":
             dialog._on_import_clicked(None)
         else:
             dialog.close()
@@ -96,3 +114,5 @@ def test_a_closed_import_dialog_is_freed(
     window.destroy()
     editor.cleanup()
     assert alive == 0, f"{alive} of 3 closed import dialogs still alive"
+    errors = [r for r in caplog.records if r.levelname == "ERROR"]
+    assert not errors, errors[0].getMessage()

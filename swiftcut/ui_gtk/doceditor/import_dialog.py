@@ -1315,13 +1315,13 @@ class ImportDialog(Adw.Dialog):
 
     def _release(self) -> bool:
         """
-        After the dialog closed: its handlers are disconnected, its
-        widgets disposed of and everything it held forgotten. The
-        handlers are this dialog's bound methods, held by GTK, and its
-        attributes hold the widgets: a cycle through C the collector
-        cannot see, which kept every closed import dialog alive with
-        its file's bytes and its preview. A late preview finds _closed
-        and returns.
+        After the dialog closed: its handlers are disconnected and its
+        widgets disposed of. The handlers are this dialog's bound
+        methods, held by GTK, and its attributes hold the widgets: a
+        cycle through C the collector cannot see, which kept every
+        closed import dialog alive with its file's bytes and its
+        preview. A preview still running holds the dialog until it
+        ends, then finds _closed and returns.
         """
         handlers = [
             getattr(self, name)
@@ -1343,8 +1343,6 @@ class ImportDialog(Adw.Dialog):
                 child = child.get_next_sibling()
         self.preview_area.set_draw_func(None)
         self.run_dispose()
-        vars(self).clear()
-        self._closed = True
         return False
 
     def _on_import_clicked(self, button):
