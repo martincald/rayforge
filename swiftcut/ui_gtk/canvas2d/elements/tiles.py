@@ -42,6 +42,12 @@ TILE_BYTES = TILE_PX * TILE_PX * 4
 # How many levels coarser a missing tile looks for one to show instead.
 PARENT_LEVELS = 3
 
+# The most tile renders submitted and not yet delivered to the main
+# thread (finished ones included), over all shapes: what a burst of
+# them can hold before the render budget counts it.
+MAX_PENDING_TILES = 64
+_in_flight: set[Future] = set()
+
 # A tile that holds nothing: drawn as nothing, counted as a few bytes.
 BLANK = None
 BLANK_BYTES = 64
@@ -151,6 +157,11 @@ class TileLayer:
                     rect = (x0, y0, x1 - x0, y1 - y0)
                     needed.append(((version, level, i, j), rect))
         canvas.tile_demand += len(needed) * TILE_BYTES
+        # Past what the canvas draws a level coarser after this frame:
+        # nothing is rendered at this level, which would not fit.
+        request = request and (
+            canvas.tile_demand <= canvas.TILE_DEMAND_HIGH * budget.limit_bytes
+        )
 
         tiles = self._tiles
         exact, parents, missing = [], [], []
@@ -160,7 +171,11 @@ class TileLayer:
             if tile is not None:
                 exact.append((key, rect, tile, 1))
                 continue
-            if request and key not in self._pending:
+            if (
+                request
+                and key not in self._pending
+                and len(_in_flight) < MAX_PENDING_TILES
+            ):
                 self._submit(key, plan, rect, job)
             for up in range(1, PARENT_LEVELS + 1):
                 scale = 1 << up
@@ -224,6 +239,7 @@ class TileLayer:
     def _submit(self, key: tuple, plan: TilePlan, rect: Rect, job: Any):
         future = CanvasElement._executor.submit(self._render, plan, rect, job)
         self._pending[key] = future
+        _in_flight.add(future)
         ref = weakref.ref(self)
         future.add_done_callback(
             lambda f: GLib.idle_add(_tile_done, ref, key, rect, f)
@@ -237,15 +253,16 @@ class TileLayer:
             if surface is BLANK
             else surface.get_stride() * surface.get_height()
         )
-        budget.put(
-            ("tile", self._uid, self._name, *key),
-            nbytes,
-            lambda: tiles.pop(key, None),
-        )
+
+        def drop():
+            tiles.pop(key, None)
+
+        budget.put(("tile", self._uid, self._name, *key), nbytes, drop)
 
 
 def _tile_done(ref, key: tuple, rect: Rect, future: Future) -> bool:
-    """A tile render finished (main thread)."""
+    """A tile render finished or was cancelled (main thread)."""
+    _in_flight.discard(future)
     layer = ref()
     if layer is None:
         return False

@@ -1,5 +1,6 @@
 import logging
 import math
+import threading
 import weakref
 from dataclasses import replace
 from typing import TYPE_CHECKING, Optional, cast
@@ -40,6 +41,23 @@ CONTOUR_HIT_THRESHOLD_PX = 8.0
 # (zooming out draws that render scaled down), but at most this many
 # times the view's: beyond, it costs memory and shows nothing more.
 HISTORY_SCALE_LIMIT = 8.0
+
+
+def _on_main_thread(fn, *args):
+    """
+    Calls fn(*args) now on the main thread, else from the main loop: a
+    budget drop runs in the thread that evicts, and an element is only
+    changed on the main thread, which draws it.
+    """
+    if threading.current_thread() is threading.main_thread():
+        fn(*args)
+        return
+
+    def call():
+        fn(*args)
+        return False
+
+    GLib.idle_add(call)
 
 
 # Workpieces whose element left the canvas, by uid, with the document
@@ -464,7 +482,7 @@ class WorkPieceElement(CanvasElement):
         ref = weakref.ref(self)
         cache = self.data._view_cache
 
-        def drop():
+        def forget():
             if cache.get("surface") is surface:
                 cache.pop("surface", None)
             elem = ref()
@@ -474,11 +492,11 @@ class WorkPieceElement(CanvasElement):
         budget.put(
             ("base", self.data.uid),
             surface.get_stride() * surface.get_height(),
-            drop,
+            lambda: _on_main_thread(forget),
         )
 
     def _forget_base_surface(self):
-        """The budget dropped the base render (any thread)."""
+        """The budget dropped the base render."""
         self.surface = None
         self._surface = None
         self._rendered_ppm = 0.0
@@ -673,6 +691,7 @@ class WorkPieceElement(CanvasElement):
             union_t = max(union_t, vy + vh + margin_h)
 
         if ppm_x <= 0 or ppm_y <= 0:
+            self._release_step_surfaces()
             self._dispose_composited()
             self._composited_dirty = False
             return
@@ -683,6 +702,7 @@ class WorkPieceElement(CanvasElement):
         comp_h_px = min(round(composite_h_mm * ppm_y), CAIRO_MAX_DIMENSION)
 
         if comp_w_px <= 0 or comp_h_px <= 0:
+            self._release_step_surfaces()
             self._dispose_composited()
             self._composited_dirty = False
             return
@@ -763,6 +783,13 @@ class WorkPieceElement(CanvasElement):
         self._composited_bytes = comp_data.nbytes
         self._count_composite(comp_surf, comp_data.nbytes)
         self._composited_dirty = False
+        self._release_step_surfaces()
+
+    def _release_step_surfaces(self):
+        """
+        Lets go of the step views loaded to build the composite: they
+        are the ViewManager's, counted in the render budget there.
+        """
         for step_uid in list(self._ops_surface_cache):
             self._remove_ops_surface(step_uid)
 
@@ -774,15 +801,17 @@ class WorkPieceElement(CanvasElement):
         """
         ref = weakref.ref(self)
 
-        def drop():
+        def forget():
             elem = ref()
             if elem is not None and elem._composited_surface is surface:
                 elem._forget_composite()
 
-        budget.put(("comp", self.data.uid), nbytes, drop)
+        budget.put(
+            ("comp", self.data.uid), nbytes, lambda: _on_main_thread(forget)
+        )
 
     def _forget_composite(self):
-        """The budget dropped the composite (any thread)."""
+        """The budget dropped the composite."""
         self._composited_surface = None
         self._composited_data = None
         self._composited_bbox_mm = None
@@ -852,8 +881,10 @@ class WorkPieceElement(CanvasElement):
         **kwargs,
     ):
         """
-        Handler for when view generation is complete.
-        This is the safe time to update the ops surface cache.
+        Handler for when view generation is complete (or came out
+        empty): the step's old surface goes, and the composite is built
+        again, loading the new view, when the element is next drawn; out
+        of view it holds nothing outside the render budget.
         """
         if workpiece_uid != self.data.uid:
             return
@@ -862,7 +893,7 @@ class WorkPieceElement(CanvasElement):
             self._remove_ops_surface(step_uid)
             self._invalidate_composited()
             return
-        self._update_ops_cache(step_uid)
+        self._remove_ops_surface(step_uid)
         self._composited_dirty = True
         if self.canvas:
             self.canvas.queue_draw_coalesced()
@@ -1450,7 +1481,7 @@ class WorkPieceElement(CanvasElement):
         """
         canvas = self.canvas
         box = canvas.cull_box if canvas is not None else None
-        if box is None:
+        if canvas is None or box is None:
             self._maybe_tiles = True
         else:
             world = self.get_world_transform()

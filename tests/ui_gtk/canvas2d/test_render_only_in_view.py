@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 import cairo
+import numpy as np
 import pytest
 from gi.repository import GLib, Gtk
 from raygeo.geo import Geometry
@@ -24,6 +25,7 @@ from swiftcut.core.workpiece import WorkPiece
 from swiftcut.doceditor.editor import DocEditor
 from swiftcut.image import SVG_RENDERER
 from swiftcut.machine.models.machine import Machine
+from swiftcut.pipeline.view.view_manager import ViewEntry
 from swiftcut.shared.util.render_budget import budget
 from swiftcut.ui_gtk.canvas2d.elements.workpiece import WorkPieceElement
 from swiftcut.ui_gtk.canvas2d.surface import WorkSurface
@@ -232,6 +234,28 @@ def test_a_removed_shape_lets_go_of_its_renders(scene):
     ]
     assert left == []
     assert ("base", keep.uid) in budget
+
+
+def test_a_finished_view_is_not_kept_by_a_shape_out_of_view(scene):
+    """The view bitmap is the ViewManager's, in the render budget; the
+    element loads it only to build its composite when drawn, so one out
+    of view does not keep it after the budget lets go of it."""
+    _editor, s, add = scene
+    wp = add((20, 20))
+    s.update_from_doc()
+    elem = s.find_by_data(wp)
+    vm = elem.view_manager
+    bitmap = np.full((40, 40, 4), 255, dtype=np.uint8)
+    vm._view_entries[(wp.uid, "step")] = ViewEntry(
+        bitmap=bitmap,
+        bbox_mm=(0.0, 0.0, 10.0, 10.0),
+        workpiece_size_mm=(10.0, 10.0),
+    )
+    elem._on_view_generation_finished(
+        None, key="k", workpiece_uid=wp.uid, step_uid="step"
+    )
+    assert elem._ops_surface_cache == {}
+    assert elem._ops_surface_data_cache == {}
 
 
 def test_file_new_lets_go_of_every_render(scene):

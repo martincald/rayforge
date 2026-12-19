@@ -144,6 +144,8 @@ class Canvas(Gtk.DrawingArea):
         # canvas2d.elements.tiles and _settle_tile_level).
         self.tile_demand = 0
         self.tile_coarsen = 0
+        # The zoom and size tile_coarsen last went coarser for.
+        self._coarsened_for: tuple | None = None
 
         # --- Interaction State ---
         self._hovered_elem: CanvasElement | None = None
@@ -470,15 +472,25 @@ class Canvas(Gtk.DrawingArea):
         After a whole frame: draws the shape tiles a level coarser when
         they needed more than TILE_DEMAND_HIGH of the render budget (so
         they fit, and stop evicting each other), a level finer when they
-        needed less than TILE_DEMAND_LOW.
+        needed less than TILE_DEMAND_LOW, unless that is at the zoom it
+        went coarser for: a coarser level can need no tiles at all (the
+        whole buffers are as sharp), and going back would only go coarser
+        again, frame after frame.
         """
         limit = budget.limit_bytes
+        key = (
+            self.view_transform.get_abs_scale(),
+            self.get_width(),
+            self.get_height(),
+        )
         if self.tile_demand > self.TILE_DEMAND_HIGH * limit:
             self.tile_coarsen += 1
+            self._coarsened_for = key
             self.queue_draw()
         elif (
             self.tile_coarsen > 0
             and self.tile_demand < self.TILE_DEMAND_LOW * limit
+            and key != self._coarsened_for
         ):
             self.tile_coarsen -= 1
             self.queue_draw()

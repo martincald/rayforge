@@ -282,6 +282,77 @@ def test_tiles_drawn_a_level_coarser_when_they_would_not_fit(
     assert budget.total_bytes <= budget.limit_bytes
 
 
+def test_the_level_holds_when_coarser_needs_no_tiles(scene):
+    """Four shapes a little larger than the view, their tiles more than
+    fit: one level coarser their whole buffers are as sharp as tiles and
+    none are needed. The canvas must not go back to the finer level
+    (which goes coarser again) frame after frame, while the zoom holds."""
+    _editor, s, add = scene
+    elems = [
+        add((x, y))[1] for x, y in ((60, 60), (100, 60), (60, 90), (100, 90))
+    ]
+    _settle(s)
+    zoom = 1.0
+    while not 21 * 40 < _screen_width(s, elems[0]) <= 31 * 40:
+        zoom *= 1.03
+        _zoom_on(s, elems[0], 1.0, 1.0, zoom)
+    for elem in elems:
+        elem.trigger_view_update(s.get_view_scale()[0])
+    _settle(s)
+    assert s.tile_coarsen == 0
+    assert all(e._base_tiles.drawn[0] > 0 for e in elems)
+
+    share = s.tile_demand / budget.limit_bytes
+    s.TILE_DEMAND_HIGH = share / 2
+    s.TILE_DEMAND_LOW = share / 8
+    levels = []
+    for _ in range(20):
+        _frame(s)
+        context = GLib.MainContext.default()
+        while context.iteration(False):
+            pass
+        levels.append(s.tile_coarsen)
+    assert levels[-10:] == [1] * 10, levels
+
+
+def test_tile_renders_in_flight_are_bounded(scene, monkeypatch):
+    """However many tiles a frame needs, only so many renders are out
+    at once; the rest follow as those arrive, and the drawing settles."""
+    monkeypatch.setattr(tiles_module, "MAX_PENDING_TILES", 3)
+    _editor, s, add = scene
+    _wp, elem = add((80.0, 80.0))
+    _settle(s)
+    _zoom_on(s, elem, 0.5, 0.5, 1e6)
+    _frame(s)
+    assert 0 < len(tiles_module._in_flight) <= 3
+    _settle(s)
+    exact, coarser, missing = elem._base_tiles.drawn
+    assert exact > 3
+    assert (coarser, missing) == (0, 0)
+    assert not tiles_module._in_flight
+
+
+def test_a_drop_in_another_thread_changes_the_element_on_the_main_one(
+    scene,
+):
+    """The budget lets go of a render in the thread that evicts; the
+    element drawn on the main thread is changed only there."""
+    import threading
+
+    _editor, s, add = scene
+    _wp, elem = add((80.0, 80.0))
+    _settle(s)
+    assert elem.surface is not None
+    worker = threading.Thread(target=budget.set_limit, args=(0,))
+    worker.start()
+    worker.join()
+    assert elem.surface is not None
+    context = GLib.MainContext.default()
+    while context.iteration(False):
+        pass
+    assert elem.surface is None
+
+
 def test_tiles_leave_the_budget_with_their_shape(scene):
     editor, s, add = scene
     wp, elem = add((80.0, 80.0))
