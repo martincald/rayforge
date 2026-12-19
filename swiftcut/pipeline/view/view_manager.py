@@ -38,6 +38,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 MAX_CONCURRENT_VIEW_RENDERS = 3
+#: Times a failed view render is tried again for the same request (a
+#: failure that repeats is a bug, not memory: each try logs it).
+MAX_VIEW_RETRIES = 2
 
 #: The kinds of render budget entries that belong to one workpiece: their
 #: keys are (kind, workpiece_uid, ...).
@@ -77,6 +80,8 @@ class ViewEntry:
     source_handle: WorkPieceArtifactHandle | None = None
     laser_uid: str | None = None
     layer_uid: str | None = None
+    #: Failed renders in a row (see MAX_VIEW_RETRIES).
+    failures: int = 0
 
 
 class ViewManager:
@@ -797,10 +802,13 @@ class ViewManager:
                     # announced: the canvas would ask on every redraw.
                     logger.debug(f"[{key}] View render failed.")
                     entry.render_context = None
-                    self._view_wanted.pop(composite_id, None)
-                    self.view_failures += 1
+                    entry.failures += 1
+                    if entry.failures <= MAX_VIEW_RETRIES:
+                        self._view_wanted.pop(composite_id, None)
+                        self.view_failures += 1
                 elif task.result() is not None:
                     bitmap, bbox_mm, workpiece_size_mm = task.result()
+                    entry.failures = 0
                     entry.bitmap = bitmap
                     entry.bbox_mm = bbox_mm
                     entry.workpiece_size_mm = workpiece_size_mm
@@ -811,6 +819,7 @@ class ViewManager:
                 else:
                     # Task completed but returned nothing — clear stale
                     # view, and say so: the canvas drops what it shows.
+                    entry.failures = 0
                     entry.bitmap = None
                     entry.bbox_mm = None
                     entry.workpiece_size_mm = None

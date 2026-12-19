@@ -1645,3 +1645,32 @@ def test_a_queued_render_of_a_removed_view_is_not_run(
     view_manager._drain_pending_render_queue()
     view_manager._task_manager.run_thread.assert_not_called()
     assert view_manager._pending_render_queue == []
+
+
+def test_a_render_that_always_fails_is_not_tried_on_every_draw(
+    view_manager, mock_store, source_handle, context
+):
+    """
+    A render that fails each time (a renderer bug, not memory) is
+    tried again a few times, then not for the same request: each try
+    logs an exception, and the canvas draws (hover, panning) many times
+    a second. A new context or artifact asks again.
+    """
+    from swiftcut.pipeline.view.view_manager import MAX_VIEW_RETRIES
+
+    wp_uid, step_uid = str(uuid.uuid4()), str(uuid.uuid4())
+    setup_view_manager_with_source(
+        view_manager, wp_uid, source_handle, context, step_uid
+    )
+    run_thread = view_manager._task_manager.run_thread
+    for _ in range(20):
+        launched = run_thread.call_count
+        view_manager.ensure_view(wp_uid, step_uid)
+        if run_thread.call_count > launched:
+            run_thread.call_args.kwargs["when_done"](_failed_task())
+    assert run_thread.call_count == 1 + MAX_VIEW_RETRIES
+    view_manager.update_render_context(
+        replace(context, pixels_per_mm=(20.0, 20.0))
+    )
+    view_manager.ensure_view(wp_uid, step_uid)
+    assert run_thread.call_count == 2 + MAX_VIEW_RETRIES
