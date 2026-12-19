@@ -1,0 +1,173 @@
+Independent review by a fresh Claude agent on the Fable model (claude-fable-5-2),
+given the same brief and material as the Astra reviewer, in a separate copy of
+the material; it did not see Astra's answer. Its final report, verbatim:
+
+REVIEW OF "SMOOTH AND LEAN" (SwiftCut, fix/ui-polish..fix/smooth-and-lean, head e970562a3)
+
+Verdict: I found no confirmed data-loss or wrong-cut defect, but the branch is not ready to rely on for the 8 GB Mac. The "no mistakes" proof has four holes: an unexplained main-loop hang that reproduces on the final head, a monkey gate that was not met, several "met" verdicts that sit inside the stated noise, and pixel/hash checks that do not exercise the new code paths. Nothing ran on a Mac.
+
+How I checked: read-only. I read the gates, designs, verification and lead notes, then traced the code in the worktree. Two forked readers covered the canvas paths and the model/undo/scheduler paths; I re-read the lines behind what I report from them. Nothing was run. "Confirmed" below means confirmed by reading the code, not by reproduction.
+
+=====================================================
+FINDINGS
+=====================================================
+
+--- High ---
+
+F1. Q1/Q2, high. Monkey seed 45 hangs the main loop for more than 30 s in undo_all, on the final head, unexplained.
+- Source: gates.md, monkey row. Neither gates.md nor the lead notes say whether the old code does the same.
+- What I could establish: there is no lock, event or future wait on the main thread in the undo path. The monkey's undo_all is a tight `while undo_stack: undo()` loop. Each undo runs `mainwindow.on_history_changed` synchronously (mainwindow.py:1272-1278), which does a full `on_doc_changed` with `surface.update_from_doc` and per-layer sync, and `descendant_updated` is sent per item, unbatched (core/item.py:1085-1120).
+- Most likely cause: undo steps times a full O(N) window sync. That is plausible, not confirmed.
+- Consequence for the owner: holding Cmd+Z on a deep history of a large document may freeze the app for tens of seconds. P2 asked for fast undo.
+- Before shipping: replay seed 45 on fix/ui-polish to classify it as regression or pre-existing, and profile the replay.
+
+F2. Q1, high. The monkey gate is reported as "0 OOM so far"; it is not met and must not be read as met.
+- Gate: all saved seeds plus zoom seeds, at least 50,000 steps, 4 GB, zero OOM.
+- Actual: 12 of 14 seeds finished (36,000 steps). One hung (F1), one stuck (seed 14), the quit seeds were inconclusive, the zoom seeds were still running.
+- It ran on frozen head 46190058f, before P1-L and P3-B. The 27 later commits change exactly the riskiest code and have had no monkey run: tasker/manager.py and pool.py (pool retirement), canvas.py (+609 lines), move_layers.py, view_tiles.py, tab_handle.py.
+- The monkey also runs with crash recovery switched off (app.py:415-418 skips `_start_recovery` for uiscript runs). The autosaver has never run under random real-app flows such as File > New teardown, background load or bulk undo.
+- Seeds that finished peaked at 1882-2589 MB (cgroup, pre-P1-L, so with about 660 MB of idle workers), with small documents. The "peak under 1500 MB at 3000 shapes" figure therefore holds for the bench fixture, not for hostile or real imports.
+
+F3. Q1, high (risk, not a located bug). Every memory and smoothness number comes from Linux/Xvfb/cairo; some of the fixes do nothing on macOS.
+- `mallopt` thresholds are Linux-only (shared/util/memory.py:57). That is the main P1-N fix: on the same Linux box it took the monkey's import rounds from 1601 to 567 MB.
+- On the Mac the release path is `malloc_zone_pressure_relief` (memory.py:89-95), which was never run.
+- The pressure watch reads `kern.memorystatus_level` (memory_pressure.py:70-78), also never run. With LOW 10% / HIGH 20% hysteresis, a busy 8 GB Mac may sit under 20% for long periods, keeping the render budget at 64 MB and triggering F6.
+- P3-B's drag path relies on GPU textures; under Xvfb it was measured with the cairo renderer.
+- The memory gate tests are skipped off Linux (tests/ui_gtk/perf/test_memory_gates.py:78).
+- Treat every P1 and P3 verdict as unverified on the target until one Mac session is measured.
+
+--- Medium ---
+
+F4. Q1, medium. Several "met" verdicts are not supported by the numbers. The serial bench is one run per side, with a stated 20-50% run-to-run variation.
+
+| Item | Reported | Other runs / before | My reading |
+|---|---|---|---|
+| paste_100, 1000 / 3000 | 91 / 226 ms, "met / met" | P2-R median of 2: 83 / 251; trial merge: 81-95 / 295-331 | unproven at 3000 |
+| drag_all ratio 3000/100 | 1.33, "met in this run" | 1.39, 1.45, 1.90; lead notes say "not reliably within 1.5x" | not met reliably |
+| nudge_repeat interval p95 at 3000 | 80.6 ms, "MISSED" | before 35.7; drafts also worse (57.4 vs 44.2 on the head) | a regression |
+| nudge_repeat interval p95 at 1000 | 34.9 ms | before 23.1 | a regression |
+| file_new stall, 1000 / 3000 | 146 / 248 ms, not gated | before 44 / 76 | regression |
+| layer_step_change at 3000 | 287 ms, "re-measuring" | before 143 | open |
+| auto_layout at 1000 | 227 ms | before 114 | regression (worker start per run) |
+| RSS after File > New vs fresh | 1.29x / 1.85x / 3.19x at 300 / 3000 / 10000 | gate 1.10x | missed, and grows with N |
+
+- File > New: retained memory still scales with shape count, which is half of what P1 asked for. The red gate test was converted to XFAIL with ceilings of 1.45x and 2.0x; that guards against regression but is not a pass.
+- Supported with good margin on this fixture: the P1 peak gates (741 / 473 / 1463 MB), Auto Layout tree peak, group, ungroup, delete, redo, pan, zoom, P6 slice time.
+
+F5. Q1, medium. One raising receiver stops all task-manager main-thread callbacks for good. Mechanism confirmed; no raising receiver found.
+- Where: shared/util/idle_scheduler.py:203-227 (`_step` → `_end` → `_set_busy` → `busy_changed.send`), with `_dispatch` at :240-281.
+- Sequence: the last job ends inside `_dispatch` and a `busy_changed` receiver raises (the receiver is `mainwindow._on_view_busy_changed`). The exception leaves `_dispatch`, PyGObject drops the idle source, `_armed` stays True, so `_arm` never re-adds it.
+- Consequence: pipeline results, the background-load `when_done` (window stays insensitive), sliced elements and rows all stop silently until restart. This is new exposure: app.py now routes every task-manager callback through this scheduler.
+- Fix: wrap `_dispatch` in try/finally that re-arms, and guard the send.
+
+F6. Q1, medium, plausible. The render budget does not protect what is on screen.
+- Where: canvas2d/elements/workpiece.py:502-530 (`_count_base_surface`, `_forget_base_surface`), :824-850 (composite); shared/util/render_budget.py:150-162 (plain LRU).
+- Only shape tiles have a guard (`TILE_DEMAND_HIGH`, canvas.py:879-899).
+- Sequence: in-view base surfaces, composites and view bitmaps together exceed the limit. A `put` evicts another visible shape's surface; `_forget_base_surface` sets `surface = None`; the shape draws blank until its re-render lands, whose `put` evicts the next one.
+- Consequence: flicker and an endless render loop. Unlikely at 256 MB; at the 64 MB pressure limit a handful of view-sized shapes is enough, which is the 8 GB Mac case.
+- Never exercised: the fixture's shapes are 2-6 mm, with no raster images.
+- Related: with large shapes zoomed in, `_settle_tile_level` can leave the whole canvas a level coarser (blurry) at rest. No still covers that.
+
+F7. Q1, medium, confirmed. The fast drag path turns itself off for shapes with visible tab handles.
+- Where: canvas2d/elements/tab_handle.py:398 calls `set_transform` inside `render()`; canvas/element.py:250-251 then calls `canvas.queue_draw()`; canvas.py:367 bumps `_content_version`.
+- Sequence: drag shapes whose tab handles are showing. Each drag step changes the parent's transform, so each handle re-sets its transform during the frame, which invalidates the move layers.
+- Consequence: every frame is a full direct redraw at the old speed. Pixels stay exact. P1-L fixed only the pan case. The drag gate was measured without tabs.
+
+F8. Q1, medium-low, confirmed. Canvas caches keep every element of a replaced document alive.
+- Where: canvas/canvas.py:790-800 (`_overlay_walk`) and :2451-2452 (`_framing_boxes`, `_framing_selectable`). These hold strong lists of all elements and are rebuilt only by the next layered frame.
+- Sequence: one drag or rubber band in a large document, then File > New or Open.
+- Consequence: all old elements, their models' caches and their tab handles stay reachable until the next drag or band in the new document.
+- The file_new bench and test_doc_swap_release.py never drag before the swap, so the "old document released" numbers do not see it.
+
+F9. Q1, medium-low, plausible. A clean exit is defined as "app.run() returned".
+- Where: app.py:873-876 (`finish_recovery` deletes the snapshot); doceditor/recovery.py:691-703.
+- Sequence: any exit that ends the main loop without the unsaved-changes question while the document is dirty. Ctrl+C under PyGObject's SIGINT fallback, or a programmatic `app.quit()` from an error path, would qualify. I did not find such a path in normal Mac use.
+- Consequence: the snapshot of unsaved work is deleted.
+- Safer rule: delete only when the document is saved or the user chose Discard.
+
+--- Low ---
+
+F10. Q1, low. Smaller items, each confirmed unless marked.
+a) view_manager.py:800-808: after three failed view renders the entry stays wanted and is never asked again; the old ops bitmap keeps showing for new geometry until a zoom change or new artifact. A repeated MemoryError under pressure is the likely trigger.
+b) canvas2d/elements/layer.py:270-312: elements made in idle slices are appended and z-sorted only when the job ends, so a paste or undo-delete of more than 48 shapes mid-stack draws them on top for a few frames. Cosmetic.
+c) layer_column.py:626-628 and groups_column.py:241-242: `_sync_due_rows` re-queues itself with `call_soon` while `doc.in_batch`, which is a busy spin if a batch ever spans main-loop turns. mainwindow got a 50 ms timer for the same problem; these did not. No current trigger found.
+d) core/doc.py:432-455: undo of an import that added a layer moves the active layer; redo does not move it back.
+e) Budget keys are per workpiece uid ("base" / "comp" / "tile", uid), not per element (workpiece.py:617, tiles.py:139-141). A late teardown of an old element can discard a new element's entries for the same uid. Traced orders remove before add, except the idle `_drop_renders_if_gone` after reopening the same project (one blank frame). Plausible.
+f) memory_pressure.py:68: `cgroup_fraction(cg) or 1.0` turns exactly 0.0 into "no pressure", and any OSError in the cgroup read discards the valid MemAvailable reading. Linux only.
+g) tasker/manager.py:363-368: the docstring says the wait is "up to 10 s", but `shutdown(wait=True)` is unbounded. A stuck executor job leaks one trim thread per File > New and the trim never runs.
+h) recovery.py:937: Restore loads the snapshot synchronously on the main thread, so a multi-second freeze at 3000 shapes. Snapshots of image-heavy documents are rewritten in full every 60 s while dirty (disk and battery on the Mac).
+
+=====================================================
+CHECKED AND FOUND SOUND (no defect)
+=====================================================
+
+- Thread-pool renewal: submit and recycle both run on the main thread (canvas/element.py:64-76, tiles.py:265); the asyncio pool is swapped on the loop thread (manager.py:342-369); work in flight finishes on the old pool. USB writes are awaited one by one, so a swap mid-send keeps order.
+- Process-pool retirement: registration precedes submit; retirement checks active, zombie and invisible tasks under the same lock; a starting pool holds `_pool_lock`. The shutdown/run_process race Codex recorded is real and pre-existing; retirement does not widen it.
+- Undo and dirty tracking (core/undo/history.py:106-124, 301-308): I walked ten checkpoint/coalesce/undo/redo sequences, including the two Codex cases, and found no false "saved".
+- Bulk commands: positions and z-order restore exactly. Child order for array, paste, split and duplicate matches the old per-item commands, so cut order is unchanged.
+- Crash recovery store: flock-based claim; the epoch check drops a write that a save made obsolete; write is temp + fsync + rename; restore keeps the original path only if the file stamp is unchanged; adoption order in `restore()` is correct against the autosaver's discard-on-saved.
+- Layered drag and rubber band invalidation, late-render generation checks, tile version checks, `take_apart` versus the clipboard (the clipboard holds dicts).
+
+=====================================================
+QUESTION 2: THE PROCESS
+=====================================================
+
+P1. Q2, high. The pixel proof does not cover the new drawing paths.
+- The standard stills use 2-6 mm vector shapes at zoom 8x or less (scripts/perf/ui_scaling.py:714-806, scaling_fixture.py). The per-shape tile pyramid only engages when a shape is larger than the view, so it never appears in a still.
+- The default mid-drag stills are single-step and drawn directly. The layered path appears only in the opt-in stepped shots, where 12,472 differing pixels were accepted.
+- That acceptance is honest about the cause (16.19 px rounded to 16), but it is a sub-pixel position rounding during the drag, not antialiasing only.
+- What "24/24 identical" proves: the old path was not disturbed for small vector shapes at rest. Not covered: rasters, text, large shapes, deep zoom, the pressure limit.
+
+P2. Q2, high. "Ruida job bytes identical" proves less than it reads.
+- The hash is taken after import and after edits that were undone, before group, paste, array and delete run (ui_scaling.py:2291-2296).
+- `undo_job_bytes` adds delete + undo and group + ungroup + undo only.
+- No hash covers the job after the rewritten paste, array, split, ungroup, redo or Add Cardinal Tabs.
+- My code read found the orders equal, but the process did not prove it. A forward-result hash per bulk action against the old code would be cheap.
+
+P3. Q2, medium. Measurement discipline.
+- Verdicts were given on single runs on a shared machine (load 2-5, monkey running) with margins under 10%.
+- The honest caveats are present, but a gate table should carry a median of at least five runs with spread, or say "unproven".
+- Good practice that I confirmed: back-to-back before/after per N, a cgroup cap, and raw numbers kept, including the misses and regressions.
+
+P4. Q2, medium. Verification of the final head is partial.
+- Benches, the 150 UI files and the hashes ran on 495119a79.
+- The two later fixes (history.py, recovery_offer.py) got core + doceditor and one UI file.
+- The monkey ran 27 commits earlier (F2).
+
+P5. Q2, medium. Some "fails before" probes fail by construction.
+- tests/ui_gtk/canvas/test_move_layers.py asserts on `s._view_tiles.layer_count` and `_budget_key`, which do not exist before P3-B; test_layered_drag_frame cannot even be collected. They prove the new structure exists, not that a behaviour was wrong. The verification should label them so.
+- The pool, recovery, undo, P5 and CX probes I looked at are behavioural.
+
+P6. Q2, medium. The bench fixture defines the result.
+- It has one document family. The owner's 33 GB case and the monkey's 1.9-2.6 GB peaks show that real imports behave differently.
+- No gate has a raster-heavy or large-shape document, and none runs at the 64 MB pressure limit.
+
+P7. Q2, low. Design selection was sound where both candidates were built and measured: P1 A vs B, and P3 A vs B, each decided on pixel exactness.
+- Weaker: the 2-thread render pool was adopted on single-run numbers, with the raster-starvation risk only recorded.
+- Weaker: the raygeo leak attribution explains the +22 MB in use but not the other roughly 39 MB of resident growth.
+- The Codex reviews were useful and their findings were handled or honestly recorded. They were static only, and the final one says so.
+
+=====================================================
+BEFORE SHIPPING
+=====================================================
+
+1. Explain seed 45: replay on the old code, profile, and fix or classify.
+2. Finish the monkey on the final head with recovery enabled, including the zoom and quit seeds.
+3. Run one real session on the 8 GB Mac: zoom sweep, File > New, drag with tabs, 64 MB pressure limit, and RSS after New.
+4. Make `idle_scheduler._dispatch` exception-safe (F5).
+5. Clear `_overlay_walk`, `_framing_boxes` and `_framing_selectable` on document change (F8).
+6. Stop tab handles invalidating move layers mid-drag (F7).
+7. Protect in-view entries in the render budget, or coarsen base and composite surfaces as the tiles do (F6).
+8. Delete the snapshot only on save or explicit Discard (F9).
+9. Re-measure the near-miss and regressed actions with at least five runs each: paste, drag ratio, nudge_repeat, layer_step_change, file_new.
+10. Report the File > New and nudge results as an open miss and a regression.
+
+=====================================================
+WHAT I WOULD HAVE DONE DIFFERENTLY
+=====================================================
+
+- Fix the gate definitions, thresholds, run counts and fixtures up front, including a raster document and a large-shape document, with median and spread rather than a single run.
+- Add stills that force each new path: deep zoom on a large shape, a stepped layered drag, the pressure limit.
+- Hash the job after every bulk action against the old code.
+- Run the monkey continuously on the integration head with recovery on, not once on a frozen earlier head.
+- Get a Mac measurement early (GitHub's hosted Mac runners would do for the allocator and pressure paths), since the target platform's allocator and renderer differ from everything that was measured.

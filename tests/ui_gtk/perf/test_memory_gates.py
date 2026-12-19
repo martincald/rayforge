@@ -25,7 +25,8 @@ raygeo 1.x). Their tests fail hard only past a ceiling just above what
 was measured when they were written, so that a regression is caught;
 between the ceiling and the owner's gate they report the miss, with the
 number, as an expected failure (XFAIL), and they pass once the gate is
-met.
+met. With SWIFTCUT_OWNER_GATES=1 a miss of the owner's gate fails
+instead (the release check: a green development run is not a met gate).
 
 They need a display (run them under scripts/with_xvfb.sh, one file at
 a time, like the other UI tests) and take minutes; pixi run test leaves
@@ -53,6 +54,17 @@ GATES = {
 #: File > New against the fresh start: a regression past these fails.
 #: Measured on fix/smooth-and-lean (P1-N): 1.32 x at 300, 1.83 x at 3000.
 NEW_RATIO_CEILING = {300: 1.45, 3000: 2.0}
+
+#: SWIFTCUT_OWNER_GATES=1: the owner's gates fail when missed, no XFAIL.
+OWNER_GATES = os.environ.get("SWIFTCUT_OWNER_GATES") == "1"
+
+
+def _owner_gate_missed(message: str) -> None:
+    if OWNER_GATES:
+        pytest.fail(message)
+    pytest.xfail(message)
+
+
 #: The scope's limit over the zoom gate: room to see a miss by how much,
 #: not to swap.
 CAP_FACTOR = 1.2
@@ -174,7 +186,7 @@ def test_memory_gates(n, tmp_path):
         if ratio > NEW_RATIO_CEILING[n]:
             misses.append(f"{text}, past the ceiling {NEW_RATIO_CEILING[n]}")
         elif ratio > new_ratio and not misses:
-            pytest.xfail(f"N={n}: owner's gate missed: {text}")
+            _owner_gate_missed(f"N={n}: owner's gate missed: {text}")
     assert not misses, f"N={n}: " + "; ".join(misses)
 
 
@@ -211,7 +223,7 @@ def test_no_growth_from_document_to_document(tmp_path):
     head = "3000 shapes, 4 x import and New: "
     assert not over_ceiling, head + "; ".join(over_ceiling)
     if misses:
-        pytest.xfail(head + "owner's gate missed: " + "; ".join(misses))
+        _owner_gate_missed(head + "owner's gate missed: " + "; ".join(misses))
 
 
 def test_auto_layout_tree_peak(tmp_path):
