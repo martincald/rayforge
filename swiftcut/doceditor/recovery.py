@@ -51,12 +51,13 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, BinaryIO, Protocol
+from typing import IO, TYPE_CHECKING, Any, Protocol
 
 from .. import __version__
 from ..core.item import reused_dicts
 
 if TYPE_CHECKING:
+    from ..core.doc import Doc
     from .editor import DocEditor
 
 logger = logging.getLogger(__name__)
@@ -208,7 +209,7 @@ class _Into:
     interpreter lock all the while).
     """
 
-    def __init__(self, stream: BinaryIO):
+    def __init__(self, stream: IO[bytes]):
         self._stream = stream
         self._pieces: list[str] = []
         self._size = 0
@@ -343,13 +344,16 @@ class SlicedCapture:
         clock: Callable[[], float] = time.perf_counter,
     ):
         self._editor = editor
-        self._doc = doc = editor.doc
+        self._doc: Doc | None = editor.doc
+        doc = editor.doc
         self._budget = SLICE_S if budget_s is None else budget_s
         self._max_restarts = (
             MAX_RESTARTS if max_restarts is None else max_restarts
         )
         self._clock = clock
+        #: The frozen document and its meta, until the caller takes it.
         self.result: tuple[Any, dict[str, Any]] | None = None
+        self.complete = False
         self.abandoned = False
         self.restarts = 0
         self.slices = 0
@@ -371,7 +375,7 @@ class SlicedCapture:
 
     @property
     def done(self) -> bool:
-        return self.result is not None or self.abandoned
+        return self.complete or self.abandoned
 
     def _on_change(self, sender=None, **kwargs) -> None:
         self._stale = True
@@ -386,6 +390,7 @@ class SlicedCapture:
         """One unit of the walk per next(); the document's last."""
         memo = self._memo
         doc = self._doc
+        assert doc is not None
         for asset in doc.get_all_assets():
             memo[id(asset)] = (asset, _freeze_asset(asset))
             yield
@@ -415,6 +420,7 @@ class SlicedCapture:
                     if self._clock() >= deadline:
                         return False
             self.result = (self._frozen, self._meta())
+            self.complete = True
             self.close()
             return True
         finally:
@@ -439,6 +445,8 @@ class SlicedCapture:
         self._signals = []
         self._memo = {}
         self._units = iter(())
+        self._frozen = None
+        self._doc = None
 
 
 def capture(editor: DocEditor) -> tuple[Any, dict[str, Any]]:
@@ -823,10 +831,13 @@ class Autosaver:
             return True
         self._capture = None
         self.last_capture = capture
-        if capture.result is not None:
+        if capture.complete:
             # No change since the capture (re)started: it has them all.
+            # The writer holds the frozen copy from here, alone.
+            result, capture.result = capture.result, None
+            assert result is not None
             self._pending_since = None
-            self._write(*capture.result)
+            self._write(*result)
         # Given up (the document kept changing): still due, the next
         # tick tries again.
         return False

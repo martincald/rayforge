@@ -7,6 +7,7 @@ session's lock file (the OS lock goes with it, as when a process dies),
 and for real by a child process that ends with os._exit.
 """
 
+import gc
 import hashlib
 import json
 import os
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import threading
 import tracemalloc
+import weakref
 import zipfile
 from pathlib import Path
 
@@ -861,7 +863,7 @@ async def test_a_change_between_two_slices_starts_the_capture_over(
     while slices[0]():
         pass
     autosaver.wait()
-    assert capture.restarts == 1 and capture.result is not None
+    assert capture.restarts == 1 and capture.complete
     assert _project(store.snapshot_path) == json.loads(project_json(doc))
     autosaver.stop()
     store.finish()
@@ -944,6 +946,42 @@ async def test_a_dropped_capture_leaves_the_next_one_alone(
     assert _project(store.snapshot_path) == json.loads(
         project_json(doc_editor.doc)
     )
+    autosaver.stop()
+    store.finish()
+
+
+@pytest.mark.asyncio
+async def test_a_written_snapshot_keeps_nothing_alive(
+    doc_editor, directory, monkeypatch
+):
+    """
+    Neither its frozen copy nor the document (which the editor's step
+    commands keep alive anyway, for now: not recovery's to drop).
+    """
+    _add(doc_editor, "a")
+    store = recovery.RecoveryStore(directory)
+    written = []
+    real_write = store.write
+
+    def write(frozen, meta, epoch):
+        written.append(weakref.ref(frozen))
+        return real_write(frozen, meta, epoch)
+
+    monkeypatch.setattr(store, "write", write)
+    slices = []
+    autosaver = recovery.Autosaver(doc_editor, store, schedule=slices.append)
+    capture = autosaver.begin_snapshot()
+    assert capture is not None
+    while slices[0]():
+        pass
+    autosaver.wait()
+    assert capture.complete and len(written) == 1
+    old = doc_editor.doc
+    doc_editor.set_doc(Doc())
+    gc.collect()
+    assert written[0]() is None
+    assert autosaver.last_capture is capture
+    assert not any(v is old for v in vars(capture).values())
     autosaver.stop()
     store.finish()
 

@@ -138,7 +138,7 @@ def main():
         captured = time.perf_counter()
         # done is set a moment before the write is queued: wait for the
         # file, not for the (still idle) writer.
-        while capture.result is not None and written_at(store) == before:
+        while capture.complete and written_at(store) == before:
             time.sleep(0.002)
         written = time.perf_counter()
         time.sleep(0.25)
@@ -152,7 +152,7 @@ def main():
                 "slices": capture.slices,
                 "longest_slice_ms": round(capture.longest_slice_s * 1000, 1),
                 "restarts": capture.restarts,
-                "written": capture.result is not None,
+                "written": capture.complete,
                 "capture_wall_ms": round((captured - start) * 1000, 1),
                 "write_ms": round((written - start) * 1000, 1),
                 "stall_ms": round(longest_gap(start, end), 1),
