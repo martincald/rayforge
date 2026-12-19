@@ -782,6 +782,56 @@ def take_shots(directory):
     save_canvas_png(directory / "6_mid_drag_all.png")
 
 
+def take_tab_shots(directory):
+    """
+    $PERF_TAB_SHOT_DIR: after the import, Add Cardinal Tabs on every
+    shape, then PNGs of the canvas with the 4N tab handles in view: at
+    fit; zoomed 3x about the middle; there, with the 20 shapes nearest
+    the middle moved and turned; back at fit; then the run ends. For a
+    before/after comparison of the handles as drawn after a zoom and
+    after their shapes move.
+    """
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    fit()
+    select_everything()
+    on_main(act("add-tabs-cardinal"))
+    settle_quietly()
+    deselect()
+    time.sleep(0.5)
+    save_canvas_png(directory / "t1_fit.png")
+
+    def zoom_on_middle():
+        cx, cy = surface.get_width() / 2.0, surface.get_height() / 2.0
+        surface._zoom_about_point_live(cx, cy, 3.0)
+
+    on_main(zoom_on_middle)
+    settle_quietly()
+    time.sleep(0.5)
+    save_canvas_png(directory / "t2_zoom3.png")
+
+    def move_and_turn():
+        cx, cy = surface.get_width() / 2.0, surface.get_height() / 2.0
+
+        def far(elem):
+            x, y = screen_center(elem)
+            return (x - cx) ** 2 + (y - cy) ** 2
+
+        elems = sorted(surface.find_by_type(WorkPieceElement), key=far)
+        for elem in elems[:20]:
+            x, y = elem.data.pos
+            elem.data.pos = (x + 3.0, y + 2.0)
+            elem.data.angle = elem.data.angle + 30.0
+
+    on_main(move_and_turn)
+    settle_quietly()
+    time.sleep(0.5)
+    save_canvas_png(directory / "t3_moved_turned.png")
+    fit()
+    time.sleep(0.5)
+    save_canvas_png(directory / "t4_fit_again.png")
+
+
 def profile_draws():
     """
     $PERF_PROFILE_DRAW=<file>: cProfile of the canvas's draw_frame over
@@ -2104,6 +2154,10 @@ def main():
     shot_dir = os.environ.get("PERF_SHOT_DIR")
     if shot_dir:
         take_shots(shot_dir)
+        return
+    tab_shot_dir = os.environ.get("PERF_TAB_SHOT_DIR")
+    if tab_shot_dir:
+        take_tab_shots(tab_shot_dir)
         return
     on_main(lambda: surface.set_zoom(1.0))
     settle_quietly()
