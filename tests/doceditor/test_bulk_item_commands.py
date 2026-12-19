@@ -309,28 +309,32 @@ async def test_split_then_undo_puts_the_shapes_back_in_place(doc_editor):
 async def test_ungroup_of_500_pieces_sends_a_bounded_number_of_signals(
     doc_editor,
 ):
-    """The three ways to ungroup hundreds of pieces: an ItemGroup of
-    500, a Group container of 500, a shape of 500 paths. Each sends a
-    fixed number of structure signals, whatever the count."""
+    """The three ways to ungroup hundreds of pieces (monkey seed 44
+    hung in one): an ItemGroup of 500, 20 Group containers of 25 and
+    20 shapes of 25 paths. Each sends a fixed number of structure
+    signals (one removal and one addition per layer, and the same at
+    the document), whatever the count; base sent one `updated` of the
+    layer per container or shape."""
     doc = doc_editor.doc
     layer = doc.active_layer
     loose = [_square(i % 50, i // 50, f"l{i}") for i in range(500)]
     layer.add_children(loose)
     group = doc_editor.group.group_items(loose)
-    box = Group(name="box")
-    layer.add_child(box)
-    box.add_children(
-        [_square(i % 50, 20 + i // 50, f"b{i}") for i in range(500)]
-    )
-    shape = _many_paths(500)
-    layer.add_child(shape)
+    boxes = []
+    for b in range(20):
+        box = Group(name=f"box{b}")
+        layer.add_child(box)
+        box.add_children([_square(k, 20 + b, f"b{b}.{k}") for k in range(25)])
+        boxes.append(box)
+    shapes = [_many_paths(25, f"paths{k}") for k in range(20)]
+    layer.add_children(shapes)
     doc_editor.history_manager.clear()
     changes = []
     doc.item_groups.changed.connect(
         lambda sender: changes.append(sender), weak=False
     )
 
-    for target in ([loose[0]], [box], [shape]):
+    for target in ([loose[0]], boxes, shapes):
         sent = _Announcements(doc)
         changes.clear()
         freed = doc_editor.group.ungroup_items(target)
@@ -504,3 +508,40 @@ async def test_a_shape_listed_twice_is_split_once(doc_editor):
 
     assert len(pieces) == 4
     assert layer.get_content_items() == pieces
+
+
+@pytest.mark.asyncio
+async def test_each_action_is_one_named_undo_step(doc_editor):
+    """One step per action, named as before: the transaction's name
+    goes to its single command as it went to the composite."""
+    _document(doc_editor)
+    history = doc_editor.history_manager
+    items = _content(doc_editor.doc)
+
+    def step(action, name):
+        depth = len(history.undo_stack)
+        action()
+        assert len(history.undo_stack) == depth + 1
+        assert history.undo_stack[-1].name == name
+
+    step(lambda: doc_editor.edit.remove_items(items[:1]), "Remove item(s)")
+    step(lambda: doc_editor.edit.remove_items(items[1:9]), "Remove item(s)")
+    step(lambda: doc_editor.edit.cut_items(items[9:12]), "Cut item(s)")
+    step(doc_editor.edit.paste_items, "Paste item(s)")
+    step(
+        lambda: doc_editor.edit.duplicate_items(items[40:43]),
+        "Duplicate item(s)",
+    )
+    params = ArrayParams(
+        mode=ArrayMode.GRID,
+        grid=GridArrayParams(
+            rows=2, cols=2, col_spacing_mm=1.0, row_spacing_mm=1.0
+        ),
+    )
+    step(
+        lambda: doc_editor.array.create_array(items[50:52], params),
+        "Create Array",
+    )
+    shape = _many_paths(5)
+    doc_editor.doc.active_layer.add_child(shape)
+    step(lambda: doc_editor.group.ungroup_items([shape]), "Ungroup")
