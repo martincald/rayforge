@@ -31,8 +31,7 @@ class ProjectCmd:
         The callback will be called with the response: 'save', 'discard',
         or 'cancel'.
         """
-        dialog = Adw.MessageDialog(
-            transient_for=self._win,
+        dialog = Adw.AlertDialog(
             heading=_("Unsaved Changes"),
             body=_(
                 "The current project has unsaved changes. "
@@ -52,11 +51,10 @@ class ProjectCmd:
         )
 
         def on_response(d, response_id):
-            d.destroy()
             callback(response_id)
 
         dialog.connect("response", on_response)
-        dialog.present()
+        dialog.present(self._win)
 
     def on_new_project(self, action, param):
         """Action handler for creating a new project."""

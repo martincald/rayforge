@@ -67,7 +67,7 @@ def _start_interactive_import(
 
     # Use weak=False to prevent the handler from being garbage collected.
     import_dialog.response.connect(on_dialog_response, weak=False)
-    import_dialog.present()
+    import_dialog.present(win)
 
 
 def _on_import_dialog_response(
@@ -227,9 +227,7 @@ def ask_scale_to_fit(
     bed is scaled to fit or cancelled. Returns at once; the answer
     follows the dialog's response.
     """
-    dialog = Adw.MessageDialog(
-        transient_for=win,
-        modal=True,
+    dialog = Adw.AlertDialog(
         heading=_("Larger Than the Bed"),
         body=_(
             "{name} is {width:.0f} x {height:.0f} mm, larger than the "
@@ -249,7 +247,7 @@ def ask_scale_to_fit(
     dialog.connect(
         "response", lambda _dialog, response: answer(response == "scale")
     )
-    dialog.present()
+    dialog.present(win)
 
 
 def _on_file_selected(dialog, result, user_data):
@@ -379,9 +377,7 @@ def import_multiple_files_at_position(
         file_names += f" and {file_count - 3} more"
 
     # Show batch tracing configuration dialog
-    dialog = Adw.MessageDialog(
-        transient_for=win,
-        modal=True,
+    dialog = Adw.AlertDialog(
         heading=_("Batch Import {file_count} Images").format(
             file_count=file_count
         ),
@@ -404,7 +400,7 @@ def import_multiple_files_at_position(
         position_mm,
         win,
     )
-    dialog.present()
+    dialog.present(win)
 
     # Hide properties widget
     win.item_revealer.set_reveal_child(False)
@@ -468,4 +464,4 @@ def start_reimport(
             )
 
     dialog.response.connect(on_response, weak=False)
-    dialog.present()
+    dialog.present(win)

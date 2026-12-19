@@ -1,0 +1,2494 @@
+{
+ "rounds": 60,
+ "failed": 0,
+ "results": [
+  {
+   "round": 0,
+   "entry": "action",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "chooser": [
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    }
+   ],
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 1,
+   "entry": "chooser-callback",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 2,
+   "entry": "drop",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 3,
+   "entry": "action",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "chooser": [
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    }
+   ],
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 4,
+   "entry": "chooser-callback",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 5,
+   "entry": "drop",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 6,
+   "entry": "action",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "chooser": [
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    }
+   ],
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 7,
+   "entry": "chooser-callback",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 8,
+   "entry": "drop",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 9,
+   "entry": "action",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "chooser": [
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    }
+   ],
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 10,
+   "entry": "chooser-callback",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 11,
+   "entry": "drop",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 12,
+   "entry": "action",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "chooser": [
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    }
+   ],
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 13,
+   "entry": "chooser-callback",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 14,
+   "entry": "drop",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 15,
+   "entry": "action",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "chooser": [
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    }
+   ],
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 16,
+   "entry": "chooser-callback",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 17,
+   "entry": "drop",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 18,
+   "entry": "action",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "chooser": [
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    }
+   ],
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 19,
+   "entry": "chooser-callback",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 20,
+   "entry": "drop",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 21,
+   "entry": "action",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "chooser": [
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    }
+   ],
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 22,
+   "entry": "chooser-callback",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 23,
+   "entry": "drop",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 24,
+   "entry": "action",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "chooser": [
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    }
+   ],
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 25,
+   "entry": "chooser-callback",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 26,
+   "entry": "drop",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 27,
+   "entry": "action",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "chooser": [
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    }
+   ],
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 28,
+   "entry": "chooser-callback",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 29,
+   "entry": "drop",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 30,
+   "entry": "action",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "chooser": [
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    }
+   ],
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 31,
+   "entry": "chooser-callback",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 32,
+   "entry": "drop",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 33,
+   "entry": "action",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "chooser": [
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    }
+   ],
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 34,
+   "entry": "chooser-callback",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 35,
+   "entry": "drop",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 36,
+   "entry": "action",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "chooser": [
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    }
+   ],
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 37,
+   "entry": "chooser-callback",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 38,
+   "entry": "drop",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 39,
+   "entry": "action",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "chooser": [
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    }
+   ],
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 40,
+   "entry": "chooser-callback",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 41,
+   "entry": "drop",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 42,
+   "entry": "action",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "chooser": [
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    }
+   ],
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 43,
+   "entry": "chooser-callback",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 44,
+   "entry": "drop",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 45,
+   "entry": "action",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "chooser": [
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    }
+   ],
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 46,
+   "entry": "chooser-callback",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 47,
+   "entry": "drop",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 48,
+   "entry": "action",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "chooser": [
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    }
+   ],
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 49,
+   "entry": "chooser-callback",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 50,
+   "entry": "drop",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 51,
+   "entry": "action",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "chooser": [
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    }
+   ],
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 52,
+   "entry": "chooser-callback",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 53,
+   "entry": "drop",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 54,
+   "entry": "action",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "chooser": [
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    }
+   ],
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 55,
+   "entry": "chooser-callback",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 56,
+   "entry": "drop",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 57,
+   "entry": "action",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "chooser": [
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    },
+    {
+     "type": "FileChooserDialog",
+     "transient_ok": false,
+     "modal": false,
+     "mapped": false
+    }
+   ],
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 58,
+   "entry": "chooser-callback",
+   "toggle_while_open": false,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  },
+  {
+   "round": 59,
+   "entry": "drop",
+   "toggle_while_open": true,
+   "fullscreen": true,
+   "dialog_appeared": true,
+   "dialog_before": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_after_toggle": {
+    "mapped": true,
+    "transient_ok": true,
+    "modal": true,
+    "size": [
+     1090,
+     790
+    ],
+    "fits_monitor": true
+   },
+   "dialog_closed": true,
+   "main_mapped": true,
+   "main_fullscreen": true,
+   "main_visible": true,
+   "shapes": 1,
+   "shapes_inside": 1,
+   "canvas_size": [
+    1578,
+    639
+   ],
+   "ok": true
+  }
+ ]
+}

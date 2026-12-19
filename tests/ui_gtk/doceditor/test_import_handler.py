@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
-from gi.repository import Adw, Gio, Gtk
+from gi.repository import Adw, Gio
 from raygeo.geo import Matrix
 
 from swiftcut.core.vectorization_spec import PassthroughSpec
@@ -283,14 +283,6 @@ def test_a_reimport_takes_the_import_as_choice_without_using_it():
     )
 
 
-def _message_dialogs():
-    return [
-        window
-        for window in Gtk.Window.list_toplevels()
-        if isinstance(window, Adw.MessageDialog)
-    ]
-
-
 @pytest.mark.ui
 @pytest.mark.parametrize(
     "response, scale", [("scale", True), ("cancel", False)]
@@ -299,14 +291,17 @@ def test_oversize_dialog_answers_scale_or_cancel(response, scale):
     """The dialog offers Scale to fit and Cancel; closing it cancels.
     It returns at once and answers on the response."""
     answers = []
+    parent = Adw.Window()
+    parent.present()
     import_handler.ask_scale_to_fit(
-        None,
+        parent,
         Path("big.svg"),
         (2000.0, 1000.0),
         (1400.0, 900.0),
         answers.append,
     )
-    (dialog,) = _message_dialogs()
+    dialog = parent.get_visible_dialog()
+    assert isinstance(dialog, Adw.AlertDialog)
     try:
         assert answers == []
         assert dialog.has_response("scale")
@@ -315,8 +310,9 @@ def test_oversize_dialog_answers_scale_or_cancel(response, scale):
         assert "2000 x 1000 mm" in dialog.get_body()
         assert "1400 x 900 mm" in dialog.get_body()
 
-        dialog.response(response)
+        dialog.emit("response", response)
 
         assert answers == [scale]
     finally:
-        dialog.destroy()
+        dialog.force_close()
+        parent.destroy()
