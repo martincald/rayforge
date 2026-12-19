@@ -275,6 +275,11 @@ def main():
     gi.require_version("Adw", "1")
     from gi.repository import Adw, Gio, GLib, Gtk
 
+    # SWIFTCUT_DEBUG_THREADS=1: report widgets used off the main thread.
+    from swiftcut.shared.util import thread_guard
+
+    thread_guard.install()
+
     if os.environ.get("SNAP"):
         settings = Gtk.Settings.get_default()
         if settings:
