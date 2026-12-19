@@ -136,3 +136,30 @@ def test_a_move_into_a_hidden_layer_says_so(win):
 
     assert wp.layer is doc.layers[0]
     assert messages == []
+
+
+def test_a_whole_group_is_titled_group_not_multiple_items(win):
+    doc = win.doc_editor.doc
+    wps = [_square(win, doc.layers[0], (10 + 30 * i, 10)) for i in range(3)]
+    win.surface.select_items(wps)
+    _iterate()
+    assert (
+        win.item_props_widget._main_expander.title_label.get_text()
+        == "Multiple Items"
+    )
+
+    win.doc_editor.group.group_items(wps[:2])
+    win.surface.select_items(wps[:2])
+    _iterate()
+    assert (
+        win.item_props_widget._main_expander.title_label.get_text()
+        == "Group Properties"
+    )
+
+    # Part of a group, or a group and a stranger, is still a mix.
+    win.surface.select_items(wps)
+    _iterate()
+    assert (
+        win.item_props_widget._main_expander.title_label.get_text()
+        == "Multiple Items"
+    )

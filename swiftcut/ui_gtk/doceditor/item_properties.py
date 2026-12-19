@@ -9,6 +9,7 @@ from raygeo.geo import Matrix
 from ...context import get_context
 from ...core.group import Group
 from ...core.item import DocItem
+from ...core.item_group import ItemGroup
 from ...core.stock import StockItem
 from ...core.workpiece import WorkPiece
 from ..layout import (
@@ -285,10 +286,22 @@ class DocItemPropertiesWidget(Gtk.Box):
                 provider.update_widgets(self.editor, self.items)
                 expander.set_subtitle(provider.group_subtitle)
 
+    def _is_one_whole_group(self) -> bool:
+        """The selection is every item of one group, and nothing else."""
+        groups = self.editor.doc.item_groups
+        units = groups.units(self.items)
+        if len(units) != 1 or not isinstance(units[0], ItemGroup):
+            return False
+        return len(groups.items_of(units[0])) == len(self.items)
+
     def _update_title(self, item: DocItem):
         """Sets the main title of the expander based on selection."""
         if len(self.items) > 1:
-            self._main_expander.set_title(_("Multiple Items"))
+            self._main_expander.set_title(
+                _("Group Properties")
+                if self._is_one_whole_group()
+                else _("Multiple Items")
+            )
         elif isinstance(item, StockItem):
             self._main_expander.set_title(_("Stock Properties"))
         elif isinstance(item, WorkPiece):
