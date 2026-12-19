@@ -494,3 +494,6 @@ class WorkflowRow(Gtk.Box):
     def do_destroy(self):
         self._disconnect_machine()
         self._disconnect_workflow()
+        # The action's handler is a method of the row: a cycle through
+        # C that kept the row, its layer and its document alive.
+        self.insert_action_group("step", None)

@@ -17,6 +17,20 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def remove_children(element: "CanvasElement") -> None:
+    """
+    Tears down the children of an element that leaves the canvas for
+    good. Each child holds signal connections of its own, and a
+    WorkPieceElement an ops-cache registry entry: left in place, they
+    kept the shapes of a removed layer or group, their models and
+    their buffers alive for the rest of the session.
+    """
+    children = element.children[:]
+    element.children.clear()
+    for child in children:
+        child.remove()
+
+
 class GroupElement(ShrinkWrapGroup):
     """
     A CanvasElement that represents a Group data model.
@@ -67,6 +81,7 @@ class GroupElement(ShrinkWrapGroup):
         self.data.descendant_added.disconnect(self.sync_with_model)
         self.data.descendant_removed.disconnect(self.sync_with_model)
         super().remove()
+        remove_children(self)
 
     def set_ops_visibility(self, step_uid: str, visible: bool):
         """

@@ -214,13 +214,26 @@ class ActionManager:
         self._layout_shortcuts: list[Gtk.Shortcut] = []
         # A convenient alias to the central controller
         self.editor = self.win.doc_editor
-        self.doc = self.editor.doc
-
-        # Connect to doc signals to update action states
-        self.doc.descendant_added.connect(self.update_action_states)
-        self.doc.descendant_removed.connect(self.update_action_states)
+        # The document whose signals are connected: File > New and Open
+        # replace it (it used to stay connected, and alive, for good).
+        self._doc = None
+        self._follow_doc()
+        self.editor.document_changed.connect(self._follow_doc)
         self.win.surface.selection_changed.connect(self.update_action_states)
         self.win.surface.context_changed.connect(self.update_action_states)
+
+    @property
+    def doc(self):
+        return self.editor.doc
+
+    def _follow_doc(self, sender=None, **kwargs):
+        """Connects the editor's current document's signals."""
+        if self._doc is not None:
+            self._doc.descendant_added.disconnect(self.update_action_states)
+            self._doc.descendant_removed.disconnect(self.update_action_states)
+        self._doc = self.editor.doc
+        self._doc.descendant_added.connect(self.update_action_states)
+        self._doc.descendant_removed.connect(self.update_action_states)
 
     def register_actions(self):
         """Creates all Gio.SimpleActions and adds them to the window."""

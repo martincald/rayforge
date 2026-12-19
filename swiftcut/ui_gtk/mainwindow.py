@@ -1353,8 +1353,10 @@ class MainWindow(Adw.ApplicationWindow):
         # Update child views to point to the new document
         self.bottom_panel.set_doc(new_doc)
 
-        # Initialize new document
-        self._initialize_document()
+        # No default step here: the step commands used to hold the
+        # first document, so this added nothing to a new or opened one;
+        # now that they follow the editor it would change what Open
+        # cuts. Startup still adds it.
 
         # Check for missing step types and show dialog if needed
         missing_types = new_doc.missing_step_types

@@ -25,8 +25,13 @@ class StepCmd:
 
     def __init__(self, editor: DocEditor):
         self._editor = editor
-        self._doc = editor.doc
         self._context = editor.context
+
+    @property
+    def _doc(self):
+        # The editor's current document: a copy taken here kept the
+        # first one alive after File > New and Open.
+        return self._editor.doc
 
     def set_step_param(
         self,

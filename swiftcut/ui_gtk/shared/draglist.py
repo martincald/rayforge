@@ -109,7 +109,11 @@ class DragListBox(Gtk.ListBox):
         # Allow MOVE for reordering and COPY for dragging content out
         # (e.g. to canvas)
         drag_source.set_actions(Gdk.DragAction.MOVE | Gdk.DragAction.COPY)
-        drag_source.connect("prepare", self.on_drag_prepare, row)
+        # The row is the source's widget: passed along as user data it
+        # made a cycle through C (row, controller, closure, row) that
+        # Python's collector cannot see, and every removed row (with
+        # its content) lived on.
+        drag_source.connect("prepare", self.on_drag_prepare)
         drag_source.connect("drag-end", self.on_drag_end)
         # Attach the drag source to the entire row. Clicks on interactive
         # children (buttons, entries) are consumed by them and won't
@@ -130,7 +134,8 @@ class DragListBox(Gtk.ListBox):
             row.remove_css_class("drop-below")
             row = row.get_next_sibling()
 
-    def on_drag_prepare(self, source, x, y, row):
+    def on_drag_prepare(self, source, x, y):
+        row = source.get_widget()
         snapshot = Gtk.Snapshot()
         row.do_snapshot(row, snapshot)
         paintable = snapshot.to_paintable()
