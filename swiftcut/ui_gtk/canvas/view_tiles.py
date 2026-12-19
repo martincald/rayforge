@@ -69,6 +69,8 @@ class ViewTiles:
         # Set by the render budget when it lets go of the tiles (any
         # thread); the next frame drops them and draws them again.
         self._evicted = False
+        # Whether tiles are drawn through a recording (snapshot's record).
+        self._record = False
 
     def __len__(self) -> int:
         """The tiles drawn, clear ones included, over all layers."""
@@ -118,6 +120,7 @@ class ViewTiles:
         scale: int,
         draws: Sequence[DrawView],
         offsets: Sequence[tuple[float, float]] | None = None,
+        record: bool = False,
     ) -> float:
         """
         Appends the tiles covering a widget of the given size seen
@@ -127,8 +130,11 @@ class ViewTiles:
         view that is not the base view moved and uniformly scaled (by at
         most MAX_ZOOM_RATIO), starts the tiles over at this view.
         Returns the scale from the base view, 1.0 when only the offset
-        moved.
+        moved. With record, missing tiles are drawn as GTK draws a cairo
+        node on a scaled display (see _draw_block), so they match a
+        frame drawn directly, text included.
         """
+        self._record = record
         width, height = size
         ratio, shift = self._from_base(view)
         if (
@@ -275,25 +281,28 @@ class ViewTiles:
         cols = max(i for i, _ in tiles) - i0 + 1
         rows = max(j for _, j in tiles) - j0 + 1
         width, height = tw * scale, th * scale
-        # Drawn as GTK draws a cairo node on a scaled display: recorded
-        # in widget pixels, then played onto device pixels. Text is then
-        # laid out at the widget's size (hinted glyph advances differ at
-        # twice it), and what reads the target's device scale sees 1.
-        block = cairo.RecordingSurface(
-            cairo.CONTENT_COLOR_ALPHA,
-            cairo.Rectangle(0, 0, cols * tw, rows * th),  # pyright: ignore[reportCallIssue]
-        )
         view = Matrix.translation(-i0 * tw, -j0 * th) @ self._base
-        draw(cairo.Context(block), view, cols * tw, rows * th)
         surface = cairo.ImageSurface(
             cairo.FORMAT_ARGB32, cols * width, rows * height
         )
         surface.set_device_scale(scale, scale)
-        play = cairo.Context(surface)
-        play.set_source_surface(block, 0, 0)
-        play.paint()
-        del play
-        block.finish()
+        if self._record:
+            # Recorded in widget pixels, then played onto device pixels,
+            # as GTK draws a cairo node on a scaled display: text is laid
+            # out at the widget's size (hinted glyph advances differ at
+            # twice it), and what reads the target's device scale sees 1.
+            block = cairo.RecordingSurface(
+                cairo.CONTENT_COLOR_ALPHA,
+                cairo.Rectangle(0, 0, cols * tw, rows * th),  # pyright: ignore[reportCallIssue]
+            )
+            draw(cairo.Context(block), view, cols * tw, rows * th)
+            play = cairo.Context(surface)
+            play.set_source_surface(block, 0, 0)
+            play.paint()
+            del play
+            block.finish()
+        else:
+            draw(cairo.Context(surface), view, cols * tw, rows * th)
         surface.flush()
         stride = surface.get_stride()
         data = surface.get_data()

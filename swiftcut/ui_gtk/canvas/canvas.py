@@ -681,8 +681,17 @@ class Canvas(Gtk.DrawingArea):
                 )
             )
             offsets.append(moved)
+        # Recorded, as a drag frame drawn directly is: text and all
+        # then match it.
         self._view_tiles.snapshot(
-            snapshot, tiles_key, view, (width, height), scale, draws, offsets
+            snapshot,
+            tiles_key,
+            view,
+            (width, height),
+            scale,
+            draws,
+            offsets,
+            record=True,
         )
         self._touch_layered()
         self._append_overlays(snapshot, width, height, move=True)
@@ -751,6 +760,7 @@ class Canvas(Gtk.DrawingArea):
             (width, height),
             scale,
             [self._draw_content_only],
+            record=True,
         )
         if ratio != 1.0:
             self._schedule_view_settle()
