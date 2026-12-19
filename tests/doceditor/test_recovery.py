@@ -26,6 +26,7 @@ import pytest
 from swiftcut.core.doc import Doc
 from swiftcut.core.group import Group
 from swiftcut.core.source_asset import SourceAsset
+from swiftcut.core.undo.property_cmd import ChangePropertyCommand
 from swiftcut.core.workpiece import WorkPiece
 from swiftcut.doceditor import recovery
 from swiftcut.doceditor.file_cmd import project_json
@@ -858,6 +859,16 @@ def _outside_history(doc) -> None:
     _editors[-1].mark_as_unsaved()
 
 
+def _rename_asset(doc) -> None:
+    """As the app edits an asset: a command, the setter sends nothing."""
+    asset = doc.get_all_assets()[0]
+    doc.history_manager.execute(
+        ChangePropertyCommand(
+            target=asset, property_name="name", new_value="renamed"
+        )
+    )
+
+
 def _add_asset(doc) -> None:
     doc.add_asset(
         SourceAsset(
@@ -889,6 +900,7 @@ MUTATIONS = {
         [doc.children[1], doc.children[0], *doc.children[2:]]
     ),
     "asset add": _add_asset,
+    "asset by a command": lambda doc: _rename_asset(doc),
     "outside the history": lambda doc: _outside_history(doc),
     "step change": lambda doc: (
         doc.layers[0].workflow.children[0].set_cut_speed(1234)
