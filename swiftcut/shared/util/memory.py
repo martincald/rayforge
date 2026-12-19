@@ -118,6 +118,9 @@ def take_apart(root: Any) -> Iterator[None]:
         del item, parent
         if n % TAKE_APART_STEP == 0:
             yield
+    # The root (the Doc) is in cycles of its own as well (its history's
+    # batch hook, its item groups): they go with its attributes.
+    vars(root).clear()
 
 
 _queue: deque[Iterator[None]] = deque()
