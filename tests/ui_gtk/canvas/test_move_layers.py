@@ -354,3 +354,45 @@ def test_a_layered_group_move_sets_the_transforms_apply_move_sets(
         ]
 
     assert drag(True) == drag(False)
+
+
+def test_elements_taken_away_after_a_drag_and_a_band_are_freed(
+    world_surface_factory,
+):
+    """
+    Fable review: the overlay walk and the rubber band's hit boxes kept
+    strong lists of every element until the next drag or band, so after
+    File > New or Open the old document's elements (and their models'
+    caches) stayed reachable. The content changing lets them go.
+    """
+    import gc
+    import weakref
+
+    s = world_surface_factory(widget_w=WIDGET[0], widget_h=WIDGET[1])
+    s.get_scale_factor = lambda: SCALE
+    elems = [
+        CanvasElement(30.0, 40.0, 50.0, 25.0, background=(1, 0, 0, 1)),
+        CanvasElement(50.0, 45.0, 30.0, 30.0, background=(0, 0, 1, 0.7)),
+        CanvasElement(65.0, 50.0, 25.0, 40.0, background=(0, 1, 0, 0.6)),
+    ]
+    for elem in elems:
+        s.add(elem)
+    _select(s, elems[1])
+    gesture, _last = _drag(s, elems[1], [(6, 4), (12, 8)])
+    s.on_drag_end(gesture, 12, 8)
+    _frame(s)
+    _select(s)
+    band = _press(s, 10.0, 10.0)
+    s.on_mouse_drag(band, 40.0, 40.0)
+    _frame(s)
+    s.on_drag_end(band, 40.0, 40.0)
+    _frame(s)
+    refs = [weakref.ref(e) for e in elems]
+
+    for elem in elems:
+        elem.remove()
+    del elem, elems, gesture, band, _last
+    _frame(s)
+    gc.collect()
+
+    assert [r() for r in refs] == [None, None, None]

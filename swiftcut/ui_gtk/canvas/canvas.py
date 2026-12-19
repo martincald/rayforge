@@ -365,6 +365,12 @@ class Canvas(Gtk.DrawingArea):
             # view tiles, which show the content as of the last bump.)
             self._coalesce_pending = False
             self._content_version += 1
+            # Kept for one content version only: let go of the elements
+            # now, or a document replaced after a drag or a rubber band
+            # stays reachable until the next one.
+            self._overlay_walk = None
+            self._framing_boxes = None
+            self._framing_selectable = set()
         super().queue_draw()
 
     #: Shortest time between two redraws asked for by background results.
