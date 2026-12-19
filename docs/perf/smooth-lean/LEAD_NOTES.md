@@ -199,3 +199,34 @@ to 4.7 ms, so 9.6 at 3000 is 2.0x by frame time although both hold the
   documents untitled, so they now meet it. The new `then` callback makes
   each a few lines. Cost of finding 8's cleanup (O(wp x steps) per layer/
   group removal batch) not measured at 3000+.
+
+## P2-R accepted and merged (9217377b9)
+- Add Cardinal Tabs (all selected): base 19.0-19.6 s at 1000 (189 s at
+  3000, quadratic, 1 undo step per shape) -> call 248-255 ms, stall
+  471-520 ms at 1000; 712-777 / 1413-1593 ms at 3000; 1 undo step. The
+  rest is canvas frames drawing 4N tab handles (update_transform matrix
+  inversion + path per handle per frame): repeats on every frame while
+  handles are visible. Seed 61 zoom profile: base 2 hang findings, head
+  0 (agent run).
+- Stall table (agent, shared machine, median of 2, base 6a3e0bbbc vs
+  branch, back to back): import 472/559 -> 125/227; group 90/176 ->
+  41/144; ungroup 66/248 -> 55/148; paste_100 72/245 -> 83/251; array
+  291/609 -> 140/302; delete 59/177 -> 58/191; undo 347/596 -> 101/236;
+  redo 61/161 -> 54/158; load_ryp 261/581 -> 258/517 (1000/3000).
+  Missed: array 1000 and 3000, paste 3000 (251), undo 1000 (101),
+  load_ryp 3000. Attribution: canvas frame in do_snapshot over all
+  elements (P3 files), pipeline threads holding the GIL, load = doc
+  switch in one go on the main thread (surface.update_from_doc).
+- Pool cap 22 -> 2 threads: largest single cause (import 560 -> 104 at
+  1000 in agent single runs). Risk: raster-heavy docs; tiles share pool.
+- Lead verification: new tests on the integration head (without P2-R):
+  test_add_tabs_many 4 failed; test_render_pool 1 failed;
+  test_tab_handle_colors 1 failed (1 pixel test passes, as it should);
+  test_row_selection_marks 1 failed (12 equivalence tests pass).
+- Codex review of P2-R started by the lead (thread cap, deferred sync).
+- Codex review of P2-R (docs/perf/smooth-lean/reviews/codex-p2r.txt): no
+  defect in the sync/selection/weakref/theme paths. Medium, plausible,
+  not fixed: visible tiles can wait behind slow base renders in the 2-
+  thread pool on raster-heavy docs (NEEDS-OWNER Mac check). Low,
+  confirmed: the 50 ms re-check timer outlived the window: fixed by the
+  lead (cancel on unrealize; test failed before, passes after).

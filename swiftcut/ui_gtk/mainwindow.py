@@ -387,6 +387,10 @@ class MainWindow(Adw.ApplicationWindow):
         self._old_doc = doc  # Track initial document for signal reconnection
         self._initialize_document()
         self._doc_change_due = False
+        self._doc_change_timer: int | None = None
+        # Gtk.Window.destroy unrealizes at once; "destroy" waits for the
+        # last reference (the application holds one).
+        self.connect("unrealize", self._drop_due_doc_change)
         doc.updated.connect(self.on_doc_changed)
         doc.descendant_added.connect(self.on_doc_changed)
         doc.descendant_removed.connect(self.on_doc_changed)
@@ -1289,16 +1293,26 @@ class MainWindow(Adw.ApplicationWindow):
             idle_scheduler.call_soon(self._on_doc_change_due)
 
     def _on_doc_change_due(self) -> bool:
+        self._doc_change_timer = None
         if not self._doc_change_due:
             return GLib.SOURCE_REMOVE
         if self.doc_editor.doc.in_batch:
             # The main loop runs inside the batch (a dialog, a progress
             # pump): look again a little later, not at once (the idle
             # calls would spin until the batch ends).
-            GLib.timeout_add(50, self._on_doc_change_due)
+            self._doc_change_timer = GLib.timeout_add(
+                50, self._on_doc_change_due
+            )
             return GLib.SOURCE_REMOVE
         self.on_doc_changed(self.doc_editor.doc)
         return GLib.SOURCE_REMOVE
+
+    def _drop_due_doc_change(self, *_args):
+        """A window that goes neither syncs later nor keeps a timer."""
+        self._doc_change_due = False
+        if self._doc_change_timer is not None:
+            GLib.source_remove(self._doc_change_timer)
+            self._doc_change_timer = None
 
     def on_doc_changed(self, sender, **kwargs):
         self._doc_change_due = False

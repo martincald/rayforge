@@ -1,0 +1,42 @@
+Reviewed `6a3e0bbbc..sl/p2r` read-only. I found two potential regressions, neither confirmed as a user-visible failure.
+
+## 1. Medium — Visible tiles can queue behind slow base renders
+
+**Locations:** `swiftcut/ui_gtk/canvas/element.py:36,452`, `swiftcut/ui_gtk/canvas2d/elements/tiles.py:265`
+
+**Sequence:** Open a document containing several expensive raster workpieces. Allow their base renders to start, then immediately zoom into a workpiece requiring higher-resolution tiles.
+
+**Consequence:** Both workers can be occupied by base renders. Newly requested visible tiles enter the same executor queue and must wait behind previously submitted work, including renders for shapes that are no longer visible. The canvas continues displaying fallback imagery in the meantime.
+
+**Confidence:** The shared queue and scheduling behavior are confirmed by reading the code. A noticeable latency regression is plausible and workload-dependent. I found no same-pool blocking dependency establishing a deadlock or indefinite starvation.
+
+## 2. Low — Deferred document sync can survive window destruction
+
+**Locations:** `swiftcut/ui_gtk/mainwindow.py:1287-1305,2159-2187`
+
+**Sequence:** A descendant update occurs during a batch. The idle callback runs while the batch remains open and registers a 50 ms timeout. The window closes before that timeout fires, while the GTK main loop remains alive.
+
+**Consequence:** The timeout retains the window through its bound callback. Neither close path cancels the timeout or clears `_doc_change_due`. The callback can subsequently reschedule itself or invoke `on_doc_changed()` against the closed window and its widgets.
+
+**Confidence:** The missing cancellation and callback lifetime are confirmed by inspection. A visible failure is plausible. It requires the main loop to continue after destruction and the pending flag to remain set.
+
+## Confirmed undo behavior change
+
+**Locations:** `swiftcut/ui_gtk/actions.py:663,940`
+
+Selecting multiple eligible workpieces and invoking either Add Cardinal Tabs or Convert to Stock now creates one undo entry for the entire selection. Previously each workpiece produced an independent entry.
+
+This is intentional according to the change description. Composite undo runs in reverse order, preserving the stock conversion commands’ recorded insertion indices.
+
+## Other checks
+
+I found no concrete regression in the following paths:
+
+- **Document switching:** The new-document handler reconnects signals and explicitly synchronizes the new document, clearing the pending flag.
+- **Transaction rollback:** The history manager emits `changed` after rolling back an exception. Non-history batches retain the idle fallback.
+- **Selection and anchor:** Structural changes replace the ordered list, triggering a full selection pass. Rows created asynchronously initialize their CSS from `_selected_uids`. Lazy anchor resolution retains the previous selection when clearing it.
+- **Weak references:** The fast path checks document membership through the parent hierarchy. Detached or collected workpieces fall back to UID lookup.
+- **Theme changes:** The frame counter invalidates the color cache on subsequent frames. Hover modifications operate on copies.
+- **Job bytes:** I found no direct change to tab geometry or stock conversion calculations. Byte-for-byte equivalence remains unverified.
+
+This was a static review. I did not run GTK reproductions, performance benchmarks, or job-output comparisons. No files were modified.

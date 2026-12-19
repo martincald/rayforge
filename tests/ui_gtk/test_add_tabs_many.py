@@ -196,3 +196,22 @@ def test_convert_to_stock_is_one_step(win, monkeypatch):
     history.undo()
     assert len(doc.all_workpieces) == SHAPES
     assert not doc.get_descendants(StockItem)
+
+
+def test_a_sync_still_due_when_the_window_goes_is_dropped(win, monkeypatch):
+    # Inside a batch the window's sync waits: an idle call that finds the
+    # batch still open looks again 50 ms later. A window destroyed
+    # meanwhile neither syncs nor keeps that timer (Codex review of P2-R).
+    shapes = _shapes(win, SHAPES)
+    doc = win.doc_editor.doc
+    counts = _Counts(win, monkeypatch)
+
+    with doc.batch():
+        shapes[0].tabs = [Tab(width=1.0, segment_index=0, pos=0.5)]
+        _iterate(0.1)  # the idle call: the batch is open, a timer is set
+        assert win._doc_change_due
+        win.destroy()
+        assert not win._doc_change_due
+    _iterate(0.3)
+
+    assert counts.doc_syncs == 0
