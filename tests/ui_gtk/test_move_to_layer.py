@@ -269,6 +269,43 @@ class TestTheCanvasMenu:
         assert on_a.layer is _layer(win, "A")
         assert on_c.layer is _layer(win, "C")
 
+    def test_undo_and_redo_keep_the_moved_items_selected(self, win):
+        """
+        An undo or redo leaves the items selected, as it does after a
+        transform: those moved back stay selected with those that did
+        not move (the playtest's selection shrank to the latter).
+        """
+        on_a = [_shape(win, "A", (20 + 30 * i, 20)) for i in range(2)]
+        on_a.append(
+            _group(
+                win,
+                "A",
+                [_shape(win, "A", (20, 120)), _shape(win, "A", (40, 120))],
+            )
+        )
+        on_b = _shape(win, "B", (80, 80))
+        selection = {*on_a, on_b}
+        win.surface.select_items(list(selection))
+        _iterate()
+        history = win.doc_editor.history_manager
+
+        win.activate_action(
+            "win.move-to-layer", GLib.Variant.new_string(_layer(win, "B").uid)
+        )
+        _iterate()
+        assert all(item.layer is _layer(win, "B") for item in on_a)
+        assert set(win.surface.get_selected_items()) == selection
+
+        history.undo()
+        _iterate()
+        assert all(item.layer is _layer(win, "A") for item in on_a)
+        assert set(win.surface.get_selected_items()) == selection
+
+        history.redo()
+        _iterate()
+        assert all(item.layer is _layer(win, "B") for item in on_a)
+        assert set(win.surface.get_selected_items()) == selection
+
     def test_a_mixed_selection_moves_and_undoes_at_once(self, win):
         shape = _shape(win, "A", (20, 20))
         group = _group(

@@ -3,6 +3,7 @@ from collections.abc import Callable
 from gettext import gettext as _
 from typing import TYPE_CHECKING, Any, Optional, cast
 
+from blinker import Signal
 from gi.repository import Gio, GLib, Gtk
 
 from ... import const
@@ -15,6 +16,35 @@ if TYPE_CHECKING:
     from ..mainwindow import MainWindow
 
 logger = logging.getLogger(__name__)
+
+# Sent with the parent window as sender and open=True as a file chooser
+# opens, open=False once it has answered. The chooser may be no window
+# of this process (a portal, the Mac's own panel): the tour hides
+# meanwhile.
+chooser_open = Signal()
+
+
+def run_chooser(
+    dialog: Gtk.FileDialog, method: str, win, callback, user_data=None
+):
+    """
+    Opens the chooser with its open or save method, and says so
+    (chooser_open). Every file chooser of the app opens this way.
+    """
+    chooser_open.send(win, open=True)
+
+    def answered(source, result, data):
+        try:
+            callback(source, result, data)
+        finally:
+            chooser_open.send(win, open=False)
+
+    try:
+        getattr(dialog, method)(win, None, answered, user_data)
+    except Exception:
+        # It will never answer.
+        chooser_open.send(win, open=False)
+        raise
 
 
 def log_dialog_error(error: GLib.Error, what: str):
@@ -74,7 +104,7 @@ def show_import_dialog(
     dialog.set_filters(filter_list)
     dialog.set_default_filter(all_supported)
 
-    dialog.open(win, None, callback, user_data)
+    run_chooser(dialog, "open", win, callback, user_data)
 
 
 def show_export_rd_dialog(
@@ -106,7 +136,7 @@ def show_export_rd_dialog(
     dialog.set_filters(filter_list)
     dialog.set_default_filter(rd_filter)
 
-    dialog.save(win, None, callback, win)
+    run_chooser(dialog, "save", win, callback, win)
 
 
 def show_export_object_dialog(
@@ -157,7 +187,7 @@ def show_export_object_dialog(
         if default_filter:
             dialog.set_default_filter(cast(Gtk.FileFilter, default_filter))
 
-    dialog.save(win, None, callback, win)
+    run_chooser(dialog, "save", win, callback, win)
 
 
 def show_export_document_dialog(
@@ -201,7 +231,7 @@ def show_export_document_dialog(
     dialog.set_filters(filter_list)
     dialog.set_default_filter(svg_filter)
 
-    dialog.save(win, None, callback, win)
+    run_chooser(dialog, "save", win, callback, win)
 
 
 def show_open_project_dialog(win: "MainWindow", callback: Callable):
@@ -229,7 +259,7 @@ def show_open_project_dialog(win: "MainWindow", callback: Callable):
     dialog.set_filters(filter_list)
     dialog.set_default_filter(project_filter)
 
-    dialog.open(win, None, callback, win)
+    run_chooser(dialog, "open", win, callback, win)
 
 
 def show_save_project_dialog(
@@ -267,4 +297,4 @@ def show_save_project_dialog(
     dialog.set_filters(filter_list)
     dialog.set_default_filter(project_filter)
 
-    dialog.save(win, None, callback, win)
+    run_chooser(dialog, "save", win, callback, win)

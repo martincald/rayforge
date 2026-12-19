@@ -58,6 +58,27 @@ _OPERATION_LABELS = {
 }
 
 
+def _show_choice_in_full(row: Adw.ComboRow):
+    """
+    The row shows its choice whole: its title and subtitle wrap beside
+    it, where the row's own label cut it ("By layers and g..."). The
+    popup keeps the row's own items.
+    """
+    row.set_list_factory(row.get_factory())
+    factory = Gtk.SignalListItemFactory()
+    factory.connect("setup", _on_choice_setup)
+    factory.connect("bind", _on_choice_bind)
+    row.set_factory(factory)
+
+
+def _on_choice_setup(factory, list_item: Gtk.ListItem):
+    list_item.set_child(Gtk.Label(xalign=0, valign=Gtk.Align.CENTER))
+
+
+def _on_choice_bind(factory, list_item: Gtk.ListItem):
+    list_item.get_child().set_label(list_item.get_item().get_string())
+
+
 class ImportDialog(Adw.Dialog):
     """
     A dialog for importing images with live preview of vectorization.
@@ -118,6 +139,7 @@ class ImportDialog(Adw.Dialog):
             model=self._layer_import_model,
             selected=0,
         )
+        _show_choice_in_full(self.layer_import_mode_row)
         self.layer_import_mode_row.connect(
             "notify::selected", self._schedule_preview_update
         )
@@ -138,6 +160,7 @@ class ImportDialog(Adw.Dialog):
             model=self._layer_source_model,
             selected=1 if remembered == LayerSource.COLORS else 0,
         )
+        _show_choice_in_full(self.layer_source_row)
         self.layer_source_row.connect(
             "notify::selected", self._on_layer_source_changed
         )
@@ -259,6 +282,7 @@ class ImportDialog(Adw.Dialog):
         self.units_row = Adw.ComboRow(
             title=_("Source units"), model=Gtk.StringList.new([])
         )
+        _show_choice_in_full(self.units_row)
         self.units_row.connect("notify::selected", self._on_units_changed)
         self.units_row.set_visible(False)
         mode_group.add(self.units_row)
@@ -310,6 +334,7 @@ class ImportDialog(Adw.Dialog):
             model=Gtk.StringList.new([labels[g] for g in self._groupings]),
             selected=0,
         )
+        _show_choice_in_full(self.import_as_row)
         self.import_as_row.connect(
             "notify::selected", self._on_import_as_changed
         )

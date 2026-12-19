@@ -915,3 +915,125 @@ def test_another_page_hides_the_tour_and_keeps_its_own_esc(main_window):
     assert runner.mask.get_visible() and runner.shield.get_visible()
     assert runner.bubble.get_visible()
     assert win.tour is runner
+
+
+def _shown(runner) -> list[bool]:
+    return [
+        runner.mask.get_visible(),
+        runner.shield.get_visible(),
+        runner.bubble.get_visible(),
+    ]
+
+
+@pytest.mark.ui
+def test_a_dialog_over_the_window_hides_the_tour_until_it_closes(
+    main_window,
+):
+    """
+    The import dialog and the alerts are dialogs inside the window; a
+    modal window is one of its own. The bubble does not float over
+    either, and Esc and Enter are the dialog's.
+    """
+    win = main_window
+    runner = _start(win)
+    assert _shown(runner) == [True, True, True]
+    no_mods = Gdk.ModifierType(0)
+
+    dialog = Adw.AlertDialog(heading="Unsaved Changes")
+    dialog.add_response("cancel", "Cancel")
+    dialog.present(win)
+    _pump(0.3)
+    assert _shown(runner) == [False, False, False]
+    for key in (Gdk.KEY_Escape, Gdk.KEY_Return):
+        assert runner.keys.emit("key-pressed", key, 0, no_mods) is False
+    dialog.force_close()
+    _pump(0.3)
+    assert _shown(runner) == [True, True, True]
+
+    # A window built but not shown yet covers nothing; one hidden on
+    # close no longer does.
+    window = Gtk.Window(transient_for=win, modal=True, hide_on_close=True)
+    _pump(0.3)
+    assert _shown(runner) == [True, True, True]
+    window.present()
+    _pump(0.3)
+    assert _shown(runner) == [False, False, False]
+    window.close()
+    _pump(0.3)
+    assert _shown(runner) == [True, True, True]
+    window.destroy()
+    assert win.tour is runner
+
+
+@pytest.mark.ui
+@pytest.mark.parametrize("which", ["import", "open project", "debug log"])
+def test_a_file_chooser_hides_the_tour_until_it_answers(
+    main_window, which, tmp_path
+):
+    """
+    The chooser may be no window of this process (a portal, or the
+    Mac's own panel): the tour hides from the moment it is asked for
+    until it answers, and the answer reaches its callback unchanged.
+    """
+    from swiftcut.ui_gtk.debug_log_dialog import DebugLogDialog
+    from swiftcut.ui_gtk.doceditor import file_dialogs
+
+    win = main_window
+    runner = _start(win)
+    answers = []
+
+    def answer(*args):
+        answers.append(args)
+
+    archive = tmp_path / "debug.zip"
+    archive.write_bytes(b"")
+    with patch.object(Gtk, "FileDialog") as file_dialog:
+        chooser = file_dialog.new.return_value
+        asked = chooser.open
+        if which == "import":
+            file_dialogs.show_import_dialog(win, None, answer, "data")
+        elif which == "open project":
+            file_dialogs.show_open_project_dialog(win, answer)
+        else:
+            asked = chooser.save
+            # The chooser was cancelled: nothing saved.
+            chooser.save_finish.return_value = None
+            dialog = DebugLogDialog(win, on_saved=answer, on_error=answer)
+            with patch.object(
+                DebugLogDialog, "_create_archive", return_value=archive
+            ):
+                dialog._on_response(dialog, "save")
+        _pump(0.3)
+        assert _shown(runner) == [False, False, False]
+
+        (parent, _cancellable, done, data), _kw = asked.call_args
+        assert parent is win
+        done(chooser, "result", data)
+        _pump(0.3)
+
+    if which == "debug log":
+        chooser.save_finish.assert_called_once_with("result")
+        assert answers == []
+        assert not archive.exists()
+    else:
+        expected = "data" if which == "import" else win
+        assert answers == [(chooser, "result", expected)]
+    assert _shown(runner) == [True, True, True]
+
+
+@pytest.mark.ui
+def test_a_chooser_that_fails_to_open_gives_the_tour_back(main_window):
+    """A chooser that raises as it is asked for never answers."""
+    from swiftcut.ui_gtk.doceditor import file_dialogs
+
+    win = main_window
+    runner = _start(win)
+    with patch.object(Gtk, "FileDialog") as file_dialog:
+        chooser = file_dialog.new.return_value
+        chooser.open.side_effect = RuntimeError("no chooser")
+        with pytest.raises(RuntimeError):
+            file_dialogs.show_open_project_dialog(win, lambda *args: None)
+    _pump(0.3)
+
+    assert runner._choosers == 0
+    assert _shown(runner) == [True, True, True]

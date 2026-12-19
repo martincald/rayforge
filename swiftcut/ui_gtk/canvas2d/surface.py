@@ -113,6 +113,8 @@ class WorkSurface(WorldSurface):
         self._pending_selection: set[str] | None = None
         self._draws_coalesced = 0
         self._draw_wanted = False
+        # The selection last reported (see _keep_moved_selected).
+        self._reported_selection: list[CanvasElement] = []
 
         # Click-to-zero mode state
         self._click_to_zero_mode = False
@@ -477,9 +479,34 @@ class WorkSurface(WorldSurface):
         logger.debug(
             f"History changed, synchronizing selection state. Sender: {sender}"
         )
-        self._sync_selection_state()
+        if not self._keep_moved_selected():
+            self._sync_selection_state()
         self._check_group_edit()
         self.queue_draw()
+
+    def _send_selection_changed(self, selected: list[CanvasElement]):
+        self._reported_selection = list(selected)
+        super()._send_selection_changed(selected)
+
+    def _keep_moved_selected(self) -> bool:
+        """
+        An undo or redo leaves the items selected, as after a transform;
+        only those it takes out of the document drop out. One that moves
+        to another layer gets a new element, unselected: those still on
+        a layer are selected again. Returns whether it selected.
+        """
+        layers = set(self.doc.layers)
+        moved = [
+            elem.data
+            for elem in self._reported_selection
+            if elem.canvas is None
+            and isinstance(elem.data, DocItem)
+            and elem.data.parent in layers
+        ]
+        if not moved:
+            return False
+        self.select_items([*self.get_selected_items(), *moved])
+        return True
 
     def _on_pipeline_data_stale(self, sender, **kwargs):
         """Clears ops overlays when the pipeline is in manual mode."""
@@ -517,6 +544,11 @@ class WorkSurface(WorldSurface):
         self._selection_group = None
         self._editing_group = None
         self._pending_selection = None
+        # Nothing of the old document stays selected, nor the frame of
+        # several selected items, whether its elements are gone yet or
+        # not.
+        self.root.unselect_all()
+        self._finalize_selection_state()
         self._disconnect_doc_signals()
         self._connect_doc_signals()
         self._update_pipeline_view_context()

@@ -19,6 +19,7 @@ from gi.repository import Adw, Gdk, GLib, GObject, Gtk
 
 from ...context import get_context
 from ...core.config import TOUR_COMPLETED, TOUR_SEEN
+from ..doceditor.file_dialogs import chooser_open
 from ..machine.start_position_dialog import start_chosen
 from . import targets
 from .overlay import (
@@ -142,6 +143,8 @@ class TourRunner:
         # controls the bubble keeps off are.
         self._layout: tuple | None = None
         self._scrolled = False
+        # File choosers open over the window (see _covered).
+        self._choosers = 0
         self.suspended = False
 
     @property
@@ -164,7 +167,7 @@ class TourRunner:
         self._connect_signals()
         self._tick_id = self.win.add_tick_callback(self._on_tick)
         self._go(0)
-        self._on_page_changed()
+        self._sync_suspended()
 
     def next(self):
         if self.index == len(self.tour.steps) - 1:
@@ -230,6 +233,7 @@ class TourRunner:
     # --- Layout, every frame ------------------------------------------
 
     def _on_tick(self, widget, clock):
+        self._sync_suspended()
         if not self.suspended:
             self._relayout()
         return GLib.SOURCE_CONTINUE
@@ -298,12 +302,34 @@ class TourRunner:
             "This control is not available right now. Press Next to go on."
         )
 
-    def _on_page_changed(self, *args):
+    def _covered(self) -> bool:
         """
-        Hide the tour while a page other than the main one shows, such
-        as the Sketcher, and bring it back after.
+        Whether something stands in front of the main page: another
+        page, such as the Sketcher, a dialog in the window (the import
+        dialog, an alert), a modal window, or a file chooser.
         """
-        suspended = self.win.main_stack.get_visible_child_name() != "main"
+        win = self.win
+        if win.main_stack.get_visible_child_name() != "main":
+            return True
+        if win.get_visible_dialog() is not None or self._choosers > 0:
+            return True
+        toplevels = Gtk.Window.get_toplevels()
+        for index in range(toplevels.get_n_items()):
+            window = toplevels.get_item(index)
+            if (
+                window is not win
+                and window.get_modal()
+                and window.get_visible()
+            ):
+                return True
+        return False
+
+    def _sync_suspended(self, *args):
+        """
+        Hide the tour while something stands in front of the main page
+        (see _covered), and bring it back after.
+        """
+        suspended = self._covered()
         if suspended == self.suspended:
             return
         self.suspended = suspended
@@ -373,6 +399,7 @@ class TourRunner:
         config.changed.connect(self._on_config_changed)
         win.doc_editor.document_changed.connect(self._on_document_changed)
         start_chosen.connect(self._on_start_chosen)
+        chooser_open.connect(self._on_chooser_open)
         self._bind_doc(win.doc_editor.doc)
         self._bind_machine(config.machine)
 
@@ -388,7 +415,7 @@ class TourRunner:
             self._on_toplevels_changed,
         )
         self._connect(
-            win.main_stack, "notify::visible-child-name", self._on_page_changed
+            win.main_stack, "notify::visible-child-name", self._sync_suspended
         )
         self._connect(
             Adw.StyleManager.get_default(),
@@ -407,6 +434,7 @@ class TourRunner:
             self._on_document_changed
         )
         start_chosen.disconnect(self._on_start_chosen)
+        chooser_open.disconnect(self._on_chooser_open)
         self._bind_doc(None)
         self._bind_machine(None)
         for source, handler_id in self._handlers:
@@ -472,6 +500,11 @@ class TourRunner:
     def _on_start_chosen(self, sender, **details):
         if sender is self.win:
             self._fire("start", **details)
+
+    def _on_chooser_open(self, sender, open: bool, **details):
+        if sender is self.win:
+            self._choosers = max(0, self._choosers + (1 if open else -1))
+            self._sync_suspended()
 
     def _on_clicked(self, button: Gtk.Button, trigger: str):
         self._fire(trigger, button=button)
