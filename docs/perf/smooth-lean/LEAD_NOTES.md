@@ -161,3 +161,41 @@ Next: resume each agent (or redo in its worktree), merge P3 winner,
 P1-N, P2-R, CX; full suite + all UI files; serial before/after bench;
 monkey campaign >= 50k steps under 4G; Codex review of the final diff;
 Astra vs Fable review; SMOOTH_AND_LEAN_REPORT.md + STATUS.md.
+
+## RESUMED 05:52 EST; P3 decision (lead measurement of both drafts)
+Resumed P1-N, CX, P2-R (3 agents max). Killed 27 orphaned multiprocessing
+workers of the lead's perf-shapes env (from an earlier run, 19:22).
+P3 drafts measured as left at the pause (uncommitted), side by side with
+the merged head, same load (3 agents running), PERF_SCALING_RUNS=2,
+frame_ms_p95 (interval_ms_p95), N=100 -> 3000:
+- head : drag_all 10.0 -> 70.3 (17.3 -> 70.4); nudge_repeat 15.5 -> 18.0
+  (17.6 -> 44.2); rubber_band 10.9 -> 54.7 (17.4 -> 74.5); pan 7.2 ->
+  12.0; zoom 8.2 -> 9.5; release 22 / 217 ms.
+- P3-A: drag_all 10.5 -> 8.9 (17.2 -> 17.4); nudge 16.0 -> 24.8 (18.1 ->
+  55.7); rubber 11.6 -> 59.6; release 15 / 266 ms. Stills at N=300:
+  6_mid_drag_all differs 31633 px max delta 123 (2x: 14530 px, 100):
+  not antialiasing-only.
+- P3-B: drag_all 4.7 -> 9.6 (17.3 -> 17.3); nudge 14.2 -> 34.4 (17.4 ->
+  57.4); rubber 5.0 -> 19.2 (17.2 -> 32.8); release 11 / 135 ms. Stills
+  at N=300: 12/12 IDENTICAL to shots-before, mid-drag included.
+Decision: B. A dropped (inexact mid-drag still, worse release, rubber
+band not started). B still has to fix nudge_repeat and rubber band and
+add its tests. Note on the gate's ratio: B's drag frame cost at 100 fell
+to 4.7 ms, so 9.6 at 3000 is 2.0x by frame time although both hold the
+60 Hz cadence (interval p95 17.3 both); the report gives both.
+
+## CX accepted (lead verification)
+- 12 commits on sl/cx (37cf2b47d..8edf1adfc). Findings 1-8 reproduced
+  (3 by a failed-task mock) and fixed; P1-A item e reproduced and fixed;
+  c, f ruled out by code; a ruled out except a one-render flash.
+- Lead re-ran CX's new tests against the unfixed code (perf-shapes head,
+  same code as 37cf2b47d) as probe copies: non-UI 8/8 failed; UI step
+  removal file 8/8 failed; recovery offer 4 new failed (4 old passed).
+- CX's own gates on b45981e48: rd_sha256 100/300 identical,
+  undo_job_bytes equal, shots 12/12 identical at N=300.
+- Open, pre-existing: New / Open / Open Recent / open-copy / window
+  close drop their operation after Save As on an untitled document (the
+  user repeats it; nothing lost). Finding 1 makes recovered-and-changed
+  documents untitled, so they now meet it. The new `then` callback makes
+  each a few lines. Cost of finding 8's cleanup (O(wp x steps) per layer/
+  group removal batch) not measured at 3000+.
