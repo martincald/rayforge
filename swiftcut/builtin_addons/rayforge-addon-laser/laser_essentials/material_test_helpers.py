@@ -6,6 +6,7 @@ producer infrastructure). These utilities are used by the material test
 widget and command for preview rendering and size calculation.
 """
 
+import math
 from enum import Enum
 from gettext import gettext as _
 from typing import Any
@@ -17,6 +18,13 @@ from raygeo.ops.assembly.material_test_grid import (
 )
 
 _MM_PER_INCH = 25.4
+
+#: The most pixels the canvas preview rasterizes the grid at (64 MiB of
+#: RGBA, a whole render of a shape on the screen). A view zoomed in
+#: further asks for one tile of a far larger render; the grid is then
+#: rasterized at this size and scaled up, as a raster would be. A
+#: preview only: the job's ops do not come from it.
+MAX_PREVIEW_PIXELS = 16 * 1024 * 1024
 
 
 class MaterialTestGridType(Enum):
@@ -95,6 +103,13 @@ def draw_preview(
     dpi_x = width_px / size_mm[0] * _MM_PER_INCH
     dpi_y = height_px / size_mm[1] * _MM_PER_INCH
     dpi = (dpi_x + dpi_y) / 2.0
+    pixels = (size_mm[0] * dpi / _MM_PER_INCH) * (
+        size_mm[1] * dpi / _MM_PER_INCH
+    )
+    scale = 1.0
+    if pixels > MAX_PREVIEW_PIXELS:
+        scale = math.sqrt(pixels / MAX_PREVIEW_PIXELS)
+        dpi /= scale
     img = generate_material_test_grid_preview(
         size_mm=size_mm,
         dpi=dpi,
@@ -131,8 +146,15 @@ def draw_preview(
         w,
         h,
     )
-    ctx.set_source_surface(surface, 0, 0)
-    ctx.paint()
+    if scale == 1.0:
+        ctx.set_source_surface(surface, 0, 0)
+        ctx.paint()
+    else:
+        ctx.save()
+        ctx.scale(scale, scale)
+        ctx.set_source_surface(surface, 0, 0)
+        ctx.paint()
+        ctx.restore()
     surface.finish()
 
 
