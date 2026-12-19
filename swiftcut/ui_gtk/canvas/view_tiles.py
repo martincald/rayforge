@@ -275,12 +275,25 @@ class ViewTiles:
         cols = max(i for i, _ in tiles) - i0 + 1
         rows = max(j for _, j in tiles) - j0 + 1
         width, height = tw * scale, th * scale
+        # Drawn as GTK draws a cairo node on a scaled display: recorded
+        # in widget pixels, then played onto device pixels. Text is then
+        # laid out at the widget's size (hinted glyph advances differ at
+        # twice it), and what reads the target's device scale sees 1.
+        block = cairo.RecordingSurface(
+            cairo.CONTENT_COLOR_ALPHA,
+            cairo.Rectangle(0, 0, cols * tw, rows * th),  # pyright: ignore[reportCallIssue]
+        )
+        view = Matrix.translation(-i0 * tw, -j0 * th) @ self._base
+        draw(cairo.Context(block), view, cols * tw, rows * th)
         surface = cairo.ImageSurface(
             cairo.FORMAT_ARGB32, cols * width, rows * height
         )
         surface.set_device_scale(scale, scale)
-        view = Matrix.translation(-i0 * tw, -j0 * th) @ self._base
-        draw(cairo.Context(surface), view, cols * tw, rows * th)
+        play = cairo.Context(surface)
+        play.set_source_surface(block, 0, 0)
+        play.paint()
+        del play
+        block.finish()
         surface.flush()
         stride = surface.get_stride()
         data = surface.get_data()

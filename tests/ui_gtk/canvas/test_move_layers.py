@@ -8,9 +8,10 @@ Either frame shows what drawing the canvas directly shows.
 
 from unittest.mock import MagicMock
 
+import cairo
 import numpy as np
 import pytest
-from gi.repository import Gdk, Graphene, Gsk, Gtk
+from gi.repository import Gdk, Gtk
 
 from swiftcut.shared.util.render_budget import budget
 from swiftcut.ui_gtk.canvas.element import CanvasElement
@@ -24,29 +25,25 @@ SCALE = 2
 
 
 def _frame(surface) -> np.ndarray:
-    """One frame of the surface, as device pixels (RGBA rows)."""
+    """
+    One frame of the surface, as device pixels (RGBA rows), drawn as
+    GTK's cairo renderer draws it on a scale-2 display: the snapshot
+    taken in widget pixels, played onto a device-scaled target.
+    """
     snapshot = Gtk.Snapshot.new()
-    snapshot.scale(SCALE, SCALE)
     surface.do_snapshot(snapshot)
     node = snapshot.to_node()
-    display = Gdk.Display.get_default()
-    assert display is not None
-    renderer = Gsk.CairoRenderer.new()
-    renderer.realize_for_display(display)
-    try:
-        width, height = WIDGET[0] * SCALE, WIDGET[1] * SCALE
-        texture = renderer.render_texture(
-            node, Graphene.Rect().init(0, 0, width, height)
-        )
-    finally:
-        renderer.unrealize()
-    downloader = Gdk.TextureDownloader.new(texture)
-    downloader.set_format(Gdk.MemoryFormat.R8G8B8A8_PREMULTIPLIED)
-    data, stride = downloader.download_bytes()
-    pixels = data.get_data()
-    assert pixels is not None
-    rows = np.frombuffer(pixels, np.uint8).reshape(height, stride)
-    return rows[:, : width * 4].astype(int)
+    width, height = WIDGET[0] * SCALE, WIDGET[1] * SCALE
+    image = cairo.ImageSurface(cairo.FORMAT_ARGB32, width, height)
+    image.set_device_scale(SCALE, SCALE)
+    if node is not None:
+        node.draw(cairo.Context(image))
+    image.flush()
+    rows = np.frombuffer(image.get_data(), np.uint8).reshape(
+        height, image.get_stride()
+    )
+    bgra = rows[:, : width * 4].reshape(height, width, 4)
+    return bgra[..., [2, 1, 0, 3]].reshape(height, width * 4).astype(int)
 
 
 def _direct(surface) -> np.ndarray:
@@ -104,11 +101,11 @@ def _drag(surface, elem, steps, at=(0.25, 0.3)):
     gesture = _press(surface, *_screen(surface, elem, *at))
     assert surface._drag_target is elem
     assert surface._active_region == ElementRegion.BODY
-    frame = None
+    frames = []
     for dx, dy in steps:
         surface.on_mouse_drag(gesture, dx, dy)
-        frame = _frame(surface)
-    return gesture, frame
+        frames.append(_frame(surface))
+    return gesture, frames[-1]
 
 
 def test_a_drag_frame_comes_from_move_layers_and_matches(surface):
