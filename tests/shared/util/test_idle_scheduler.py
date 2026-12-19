@@ -217,3 +217,30 @@ def test_flush_skips_a_job_cancelled_by_another():
     sched.flush("t")
 
     assert log == ["a"] and not sched.busy
+
+
+def test_a_raising_busy_receiver_does_not_stop_the_scheduler(monkeypatch):
+    """
+    Fable review: the last job ends inside a slice and a busy_changed
+    receiver raises; the exception left the idle callback, GLib dropped
+    the source while the scheduler still counted itself armed, and no
+    call or job ran again (pipeline results, a background load's end).
+    """
+    sched = IdleScheduler()
+    errors = []
+    monkeypatch.setattr(sys, "excepthook", lambda *a: errors.append(a[0]))
+
+    def raising(sender, busy):
+        if not busy:
+            raise RuntimeError("receiver")
+
+    sched.busy_changed.connect(raising, weak=False)
+    log = []
+    sched.submit("a", _job(log, "a", 2), 2)
+    _drain(sched)
+    assert [i for n, i in log if n == "a"] == [0, 1]
+    assert errors == [RuntimeError]
+
+    sched.call_soon(log.append, ("later", 0))
+    _iterate(5)
+    assert ("later", 0) in log, "the scheduler still runs calls"

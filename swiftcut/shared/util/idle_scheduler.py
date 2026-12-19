@@ -198,7 +198,13 @@ class IdleScheduler:
         self._busy = busy
         if not busy:
             self._units_total = self._units_done = 0
-        self.busy_changed.send(self, busy=busy)
+        # Each receiver on its own: one that raises (reported) must not
+        # keep the others from hearing it, nor leave this slice midway.
+        for receiver in list(self.busy_changed.receivers_for(self)):
+            try:
+                receiver(self, busy=busy)
+            except Exception:  # noqa: BLE001 - reported, the others go on
+                sys.excepthook(*sys.exc_info())
 
     def _step(self, job: _Job) -> bool:
         """Runs one unit of job; False when the job has ended."""
@@ -238,6 +244,15 @@ class IdleScheduler:
         return True
 
     def _dispatch(self) -> bool:
+        # An exception leaving this idle callback would make GLib drop
+        # the source while _armed stays set: nothing would run again.
+        try:
+            return self._dispatch_slice()
+        except Exception:  # noqa: BLE001 - reported, the scheduler goes on
+            sys.excepthook(*sys.exc_info())
+            return self._rearm()
+
+    def _dispatch_slice(self) -> bool:
         start = self._clock()
         deadline = start + self.budget_s
         # Calls go first, for half the budget at most while jobs wait: a
