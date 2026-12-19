@@ -24,45 +24,6 @@ logger = logging.getLogger(__name__)
 #: The idle scheduler tag of the canvas's element jobs.
 CANVAS_TAG = "canvas"
 
-#: The view manager signals a WorkPieceElement hears for its uid only.
-_VIEW_SIGNALS = (
-    "source_artifact_ready",
-    "view_artifact_updated",
-    "view_artifact_created",
-    "generation_finished",
-)
-
-
-def _view_receivers(view_manager, uids: list[str]) -> list[tuple]:
-    """
-    The receiver ids connected to the view manager's signals for each
-    uid: (signal, uid, receiver ids).
-    """
-    found = []
-    for name in _VIEW_SIGNALS:
-        signal = getattr(view_manager, name)
-        for uid in uids:
-            receiver_ids = signal._by_sender.get(uid)
-            if receiver_ids:
-                found.append((signal, uid, list(receiver_ids)))
-    return found
-
-
-def _forget_view_receivers(found: list[tuple]):
-    """
-    Drops what blinker keeps of the receivers after the elements
-    disconnected them: an empty entry per receiver and per uid. With
-    the receiver's entry left, collecting the element walks every uid's
-    entry ever made (blinker's weak-reference cleanup): deleting all of
-    3000 shapes took 600 ms in that alone.
-    """
-    for signal, uid, receiver_ids in found:
-        for receiver_id in receiver_ids:
-            if not signal._by_receiver.get(receiver_id, True):
-                del signal._by_receiver[receiver_id]
-        if not signal._by_sender.get(uid, True):
-            del signal._by_sender[uid]
-
 
 class LayerElement(CanvasElement):
     """
@@ -303,23 +264,15 @@ class LayerElement(CanvasElement):
         removal scans the children for its element, so they are left
         alone in the list while they go (N removals, not N x N).
         """
-        from ..surface import WorkSurface
 
         logger.debug(f"Removing {len(doomed)} visual elements")
         gone = set(doomed)
         kept = [elem for elem in self.children if elem not in gone]
         self.children = list(doomed)
-        view_manager = cast(WorkSurface, self.canvas).editor.view_manager
-        uids = [
-            e.data.uid
-            for elem in doomed
-            for e in (elem, *elem.get_all_children_recursive())
-            if isinstance(e, WorkPieceElement)
-        ]
-        receivers = _view_receivers(view_manager, uids)
+        # The view manager's signals (KeyedSignal) forget a receiver
+        # that leaves at the cost of its own senders.
         for elem in doomed:
             elem.remove()
-        _forget_view_receivers(receivers)
         self.children = kept + self.children
 
     def _add_element(self, item_data: DocItem) -> CanvasElement | None:
