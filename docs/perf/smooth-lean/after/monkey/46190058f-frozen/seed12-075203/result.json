@@ -1,0 +1,42 @@
+{
+ "seed": 12,
+ "steps": 3000,
+ "hours": 0.1883599159605607,
+ "status": "done",
+ "scope": {
+  "memory_max": 4294967296,
+  "memory_peak_mb": 2061,
+  "oom": 0,
+  "oom_kill": 0
+ },
+ "options": {
+  "steps": 3000,
+  "sim": true,
+  "quit": false,
+  "threads": true,
+  "only": null,
+  "corrupt": [],
+  "profile": null,
+  "memory_max": "4G"
+ },
+ "findings": [
+  {
+   "kind": "log",
+   "line": 486,
+   "step": "step 57 machine_gio",
+   "text": "2026-12-19 07:52:14,426 - swiftcut.shared.tasker.task - ERROR - Task 139739992598896: Coro failed with exception.\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/shared/tasker/task.py\", line 98, in run\n    await self._task\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/models/machine.py\", line 1046, in home\n    await self.controller.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/models/controller.py\", line 490, in home\n    await self.driver.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1191, in home\n    await self._set_max_travel_speed()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1545, in _set_max_travel_speed\n    await self._set_travel_speed(\n        self._machine.max_travel_speed or self.DEFAULT_TRAVEL_SPEED\n    )\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1541, in _set_travel_speed"
+  },
+  {
+   "kind": "log",
+   "line": 510,
+   "step": "step 57 machine_gio",
+   "text": "ConnectionError: Not connected\n2026-12-19 07:52:14,427 - swiftcut.shared.tasker.manager - ERROR - Unhandled exception in managed task '139739992598896'\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/shared/tasker/manager.py\", line 616, in _run_task\n    await task.run(context)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/shared/tasker/task.py\", line 98, in run\n    await self._task\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/models/machine.py\", line 1046, in home\n    await self.controller.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/models/controller.py\", line 490, in home\n    await self.driver.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1191, in home\n    await self._set_max_travel_speed()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1545, in _set_max_travel_speed\n    await self._set_travel_speed("
+  },
+  {
+   "kind": "log",
+   "line": 5825,
+   "step": "step 1242 import_hostile",
+   "text": "           ^^^^^^^^^^^^^^\nAssertionError\n2026-12-19 07:55:48,040 - swiftcut.ui_gtk.doceditor.import_dialog - WARNING - Scan warning for wrongext-svgz-as-pdf.pdf: An unexpected error occurred during file analysis.\n2026-12-19 07:55:48,041 - swiftcut.shared.tasker.task - INFO - Task import-preview: Attempting to cancel running internal asyncio.Task.\n2026-12-19 07:55:48,042 - swiftcut.image.pdf.pdf_vector - ERROR - Failed to parse PDF\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/image/pdf/pdf_vector.py\", line 187, in parse\n    geometries = self._extract_page_geometry()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/image/pdf/pdf_vector.py\", line 315, in _extract_page_geometry\n    for path in self._extract_paths():\n                ~~~~~~~~~~~~~~~~~~~^^\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/image/pdf/pdf_vector.py\", line 339, in _extract_paths\n    self._layers = read_layers(self._doc)\n                   ~~~~~~~~~~~^^^^^^^^^^^\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/image/pdf/pdf_layers.py\", line 80, in read_layers"
+  }
+ ]
+}

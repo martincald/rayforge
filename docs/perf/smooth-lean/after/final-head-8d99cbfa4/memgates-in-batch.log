@@ -1,0 +1,38 @@
+✨ Pixi task (uitest in default): pytest -v -m ui tests/ui_gtk/perf/test_memory_gates.py -m ui or not ui -p no:cacheprovider -n 0
+============================= test session starts ==============================
+platform linux -- Python 3.14.6, pytest-9.1.1, pluggy-1.6.0 -- /home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/bin/python3.14
+rootdir: /home/dev/projects/.worktrees/swiftcut/perf-shapes
+configfile: pyproject.toml
+plugins: xdist-3.8.0, asyncio-1.4.0, mock-3.15.1, cov-7.1.0
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 5 items
+
+tests/ui_gtk/perf/test_memory_gates.py::test_memory_gates[300] XFAIL     [ 20%]
+tests/ui_gtk/perf/test_memory_gates.py::test_memory_gates[3000] XFAIL    [ 40%]
+tests/ui_gtk/perf/test_memory_gates.py::test_memory_gates[10000] PASSED  [ 60%]
+tests/ui_gtk/perf/test_memory_gates.py::test_no_growth_from_document_to_document FAILED [ 80%]
+tests/ui_gtk/perf/test_memory_gates.py::test_auto_layout_tree_peak PASSED [100%]
+
+=================================== FAILURES ===================================
+___________________ test_no_growth_from_document_to_document ___________________
+
+tmp_path = PosixPath('/tmp/pytest-of-dev/pytest-3081/test_no_growth_from_document_t0')
+
+    def test_no_growth_from_document_to_document(tmp_path):
+        run = _run(3000, tmp_path, actions="new_cycles", port=_PORT + 3)
+        cycles = run["actions"]["new_cycles"]
+        misses, over_ceiling = [], []
+>       in_use = cycles["in_use_growth_mb"]
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'in_use_growth_mb'
+
+tests/ui_gtk/perf/test_memory_gates.py:205: KeyError
+=============================== warnings summary ===============================
+tests/ui_gtk/perf/test_memory_gates.py::test_memory_gates[300]
+  /home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/gi/overrides/__init__.py:159: PyGIDeprecationWarning: GLib.unix_signal_add_full is deprecated; use GLibUnix.signal_add_full instead
+    value = getattr(proxy, attr)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/ui_gtk/perf/test_memory_gates.py::test_no_growth_from_document_to_document
+======== 1 failed, 2 passed, 2 xfailed, 1 warning in 448.59s (0:07:28) =========

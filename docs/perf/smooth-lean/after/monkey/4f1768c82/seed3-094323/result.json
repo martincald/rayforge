@@ -1,0 +1,54 @@
+{
+ "seed": 3,
+ "steps": 3000,
+ "hours": 0.15668845964694306,
+ "status": "done",
+ "scope": {
+  "memory_max": 4294967296,
+  "memory_peak_mb": 1785,
+  "oom": 0,
+  "oom_kill": 0
+ },
+ "options": {
+  "steps": 3000,
+  "sim": true,
+  "quit": false,
+  "threads": true,
+  "only": null,
+  "corrupt": [],
+  "profile": null,
+  "memory_max": "4G"
+ },
+ "findings": [
+  {
+   "kind": "log",
+   "line": 1045,
+   "step": "step 152 answer_dialogs",
+   "text": "2026-12-19 09:43:58,769 - swiftcut.image.jpg.importer - ERROR - pyvips failed to load JPEG buffer\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/jpg/importer.py\", line 120, in parse\n    image = pyvips.Image.jpegload_buffer(\n        self.raw_data, access=pyvips.Access.RANDOM\n    )\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py\", line 234, in call_function\n    return pyvips.Operation.call(name, *args, **kwargs)\n           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/voperation.py\", line 302, in call\n    raise Error(f'unable to call {operation_name}')\npyvips.error.Error: unable to call jpegload_buffer\n  VipsJpeg: premature end of JPEG image\nVipsJpeg: Not a JPEG file: starts with 0xff 0xff\n"
+  },
+  {
+   "kind": "log",
+   "line": 1924,
+   "step": "step 313 resize",
+   "text": "\n(python:889513): Gtk-WARNING **: 09:44:46.173: Trying to snapshot AdwBin 0x558439945040 without a current allocation\n[monkey] stack of the message below:\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/perf/launch.py\", line 24, in <module>\n    sys.exit(main())\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/app.py\", line 855, in main\n    exit_code = app.run(None)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/gi/overrides/Gio.py\", line 138, in run\n    return Gio.Application.run(self, *args, **kwargs)\n\n(python:889513): Gtk-WARNING **: 09:44:46.173: Trying to snapshot AdwGizmo 0x55843b294f40 without a current allocation\n[monkey] stack of the message below:\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/perf/launch.py\", line 24, in <module>\n    sys.exit(main())\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/app.py\", line 855, in main"
+  },
+  {
+   "kind": "log",
+   "line": 1933,
+   "step": "step 313 resize",
+   "text": "\n(python:889513): Gtk-WARNING **: 09:44:46.173: Trying to snapshot AdwGizmo 0x55843b294f40 without a current allocation\n[monkey] stack of the message below:\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/perf/launch.py\", line 24, in <module>\n    sys.exit(main())\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/app.py\", line 855, in main\n    exit_code = app.run(None)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/gi/overrides/Gio.py\", line 138, in run\n    return Gio.Application.run(self, *args, **kwargs)\n\n(python:889513): Gtk-WARNING **: 09:44:46.173: Trying to snapshot AdwGizmo 0x558439d89bc0 without a current allocation\n[monkey] step 314 rapid_shortcut\n2026-12-19 09:44:46,249 - swiftcut.core.workpiece - WARNING - WP eda68a79: Could not resolve render context.\n2026-12-19 09:44:46,249 - swiftcut.core.workpiece - WARNING - WP e2bcad7d: Could not resolve render context.\n2026-12-19 09:44:46,249 - swiftcut.core.workpiece - WARNING - WP 85a5e2d2: Could not resolve render context."
+  },
+  {
+   "kind": "log",
+   "line": 1942,
+   "step": "step 313 resize",
+   "text": "\n(python:889513): Gtk-WARNING **: 09:44:46.173: Trying to snapshot AdwGizmo 0x558439d89bc0 without a current allocation\n[monkey] step 314 rapid_shortcut\n2026-12-19 09:44:46,249 - swiftcut.core.workpiece - WARNING - WP eda68a79: Could not resolve render context.\n2026-12-19 09:44:46,249 - swiftcut.core.workpiece - WARNING - WP e2bcad7d: Could not resolve render context.\n2026-12-19 09:44:46,249 - swiftcut.core.workpiece - WARNING - WP 85a5e2d2: Could not resolve render context.\n2026-12-19 09:44:46,249 - swiftcut.core.workpiece - WARNING - WP 17ba53e5: Could not resolve render context.\n2026-12-19 09:44:46,250 - swiftcut.core.workpiece - WARNING - WP 6d9a5628: Could not resolve render context.\n2026-12-19 09:44:46,250 - swiftcut.core.workpiece - WARNING - WP b2e675fa: Could not resolve render context.\n2026-12-19 09:44:46,250 - swiftcut.core.workpiece - WARNING - WP 5e87099a: Could not resolve render context.\n2026-12-19 09:44:46,250 - swiftcut.core.workpiece - WARNING - WP c3f150e4: Could not resolve render context.\n2026-12-19 09:44:46,250 - swiftcut.core.workpiece - WARNING - WP 93690b55: Could not resolve render context.\n2026-12-19 09:44:46,250 - swiftcut.core.workpiece - WARNING - WP 03e53832: Could not resolve render context.\n2026-12-19 09:44:46,250 - swiftcut.core.workpiece - WARNING - WP 708923ec: Could not resolve render context.\n2026-12-19 09:44:46,250 - swiftcut.core.workpiece - WARNING - WP f47c028d: Could not resolve render context."
+  },
+  {
+   "kind": "log",
+   "line": 2135,
+   "step": "step 318 empty_doc_ops",
+   "text": "ConnectionError: Not connected\n2026-12-19 09:44:47,797 - swiftcut.shared.tasker.manager - ERROR - Unhandled exception in managed task '139827014658640'\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/tasker/manager.py\", line 634, in _run_task\n    await task.run(context)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/tasker/task.py\", line 98, in run\n    await self._task\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/models/machine.py\", line 1046, in home\n    await self.controller.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/models/controller.py\", line 490, in home\n    await self.driver.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1191, in home\n    await self._set_max_travel_speed()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1545, in _set_max_travel_speed\n    await self._set_travel_speed("
+  }
+ ]
+}

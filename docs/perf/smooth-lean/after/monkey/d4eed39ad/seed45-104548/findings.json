@@ -1,0 +1,8 @@
+[
+ {
+  "kind": "hang",
+  "step": 1693,
+  "action": "rapid_shortcut",
+  "text": "main loop did not run for 12s; stacks are in hang-stacks.txt"
+ }
+]

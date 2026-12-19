@@ -1,0 +1,36 @@
+{
+ "seed": 5,
+ "steps": 3000,
+ "hours": 0.23891986393583972,
+ "status": "done",
+ "scope": {
+  "memory_max": 4294967296,
+  "memory_peak_mb": 1505,
+  "oom": 0,
+  "oom_kill": 0
+ },
+ "options": {
+  "steps": 3000,
+  "sim": true,
+  "quit": false,
+  "threads": true,
+  "only": null,
+  "corrupt": [],
+  "profile": null,
+  "memory_max": "4G"
+ },
+ "findings": [
+  {
+   "kind": "log",
+   "line": 482,
+   "step": "step 73 machine_gio",
+   "text": "2026-12-19 09:43:38,406 - swiftcut.shared.tasker.task - ERROR - Task 140149454933360: Coro failed with exception.\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/tasker/task.py\", line 98, in run\n    await self._task\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/models/machine.py\", line 1046, in home\n    await self.controller.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/models/controller.py\", line 490, in home\n    await self.driver.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1191, in home\n    await self._set_max_travel_speed()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1545, in _set_max_travel_speed\n    await self._set_travel_speed(\n        self._machine.max_travel_speed or self.DEFAULT_TRAVEL_SPEED\n    )\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1541, in _set_travel_speed"
+  },
+  {
+   "kind": "log",
+   "line": 506,
+   "step": "step 73 machine_gio",
+   "text": "ConnectionError: Not connected\n2026-12-19 09:43:38,408 - swiftcut.shared.tasker.manager - ERROR - Unhandled exception in managed task '140149454933360'\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/tasker/manager.py\", line 634, in _run_task\n    await task.run(context)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/tasker/task.py\", line 98, in run\n    await self._task\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/models/machine.py\", line 1046, in home\n    await self.controller.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/models/controller.py\", line 490, in home\n    await self.driver.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1191, in home\n    await self._set_max_travel_speed()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1545, in _set_max_travel_speed\n    await self._set_travel_speed("
+  }
+ ]
+}

@@ -1,0 +1,27 @@
+✨ Pixi task (uitest in default): pytest -v -m ui tests/ui_gtk/perf/test_memory_gates.py -m ui or not ui -p no:cacheprovider -n 0 -rxX
+============================= test session starts ==============================
+platform linux -- Python 3.14.6, pytest-9.1.1, pluggy-1.6.0 -- /home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/bin/python3.14
+rootdir: /home/dev/projects/.worktrees/swiftcut/perf-shapes
+configfile: pyproject.toml
+plugins: xdist-3.8.0, asyncio-1.4.0, mock-3.15.1, cov-7.1.0
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 5 items
+
+tests/ui_gtk/perf/test_memory_gates.py::test_memory_gates[300] XFAIL     [ 20%]
+tests/ui_gtk/perf/test_memory_gates.py::test_memory_gates[3000] XFAIL    [ 40%]
+tests/ui_gtk/perf/test_memory_gates.py::test_memory_gates[10000] PASSED  [ 60%]
+tests/ui_gtk/perf/test_memory_gates.py::test_no_growth_from_document_to_document XFAIL [ 80%]
+tests/ui_gtk/perf/test_memory_gates.py::test_auto_layout_tree_peak PASSED [100%]
+
+=============================== warnings summary ===============================
+tests/ui_gtk/perf/test_memory_gates.py::test_memory_gates[300]
+  /home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/gi/overrides/__init__.py:159: PyGIDeprecationWarning: GLib.unix_signal_add_full is deprecated; use GLibUnix.signal_add_full instead
+    value = getattr(proxy, attr)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+XFAIL tests/ui_gtk/perf/test_memory_gates.py::test_memory_gates[300] - N=300: owner's gate missed: after File > New 382 MB, fresh 303 MB: 1.26 x, gate 1.10 x
+XFAIL tests/ui_gtk/perf/test_memory_gates.py::test_memory_gates[3000] - N=3000: owner's gate missed: after File > New 536 MB, fresh 303 MB: 1.77 x, gate 1.10 x
+XFAIL tests/ui_gtk/perf/test_memory_gates.py::test_no_growth_from_document_to_document - 3000 shapes, 4 x import and New: owner's gate missed: resident set after each New [502.69921875, 528.42578125, 541.11328125, 551.0546875] MB: +48 MB, gate 12 MB; glibc heap in use after each New [86.9, 94.5, 101.8, 109.3] MB: +22.4 MB, gate 4 MB
+============= 2 passed, 3 xfailed, 1 warning in 529.29s (0:08:49) ==============
+exit 0

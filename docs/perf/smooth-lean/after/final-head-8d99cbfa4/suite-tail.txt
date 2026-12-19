@@ -1,0 +1,40 @@
+tests/shared/util/test_keyed_signal_traces.py::test_a_receiver_that_dies_visits_only_its_own_senders 
+[gw10] [ 99%] PASSED tests/shared/util/test_keyed_signal_traces.py::test_a_receiver_that_dies_visits_only_its_own_senders 
+tests/shared/util/test_keyed_signal_traces.py::test_it_reaches_the_receivers_blinker_reaches 
+[gw10] [ 99%] PASSED tests/shared/util/test_keyed_signal_traces.py::test_it_reaches_the_receivers_blinker_reaches 
+tests/shared/util/test_keyed_signal_traces.py::test_send_reaches_a_receiver_for_its_sender_only 
+[gw10] [ 99%] PASSED tests/shared/util/test_keyed_signal_traces.py::test_send_reaches_a_receiver_for_its_sender_only 
+tests/shared/util/test_lazy_import.py::test_import_binds_the_placeholder_without_running_it 
+[gw10] [ 99%] PASSED tests/shared/util/test_lazy_import.py::test_import_binds_the_placeholder_without_running_it 
+tests/shared/util/test_lazy_import.py::test_the_first_attribute_runs_it_once 
+[gw10] [ 99%] PASSED tests/shared/util/test_lazy_import.py::test_the_first_attribute_runs_it_once 
+tests/shared/util/test_lazy_import.py::test_a_binding_made_before_and_one_made_after_agree 
+[gw10] [ 99%] PASSED tests/shared/util/test_lazy_import.py::test_a_binding_made_before_and_one_made_after_agree 
+tests/shared/util/test_lazy_import.py::test_from_import_runs_it 
+[gw10] [ 99%] PASSED tests/shared/util/test_lazy_import.py::test_from_import_runs_it 
+tests/shared/util/test_lazy_import.py::test_two_threads_reading_at_once_run_it_once 
+[gw10] [ 99%] PASSED tests/shared/util/test_lazy_import.py::test_two_threads_reading_at_once_run_it_once 
+tests/shared/util/test_lazy_import.py::test_an_imported_module_is_left_alone 
+[gw10] [ 99%] PASSED tests/shared/util/test_lazy_import.py::test_an_imported_module_is_left_alone 
+tests/shared/util/test_lazy_import.py::test_a_missing_module_is_ignored 
+[gw10] [ 99%] PASSED tests/shared/util/test_lazy_import.py::test_a_missing_module_is_ignored 
+tests/shared/util/test_memory.py::test_taken_apart_a_document_is_freed_by_refcounting 
+[gw10] [ 99%] PASSED tests/shared/util/test_memory.py::test_taken_apart_a_document_is_freed_by_refcounting 
+tests/shared/util/test_memory.py::test_left_whole_it_waits_for_the_collector 
+[gw10] [ 99%] PASSED tests/shared/util/test_memory.py::test_left_whole_it_waits_for_the_collector 
+tests/shared/util/test_memory.py::test_the_queue_runs_in_order_and_drains 
+[gw10] [100%] PASSED tests/shared/util/test_memory.py::test_the_queue_runs_in_order_and_drains 
+
+=============================== warnings summary ===============================
+.pixi/envs/default/lib/python3.14/site-packages/gi/overrides/__init__.py:159: 13 warnings
+  /home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/gi/overrides/__init__.py:159: PyGIDeprecationWarning: GLib.unix_signal_add_full is deprecated; use GLibUnix.signal_add_full instead
+    value = getattr(proxy, attr)
+
+tests/machine/driver/ruida/test_ruida_encoder.py: 38 warnings
+tests/doceditor/test_import_golden.py: 342 warnings
+  /home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/ezdxf/math/_matrix44.py:637: DeprecationWarning: Setting the shape on a NumPy array has been deprecated in NumPy 2.5.
+  As an alternative, you can create a new view using np.reshape (with copy=False if needed).
+    m.shape = (3, 3)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+==== 7895 passed, 12 skipped, 5 xfailed, 393 warnings in 146.83s (0:02:26) =====

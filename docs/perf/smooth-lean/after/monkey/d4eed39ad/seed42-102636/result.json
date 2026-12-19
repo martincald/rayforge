@@ -1,0 +1,46 @@
+{
+ "seed": 42,
+ "steps": 3000,
+ "hours": 0.19947025644917124,
+ "status": "done",
+ "scope": {
+  "memory_max": 4294967296,
+  "memory_peak_mb": 3480,
+  "oom": 0,
+  "oom_kill": 0
+ },
+ "options": {
+  "steps": 3000,
+  "sim": true,
+  "quit": false,
+  "threads": true,
+  "only": null,
+  "corrupt": [],
+  "profile": null,
+  "memory_max": "4G"
+ },
+ "findings": [
+  {
+   "kind": "hang",
+   "step": 2104,
+   "action": "group_ops",
+   "text": "main loop did not run for 10s; stacks are in hang-stacks.txt"
+  },
+  {
+   "kind": "log",
+   "line": 8115,
+   "step": "step 1313 import_hostile",
+   "text": "2026-12-19 10:30:51,314 - swiftcut.doceditor.file_cmd - ERROR - Failed to generate import preview\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/doceditor/file_cmd.py\", line 329, in _generate_preview_impl\n    import_result = importer.get_doc_items(spec)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/base_importer.py\", line 482, in get_doc_items\n    return self._run_pipeline(spec, source_asset, parse_result)\n           ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/base_importer.py\", line 389, in _run_pipeline\n    vec_result = self.vectorize(parse_result, spec)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/bitmap/importer.py\", line 116, in vectorize\n    surface = util.vips_rgba_to_cairo_surface(normalized_image)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/util/vips.py\", line 216, in vips_rgba_to_cairo_surface\n    memory = image.write_to_memory()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py\", line 922, in write_to_memory\n    raise Error('unable to write to memory')"
+  },
+  {
+   "kind": "log",
+   "line": 8778,
+   "step": "step 1352 empty_doc_ops",
+   "text": "ConnectionError: Not connected\n2026-12-19 10:30:58,373 - swiftcut.shared.tasker.manager - ERROR - Unhandled exception in managed task '140523669494416'\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/tasker/manager.py\", line 634, in _run_task\n    await task.run(context)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/tasker/task.py\", line 98, in run\n    await self._task\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/models/machine.py\", line 1046, in home\n    await self.controller.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/models/controller.py\", line 490, in home\n    await self.driver.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1191, in home\n    await self._set_max_travel_speed()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1545, in _set_max_travel_speed\n    await self._set_travel_speed("
+  },
+  {
+   "kind": "hang-stacks",
+   "text": "s/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 1044, in _bootstrap\n    self._bootstrap_inner()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 1082, in _bootstrap_inner\n    self._context.run(self.run)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 1024, in run\n    self._target(*self._args, **self._kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/monkey/monkey_script.py\", line 274, in watchdog\n    f.write(\"\".join(traceback.format_stack(frame)))\n--- thread 140528393885248\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 1044, in _bootstrap\n    self._bootstrap_inner()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 1082, in _bootstrap_inner\n    self._context.run(self.run)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 1024, in run\n    self._target(*self._args, **self._kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/uiscript.py\", line 57, in execute\n    exec(code, script_globals)  # noqa: S102\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/monkey/monkey_script.py\", line 1138, in <module>\n    main()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/monkey/monkey_script.py\", line 1092, in main\n    run_step(step, name)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/monkey/monkey_script.py\", line 994, in run_step\n    if on_main(lambda: len(editor.doc.all_workpieces)) > MAX_ITEMS:\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/perf/uiperf.py\", line 48, in on_main\n    done.wait()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 670, in wait\n    signaled = self._cond.wait(timeout)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 369, in wait\n    waiter.acquire()\n--- thread 140528658142784\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/asyncio/base_events.py\", line 1504, in create_datagram_endpoint\n    return transport, protocol\n--- thread 140528666535488\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 1044, in _bootstrap\n    self._bootstrap_inner()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 1082, in _bootstrap_inner\n    self._context.run(self.run)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 1024, in run\n    self._target(*self._args, **self._kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/single_instance.py\", line 91, in _serve\n    conn, _addr = listener.accept()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/socket.py\", line 298, in accept\n    fd, addr = self._accept()\n--- thread 140536580753216\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/perf/launch.py\", line 24, in <module>\n    sys.exit(main())\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/app.py\", line 855, in main\n    exit_code = app.run(None)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/gi/overrides/Gio.py\", line 138, in run\n    return Gio.Application.run(self, *args, **kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/util/idle_scheduler.py\", line 250, in _dispatch\n    return self._dispatch_slice()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/util/idle_scheduler.py\", line 265, in _dispatch_slice\n    while self._clock() < until and self._run_call():\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/util/idle_scheduler.py\", line 241, in _run_call\n    fn(*args, **kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/tasker/manager.py\", line 288, in _invoke_on_main_thread\n    result = func(*args, **kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/doceditor/file_cmd.py\", line 784, in _commit_import_into\n    self._commit_import(*args)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/doceditor/file_cmd.py\", line 802, in _commit_import\n    dest_layers, content = self._commit_items_to_document(\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/doceditor/file_cmd.py\", line 634, in _commit_items_to_document\n    self._editor.doc.add_asset(source)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/doc.py\", line 221, in add_asset\n    self.updated.send(self)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/item.py\", line 92, in send\n    return super().send(sender, _async_wrapper=_async_wrapper, **kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/blinker/base.py\", line 249, in send\n    result = receiver(sender, **kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/ui_gtk/doceditor/asset_browser.py\", line 342, in _on_doc_changed\n    self._sync_cards(self.doc)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/ui_gtk/doceditor/asset_browser.py\", line 395, in _sync_cards\n    for card in removed:\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/ui_gtk/doceditor/asset_browser.py\", line 161, in refresh\n    self.set_tooltip_text(self.asset.name)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/util/thread_guard.py\", line 83, in guarded\n    return func(*args, **kwargs)\n"
+  }
+ ]
+}

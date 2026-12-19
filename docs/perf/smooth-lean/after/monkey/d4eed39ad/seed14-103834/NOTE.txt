@@ -1,0 +1,8 @@
+result.json here was written by the lead, not by the runner: the runner
+was stopped while it scanned a 13 GB app.log. Step 2358 (import_many of a
+hostile HPGL file) made no progress for 10 minutes, logging Gsk "drawing
+failure ... out of memory" warnings. Highest recorded row: 1480 MB in the
+scope (1427 MB anon, step 2321); last row 1281 MB (1222 anon, 34 file).
+The scope's 4 GB peak came during the stuck step, while 13 GB of log was
+written; page cache counts toward the scope, so how much of the peak was
+app memory is not established. The frozen head stopped at the same step.

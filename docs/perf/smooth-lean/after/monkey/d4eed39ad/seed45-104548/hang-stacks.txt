@@ -1,0 +1,572 @@
+--- thread 139761389925952
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+--- thread 139762279093824
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 587, in _build_transformer_specs
+    return specs
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 650, in _resolve_stock_geometries
+    return geos
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/stock.py", line 220, in get_world_rect_geometry
+    return geo
+--- thread 139762304271936
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 587, in _build_transformer_specs
+    return specs
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 650, in _resolve_stock_geometries
+    return geos
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/stock.py", line 220, in get_world_rect_geometry
+    return geo
+--- thread 139762312664640
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+--- thread 139762321057344
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+--- thread 139762329450048
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+--- thread 139763230168640
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 587, in _build_transformer_specs
+    return specs
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 650, in _resolve_stock_geometries
+    return geos
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/stock.py", line 220, in get_world_rect_geometry
+    return geo
+--- thread 139763246954048
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+--- thread 139760232289856
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+--- thread 139754981013056
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 587, in _build_transformer_specs
+    return specs
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 650, in _resolve_stock_geometries
+    return geos
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/stock.py", line 220, in get_world_rect_geometry
+    return geo
+--- thread 139762572707392
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 587, in _build_transformer_specs
+    return specs
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 650, in _resolve_stock_geometries
+    return geos
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/stock.py", line 220, in get_world_rect_geometry
+    return geo
+--- thread 139755316557376
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 587, in _build_transformer_specs
+    return specs
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 650, in _resolve_stock_geometries
+    return geos
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/stock.py", line 220, in get_world_rect_geometry
+    return geo
+--- thread 139756348368448
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+--- thread 139756356761152
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+--- thread 139756709058112
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 587, in _build_transformer_specs
+    return specs
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 650, in _resolve_stock_geometries
+    return geos
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/doc.py", line 174, in stock_items
+    return [
+--- thread 139756717450816
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 587, in _build_transformer_specs
+    return specs
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 650, in _resolve_stock_geometries
+    return geos
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/stock.py", line 220, in get_world_rect_geometry
+    return geo
+--- thread 139756725843520
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 587, in _build_transformer_specs
+    return specs
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 650, in _resolve_stock_geometries
+    return geos
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/stock.py", line 220, in get_world_rect_geometry
+    return geo
+--- thread 139758286132800
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 587, in _build_transformer_specs
+    return specs
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 650, in _resolve_stock_geometries
+    return geos
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/stock.py", line 220, in get_world_rect_geometry
+    return geo
+--- thread 139758302918208
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+--- thread 139759591642688
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+--- thread 139759611524672
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 587, in _build_transformer_specs
+    return specs
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 650, in _resolve_stock_geometries
+    return geos
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/stock.py", line 220, in get_world_rect_geometry
+    return geo
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/item.py", line 1148, in get_world_transform
+    return parent_transform @ self.matrix
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/item.py", line 1149, in get_world_transform
+    return self.matrix
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/item.py", line 277, in parent
+    return self._parent
+--- thread 139759619917376
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 587, in _build_transformer_specs
+    return specs
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 650, in _resolve_stock_geometries
+    return geos
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/stock.py", line 220, in get_world_rect_geometry
+    return geo
+--- thread 139760198719040
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 587, in _build_transformer_specs
+    return specs
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 650, in _resolve_stock_geometries
+    return geos
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/stock.py", line 220, in get_world_rect_geometry
+    return geo
+--- thread 139760207111744
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 587, in _build_transformer_specs
+    return specs
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 650, in _resolve_stock_geometries
+    return geos
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/stock.py", line 220, in get_world_rect_geometry
+    return geo
+--- thread 139762287486528
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 86, in run
+    result = ctx.run(self.task)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_controller.py", line 476, in _worker
+    nodes = builder.build(self._doc)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 206, in build
+    self._build_step_node(step, layer, upstream, nodes)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 267, in _build_workpiece_nodes
+    return inputs
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/_base.py", line 459, in result
+    self = None
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 379, in wait
+    if not gotit:
+--- thread 139761331177024
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 587, in _build_transformer_specs
+    return specs
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 650, in _resolve_stock_geometries
+    return geos
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/stock.py", line 220, in get_world_rect_geometry
+    return geo
+--- thread 139759628310080
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 587, in _build_transformer_specs
+    return specs
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 650, in _resolve_stock_geometries
+    return geos
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/stock.py", line 220, in get_world_rect_geometry
+    return geo
+--- thread 139762564314688
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 116, in _worker
+    work_item = work_queue.get(block=True)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 587, in _build_transformer_specs
+    return specs
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 650, in _resolve_stock_geometries
+    return geos
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/stock.py", line 220, in get_world_rect_geometry
+    return geo
+--- thread 139767471654464
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/monkey/monkey_script.py", line 287, in growth_sampler
+    time.sleep(1)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/monkey/monkey_script.py", line 66, in rss_mb
+    with open("/proc/self/status") as f:
+--- thread 139767480047168
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/monkey/monkey_script.py", line 274, in watchdog
+    f.write("".join(traceback.format_stack(frame)))
+--- thread 139768117564992
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/uiscript.py", line 57, in execute
+    exec(code, script_globals)  # noqa: S102
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/monkey/monkey_script.py", line 1138, in <module>
+    main()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/monkey/monkey_script.py", line 1092, in main
+    run_step(step, name)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/monkey/monkey_script.py", line 1027, in run_step
+    "scope": scope_memory(),
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/perf/uiperf.py", line 51, in on_main
+    return box.get("value")
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 667, in wait
+    with self._cond:
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 379, in wait
+    if not gotit:
+--- thread 139768167921216
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/transport/udp.py", line 67, in connect
+    self._connection_task = asyncio.create_task(
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1520, in info
+    self._log(INFO, msg, args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1665, in _log
+    self.handle(record)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1681, in handle
+    self.callHandlers(record)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1742, in callHandlers
+    if (found == 0):
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1028, in handle
+    return rv
+--- thread 139768381826624
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/single_instance.py", line 91, in _serve
+    conn, _addr = listener.accept()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/socket.py", line 298, in accept
+    fd, addr = self._accept()
+--- thread 139776291981120
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/perf/launch.py", line 24, in <module>
+    sys.exit(main())
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/app.py", line 855, in main
+    exit_code = app.run(None)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/gi/overrides/Gio.py", line 138, in run
+    return Gio.Application.run(self, *args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/util/idle_scheduler.py", line 250, in _dispatch
+    return self._dispatch_slice()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/util/idle_scheduler.py", line 289, in _dispatch_slice
+    return self._rearm()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/util/idle_scheduler.py", line 244, in _run_call
+    return True
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/blinker/base.py", line 253, in send
+    return results
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/blinker/base.py", line 253, in send
+    return results
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/ui_gtk/machine/device_settings_page.py", line 268, in _on_connection_status_changed
+    self._update_ui_state()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/ui_gtk/machine/device_settings_page.py", line 289, in _update_ui_state
+    logger.debug("_update_ui_state: Finished.")
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1508, in debug
+    self._log(DEBUG, msg, args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1665, in _log
+    self.handle(record)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1681, in handle
+    self.callHandlers(record)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1742, in callHandlers
+    if (found == 0):
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1028, in handle
+    return rv

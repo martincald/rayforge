@@ -1,0 +1,50 @@
+Third Codex review: git diff a9cc1e987..d4eed39ad (the two fixes made after the second review).
+Codex CLI 0.178.0, read-only sandbox, model gpt-6.3-astra (from the run header). Prompt:
+
+Adversarial code review, read-only. Repository: SwiftCut (GTK4/Python laser-cutting app), this worktree. Review only `git diff a9cc1e987..d4eed39ad` (saved at /tmp/claude-1001/s/899101885496/scratchpad/review-delta2/delta.patch), two fixes made after your previous review, and how they interact with the code around them:
+- swiftcut/core/undo/history.py: nothing coalesces while the redo stack is non-empty (a change right after an undo is appended as its own step, which clears the redo branch).
+- swiftcut/ui_gtk/recovery_offer.py: Restore remembers the document the unsaved-work question is asked about; an answer, or the restore itself, applies only if that document is still the editor's document, otherwise Restore starts over (re-polling every 100 ms).
+Owner's priorities: correctness beats memory beats speed; one undo step per action; recovery never loses or overwrites work.
+Find real defects only: a fix that is wrong or incomplete; a sequence that now loses an undo step, merges what should not merge, or never merges again; a restore loop that can spin forever, restore twice, or never restore; an answer still applied to the wrong document; anything the tests added in the diff fail to check. For each: file:line, the concrete sequence, the consequence, and whether you confirmed it by reading the code end to end or it is plausible. Rank by severity. No style comments. Do not modify files.
+
+----- Codex's final answer -----
+codex
+## Findings
+
+### High — Save As can write the wrong document
+
+**`swiftcut/ui_gtk/recovery_offer.py:135`**, `swiftcut/ui_gtk/project_cmd.py:210`, `swiftcut/doceditor/file_cmd.py:1452`
+
+1. Restore asks about unsaved, untitled document A.
+2. Choose Save. The identity check passes and Save As opens.
+3. Document B replaces A before the file chooser returns.
+4. Accept a destination intended for A.
+5. The callback serializes B to that destination and marks B saved. The identity check in `restore_now()` runs afterward.
+
+**Consequence:** The wrong project can overwrite the selected file. A was never saved by this operation, and recovery can subsequently replace B because it now appears saved.
+
+**Confidence:** Confirmed end to end by code inspection, conditional on document replacement during Save As. The new test exercises replacement before the unsaved-work response, missing this second asynchronous boundary.
+
+### Medium — Undo followed by complete redo still permits merging across actions
+
+**`swiftcut/core/undo/history.py:119-125,256-259`**
+
+1. Change A from 0 to 1.
+2. Undo, then redo.
+3. Within the original 500 ms coalescing window, change A to 2.
+
+Redo empties the redo stack and reinstates the original command with its original timestamp. The new change coalesces into it. Undo returns A directly to 0, skipping 1.
+
+**Consequence:** A distinct edit after explicit history navigation loses its undo step.
+
+**Confidence:** Confirmed end to end by code inspection. This is an existing gap in the fix, rather than a regression introduced by the delta. The new test covers branching after undo but never completes a redo.
+
+## Remaining assessment
+
+The ordinary undo-then-edit branch correctly appends a separate command, clears redo, and permits subsequent coalescing. I found no confirmed infinite polling or duplicate restore introduced by the new retry logic.
+
+Reviewed the requested commit range and surrounding code at `d4eed39ad`. No files modified or tests executed.
+
+----- Lead's handling -----
+1 (Save As writes the wrong document): pre-existing general Save As behaviour (fix/ui-polish's _on_save_project_response also writes editor.doc as it is when the chooser returns); Restore reaches it through the continuation this branch added. Needs the document replaced while the modal chooser is open; no way to do that was found (a second launch only brings the window to the front). Not reproduced, not fixed; listed under Risks.
+2 (merge after undo + redo): confirmed by a test that failed (A at 0, not 1); fixed in 8d99cbfa4.

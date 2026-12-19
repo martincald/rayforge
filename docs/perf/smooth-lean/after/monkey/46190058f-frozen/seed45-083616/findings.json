@@ -1,0 +1,8 @@
+[
+ {
+  "kind": "hang",
+  "step": 1729,
+  "action": "undo_all",
+  "text": "main loop did not run for 10s; stacks are in hang-stacks.txt"
+ }
+]

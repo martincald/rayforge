@@ -1,0 +1,54 @@
+{
+ "seed": 41,
+ "steps": 3000,
+ "hours": 0.21780815630027467,
+ "status": "done",
+ "scope": {
+  "memory_max": 4294967296,
+  "memory_peak_mb": 2036,
+  "oom": 0,
+  "oom_kill": 0
+ },
+ "options": {
+  "steps": 3000,
+  "sim": true,
+  "quit": false,
+  "threads": true,
+  "only": null,
+  "corrupt": [],
+  "profile": null,
+  "memory_max": "4G"
+ },
+ "findings": [
+  {
+   "kind": "exception",
+   "step": 573,
+   "action": "undo_all",
+   "text": "Traceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/scripts/monkey/monkey_script.py\", line 986, in run_step\n    on_main(fn, r)\n    ~~~~~~~^^^^^^^\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/scripts/perf/uiperf.py\", line 50, in on_main\n    raise box[\"error\"]\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/scripts/perf/uiperf.py\", line 41, in run\n    box[\"value\"] = fn(*args)\n                   ~~^^^^^^^\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/scripts/monkey/monkey_script.py\", line 560, in a_undo_all\n    hm.undo()\n    ~~~~~~~^^\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/core/undo/history.py\", line 239, in undo\n    with self.batch():\n         ~~~~~~~~~~^^\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/contextlib.py\", line 148, in __exit__\n    next(self.gen)\n    ~~~~^^^^^^^^^^\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/core/doc.py\", line 326, in batch\n    signal.send(sender, **kwargs, origins=tuple(origins))\n    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/site-packages/blinker/base.py\", line 249, in send\n    result = receiver(sender, **kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/ui_gtk/mainwindow.py\", line 1321, in on_doc_changed\n    self.surface.update_from_doc()\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/ui_gtk/canvas2d/surface.py\", line 1280, in update_from_doc\n    self._update_extent_frame()\n    ~~~~~~~~~~~~~~~~~~~~~~~~~^^\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/ui_gtk/canvas2d/surface.py\", line 1536, in _update_extent_frame\n    active_layer = self.doc.active_layer\n                   ^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/core/doc.py\", line 406, in active_layer\n    return self.layers[self._active_layer_index]\n           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^\nIndexError: list index out of range\n"
+  },
+  {
+   "kind": "log",
+   "line": 846,
+   "step": "step 122 answer_dialogs",
+   "text": "2026-12-19 08:11:24,487 - swiftcut.image.jpg.importer - ERROR - pyvips failed to load JPEG buffer\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/image/jpg/importer.py\", line 120, in parse\n    image = pyvips.Image.jpegload_buffer(\n        self.raw_data, access=pyvips.Access.RANDOM\n    )\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py\", line 234, in call_function\n    return pyvips.Operation.call(name, *args, **kwargs)\n           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/site-packages/pyvips/voperation.py\", line 302, in call\n    raise Error(f'unable to call {operation_name}')\npyvips.error.Error: unable to call jpegload_buffer\n  VipsJpeg: Not a JPEG file: starts with 0x52 0x49\n\n2026-12-19 08:11:24,488 - swiftcut.doceditor.file_cmd - WARNING - Importer created no items for 'wrongext-webp-as-jpg.jpg' (MIME: image/jpeg)"
+  },
+  {
+   "kind": "log",
+   "line": 886,
+   "step": "step 124 empty_doc_ops",
+   "text": "\n(python:514905): Gtk-WARNING **: 08:11:25.551: Trying to measure GtkScrolledWindow 0x55f089059ef0 for height of 56, but it needs at least 78\n(python:514905): Gtk-DEBUG: 08:11:25.552: snapshot symbolic icon as recolored node\n(python:514905): Gtk-DEBUG: 08:11:25.552: snapshot symbolic icon as recolored node\n2026-12-19 08:11:25,966 - swiftcut.doceditor.file_cmd - INFO - Placed 1 imported item(s) at frame (20.00, 45.00) mm, fits=True\n2026-12-19 08:11:25,986 - swiftcut.doceditor.step_cmd - INFO - Added default 'Cut' step to layer 'Layer 1'.\n[monkey] stack of the message below:\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/scripts/perf/launch.py\", line 24, in <module>\n    sys.exit(main())\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/app.py\", line 855, in main\n    exit_code = app.run(None)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/site-packages/gi/overrides/Gio.py\", line 138, in run\n    return Gio.Application.run(self, *args, **kwargs)\n\n(python:514905): Gtk-WARNING **: 08:11:26.005: Trying to measure GtkScrolledWindow 0x55f089059ef0 for height of 56, but it needs at least 78"
+  },
+  {
+   "kind": "log",
+   "line": 998,
+   "step": "step 126 machine_gio",
+   "text": "ConnectionError: Not connected\n2026-12-19 08:11:26,527 - swiftcut.shared.tasker.manager - ERROR - Unhandled exception in managed task '140186430164112'\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/shared/tasker/manager.py\", line 616, in _run_task\n    await task.run(context)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/shared/tasker/task.py\", line 98, in run\n    await self._task\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/models/machine.py\", line 1046, in home\n    await self.controller.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/models/controller.py\", line 490, in home\n    await self.driver.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1191, in home\n    await self._set_max_travel_speed()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1545, in _set_max_travel_speed\n    await self._set_travel_speed("
+  },
+  {
+   "kind": "log",
+   "line": 5291,
+   "step": "step 576 plain_gio",
+   "text": "[monkey]   action show_grid\n2026-12-19 08:13:46,889 - swiftcut.app - ERROR - Unhandled exception\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/ui_gtk/mainwindow.py\", line 1095, in on_show_grid_state_change\n    config.changed.send(config)\n    ~~~~~~~~~~~~~~~~~~~^^^^^^^^\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/site-packages/blinker/base.py\", line 249, in send\n    result = receiver(sender, **kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/ui_gtk/mainwindow.py\", line 1636, in on_config_changed\n    self.bottom_panel.set_machine(config.machine, self.machine_cmd)\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/ui_gtk/doceditor/bottom_panel.py\", line 603, in set_machine\n    self._update_wcs_ui()\n    ~~~~~~~~~~~~~~~~~~~^^\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/ui_gtk/doceditor/bottom_panel.py\", line 766, in _update_wcs_ui"
+  }
+ ]
+}

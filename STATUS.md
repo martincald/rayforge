@@ -52,10 +52,11 @@ Group/ungroup/delete/redo under 100/250 ms at 1000/3000; drag at 3000 5-7x
 faster; job bytes identical to the baseline; canvas stills identical; crash
 recovery added; the five small bugs fixed. Missed, with numbers in the
 report: File > New back to a fresh start (1.25x/1.83x), the monkey under
-4 GB (33,024 steps on the final head, 0 OOM kills, but memory creeps to
-2.4-3.5 GB in long sessions and stays near its peak; hangs in the asset
-browser),
-undo delete, array and Add Tabs stalls, nudge and rubber-band frame ratios,
+4 GB (33,024 steps on d4eed39ad, short of 50,000; 0 OOM kills, but memory
+creeps to 2.4-3.5 GB in long sessions and stays near its peak; 10-30 s hangs
+in the asset browser and the pipeline's stock rebuild, code from before this
+branch), undo delete, array and Add Tabs stalls, nudge and rubber-band frame ratios,
 open .ryp 542 ms; File > New became slower (109-248 ms). Reviewed by Codex,
-Astra and a fresh Fable agent ("Astra vs Fable" section). Nothing ran on a
+Astra and a fresh Fable agent ("Astra vs Fable" section). Final code head
+8d99cbfa4; nothing pushed. Nothing ran on a
 Mac: the Mac checks are listed in order at the end of the report.

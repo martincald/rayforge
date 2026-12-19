@@ -1,0 +1,36 @@
+{
+ "seed": 43,
+ "steps": 3000,
+ "hours": 0.26531594543944165,
+ "status": "done",
+ "scope": {
+  "memory_max": 4294967296,
+  "memory_peak_mb": 1915,
+  "oom": 0,
+  "oom_kill": 0
+ },
+ "options": {
+  "steps": 3000,
+  "sim": true,
+  "quit": false,
+  "threads": true,
+  "only": null,
+  "corrupt": [],
+  "profile": null,
+  "memory_max": "4G"
+ },
+ "findings": [
+  {
+   "kind": "log",
+   "line": 958,
+   "step": "step 207 machine_gio",
+   "text": "2026-12-19 08:24:01,047 - swiftcut.shared.tasker.task - ERROR - Task 139633876724976: Coro failed with exception.\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/shared/tasker/task.py\", line 98, in run\n    await self._task\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/models/machine.py\", line 1046, in home\n    await self.controller.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/models/controller.py\", line 490, in home\n    await self.driver.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1191, in home\n    await self._set_max_travel_speed()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1545, in _set_max_travel_speed\n    await self._set_travel_speed(\n        self._machine.max_travel_speed or self.DEFAULT_TRAVEL_SPEED\n    )\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1541, in _set_travel_speed"
+  },
+  {
+   "kind": "log",
+   "line": 982,
+   "step": "step 207 machine_gio",
+   "text": "ConnectionError: Not connected\n2026-12-19 08:24:01,048 - swiftcut.shared.tasker.manager - ERROR - Unhandled exception in managed task '139633876724976'\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/shared/tasker/manager.py\", line 616, in _run_task\n    await task.run(context)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/shared/tasker/task.py\", line 98, in run\n    await self._task\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/models/machine.py\", line 1046, in home\n    await self.controller.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/models/controller.py\", line 490, in home\n    await self.driver.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1191, in home\n    await self._set_max_travel_speed()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1545, in _set_max_travel_speed\n    await self._set_travel_speed("
+  }
+ ]
+}

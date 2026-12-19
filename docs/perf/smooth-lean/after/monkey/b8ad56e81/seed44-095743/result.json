@@ -1,0 +1,42 @@
+{
+ "seed": 44,
+ "steps": 3000,
+ "hours": 0.23475481042028049,
+ "status": "done",
+ "scope": {
+  "memory_max": 4294967296,
+  "memory_peak_mb": 1624,
+  "oom": 0,
+  "oom_kill": 0
+ },
+ "options": {
+  "steps": 3000,
+  "sim": true,
+  "quit": false,
+  "threads": true,
+  "only": null,
+  "corrupt": [],
+  "profile": null,
+  "memory_max": "4G"
+ },
+ "findings": [
+  {
+   "kind": "log",
+   "line": 658,
+   "step": "step 71 close_dialogs",
+   "text": "\n(python:1024237): Gtk-WARNING **: 09:57:59.812: Trying to measure GtkScrolledWindow 0x5648fe401000 for height of 56, but it needs at least 78\n[monkey] stack of the message below:\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/perf/launch.py\", line 24, in <module>\n    sys.exit(main())\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/app.py\", line 855, in main\n    exit_code = app.run(None)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/gi/overrides/Gio.py\", line 138, in run\n    return Gio.Application.run(self, *args, **kwargs)\n\n(python:1024237): Gtk-WARNING **: 09:57:59.850: Trying to measure GtkScrolledWindow 0x5648fe401000 for height of 56, but it needs at least 78\n[monkey] stack of the message below:\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/perf/launch.py\", line 24, in <module>\n    sys.exit(main())\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/app.py\", line 855, in main"
+  },
+  {
+   "kind": "log",
+   "line": 2060,
+   "step": "step 108 import_hostile",
+   "text": "2026-12-19 09:58:04,337 - swiftcut.doceditor.file_cmd - ERROR - Failed to generate import preview\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/doceditor/file_cmd.py\", line 329, in _generate_preview_impl\n    import_result = importer.get_doc_items(spec)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/base_importer.py\", line 482, in get_doc_items\n    return self._run_pipeline(spec, source_asset, parse_result)\n           ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/base_importer.py\", line 389, in _run_pipeline\n    vec_result = self.vectorize(parse_result, spec)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/bitmap/importer.py\", line 116, in vectorize\n    surface = util.vips_rgba_to_cairo_surface(normalized_image)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/util/vips.py\", line 216, in vips_rgba_to_cairo_surface\n    memory = image.write_to_memory()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py\", line 922, in write_to_memory\n    raise Error('unable to write to memory')"
+  },
+  {
+   "kind": "log",
+   "line": 2545,
+   "step": "step 147 empty_doc_ops",
+   "text": "ConnectionError: Not connected\n2026-12-19 09:58:09,677 - swiftcut.shared.tasker.manager - ERROR - Unhandled exception in managed task '140018829099984'\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/tasker/manager.py\", line 634, in _run_task\n    await task.run(context)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/tasker/task.py\", line 98, in run\n    await self._task\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/models/machine.py\", line 1046, in home\n    await self.controller.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/models/controller.py\", line 490, in home\n    await self.driver.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1191, in home\n    await self._set_max_travel_speed()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1545, in _set_max_travel_speed\n    await self._set_travel_speed("
+  }
+ ]
+}

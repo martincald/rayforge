@@ -1,0 +1,50 @@
+{
+ "seed": 45,
+ "steps": 1730,
+ "hours": 0.10473606891833899,
+ "status": "exit 70",
+ "scope": {
+  "memory_max": 4294967296,
+  "memory_peak_mb": 2470,
+  "oom": 0,
+  "oom_kill": 0
+ },
+ "options": {
+  "steps": 3000,
+  "sim": true,
+  "quit": false,
+  "threads": true,
+  "only": null,
+  "corrupt": [],
+  "profile": null,
+  "memory_max": "4G"
+ },
+ "findings": [
+  {
+   "kind": "hang",
+   "step": 1729,
+   "action": "undo_all",
+   "text": "main loop did not run for 10s; stacks are in hang-stacks.txt"
+  },
+  {
+   "kind": "log",
+   "line": 255,
+   "step": "step 13 machine_gio",
+   "text": "2026-12-19 08:36:21,707 - swiftcut.shared.tasker.task - ERROR - Task 139718968618896: Coro failed with exception.\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/shared/tasker/task.py\", line 98, in run\n    await self._task\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/models/machine.py\", line 1046, in home\n    await self.controller.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/models/controller.py\", line 490, in home\n    await self.driver.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1191, in home\n    await self._set_max_travel_speed()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1545, in _set_max_travel_speed\n    await self._set_travel_speed(\n        self._machine.max_travel_speed or self.DEFAULT_TRAVEL_SPEED\n    )\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1541, in _set_travel_speed"
+  },
+  {
+   "kind": "log",
+   "line": 279,
+   "step": "step 13 machine_gio",
+   "text": "ConnectionError: Not connected\n2026-12-19 08:36:21,709 - swiftcut.shared.tasker.manager - ERROR - Unhandled exception in managed task '139718968618896'\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/shared/tasker/manager.py\", line 616, in _run_task\n    await task.run(context)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/shared/tasker/task.py\", line 98, in run\n    await self._task\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/models/machine.py\", line 1046, in home\n    await self.controller.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/models/controller.py\", line 490, in home\n    await self.driver.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1191, in home\n    await self._set_max_travel_speed()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1545, in _set_max_travel_speed\n    await self._set_travel_speed("
+  },
+  {
+   "kind": "hang-stacks",
+   "text": "ootstrap_inner()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/threading.py\", line 1082, in _bootstrap_inner\n    self._context.run(self.run)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/threading.py\", line 1024, in run\n    self._target(*self._args, **self._kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/scripts/monkey/monkey_script.py\", line 274, in watchdog\n    f.write(\"\".join(traceback.format_stack(frame)))\n--- thread 139722928154176\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/threading.py\", line 1044, in _bootstrap\n    self._bootstrap_inner()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/threading.py\", line 1082, in _bootstrap_inner\n    self._context.run(self.run)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/threading.py\", line 1024, in run\n    self._target(*self._args, **self._kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/uiscript.py\", line 57, in execute\n    exec(code, script_globals)  # noqa: S102\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/scripts/monkey/monkey_script.py\", line 1128, in <module>\n    main()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/scripts/monkey/monkey_script.py\", line 1082, in main\n    run_step(step, name)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/scripts/monkey/monkey_script.py\", line 986, in run_step\n    on_main(fn, r)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/scripts/perf/uiperf.py\", line 48, in on_main\n    done.wait()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/threading.py\", line 670, in wait\n    signaled = self._cond.wait(timeout)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/threading.py\", line 369, in wait\n    waiter.acquire()\n--- thread 139723578267200\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/threading.py\", line 1044, in _bootstrap\n    self._bootstrap_inner()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/threading.py\", line 1082, in _bootstrap_inner\n    self._context.run(self.run)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/threading.py\", line 1024, in run\n    self._target(*self._args, **self._kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/shared/tasker/manager.py\", line 148, in _run_event_loop\n    loop.run_forever()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/asyncio/base_events.py\", line 677, in run_forever\n    self._run_once()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/asyncio/base_events.py\", line 2018, in _run_once\n    event_list = self._selector.select(timeout)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/selectors.py\", line 452, in select\n    fd_event_list = self._selector.poll(timeout, max_ev)\n--- thread 139723586659904\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/threading.py\", line 1044, in _bootstrap\n    self._bootstrap_inner()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/threading.py\", line 1082, in _bootstrap_inner\n    self._context.run(self.run)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/threading.py\", line 1024, in run\n    self._target(*self._args, **self._kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/single_instance.py\", line 91, in _serve\n    conn, _addr = listener.accept()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/socket.py\", line 298, in accept\n    fd, addr = self._accept()\n--- thread 139731508893504\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/scripts/perf/launch.py\", line 24, in <module>\n    sys.exit(main())\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/app.py\", line 855, in main\n    exit_code = app.run(None)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/site-packages/gi/overrides/Gio.py\", line 138, in run\n    return Gio.Application.run(self, *args, **kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/scripts/perf/uiperf.py\", line 41, in run\n    box[\"value\"] = fn(*args)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/scripts/monkey/monkey_script.py\", line 560, in a_undo_all\n    hm.undo()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/core/undo/history.py\", line 239, in undo\n    with self.batch():\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/contextlib.py\", line 148, in __exit__\n    next(self.gen)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/core/doc.py\", line 326, in batch\n    signal.send(sender, **kwargs, origins=tuple(origins))\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/site-packages/blinker/base.py\", line 249, in send\n    result = receiver(sender, **kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/ui_gtk/doceditor/asset_browser.py\", line 342, in _on_doc_changed\n    self._sync_cards(self.doc)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/ui_gtk/doceditor/asset_browser.py\", line 378, in _sync_cards\n    card.refresh()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/ui_gtk/doceditor/asset_browser.py\", line 161, in refresh\n    self.set_tooltip_text(self.asset.name)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/shared/util/thread_guard.py\", line 83, in guarded\n    return func(*args, **kwargs)\n"
+  },
+  {
+   "kind": "no-done",
+   "text": "the run did not finish: exit 70"
+  }
+ ]
+}

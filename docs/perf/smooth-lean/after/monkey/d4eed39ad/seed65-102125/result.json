@@ -1,0 +1,56 @@
+{
+ "seed": 65,
+ "steps": 964,
+ "hours": 0.08362085183332965,
+ "status": "exit 70",
+ "scope": {
+  "memory_max": 4294967296,
+  "memory_peak_mb": 1767,
+  "oom": 0,
+  "oom_kill": 0
+ },
+ "options": {
+  "steps": 2500,
+  "sim": true,
+  "quit": false,
+  "threads": true,
+  "only": null,
+  "corrupt": [],
+  "profile": "zoom",
+  "memory_max": "4G"
+ },
+ "findings": [
+  {
+   "kind": "hang",
+   "step": 596,
+   "action": "rapid_shortcut",
+   "text": "main loop did not run for 11s; stacks are in hang-stacks.txt"
+  },
+  {
+   "kind": "hang",
+   "step": 963,
+   "action": "empty_doc_ops",
+   "text": "main loop did not run for 10s; stacks are in hang-stacks.txt"
+  },
+  {
+   "kind": "log",
+   "line": 2446,
+   "step": "step 346 save_load",
+   "text": "2026-12-19 10:23:03,790 - swiftcut.doceditor.file_cmd - INFO - Successfully loaded project from /tmp/claude-1001/s/899101885496/scratchpad/zoom-head/seed65-102125/doc.ryp\n2026-12-19 10:23:03,790 - swiftcut.app - ERROR - Unhandled exception\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/artifact/store.py\", line 65, in get\n    return self._artifacts[handle.key]\n           ~~~~~~~~~~~~~~~^^^^^^^^^^^^\nKeyError: 'rf_job_56b712f3bc414a7d'\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/ui_gtk/mainwindow.py\", line 1516, in _on_previews_ready\n    with artifact_store.checkout_handle(handle) as final_artifact:\n         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/contextlib.py\", line 141, in __enter__"
+  },
+  {
+   "kind": "log",
+   "line": 2447,
+   "step": "step 346 save_load",
+   "text": "2026-12-19 10:23:03,790 - swiftcut.app - ERROR - Unhandled exception\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/artifact/store.py\", line 65, in get\n    return self._artifacts[handle.key]\n           ~~~~~~~~~~~~~~~^^^^^^^^^^^^\nKeyError: 'rf_job_56b712f3bc414a7d'\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/ui_gtk/mainwindow.py\", line 1516, in _on_previews_ready\n    with artifact_store.checkout_handle(handle) as final_artifact:\n         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/contextlib.py\", line 141, in __enter__\n    return next(self.gen)"
+  },
+  {
+   "kind": "hang-stacks",
+   "text": "-- thread 139772513211968\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 1044, in _bootstrap\n    self._bootstrap_inner()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 1082, in _bootstrap_inner\n    self._context.run(self.run)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 1024, in run\n    self._target(*self._args, **self._kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/uiscript.py\", line 57, in execute\n    exec(code, script_globals)  # noqa: S102\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/monkey/monkey_script.py\", line 1138, in <module>\n    main()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/monkey/monkey_script.py\", line 1092, in main\n    run_step(step, name)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/monkey/monkey_script.py\", line 996, in run_step\n    on_main(fn, r)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/perf/uiperf.py\", line 48, in on_main\n    done.wait()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 670, in wait\n    signaled = self._cond.wait(timeout)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 369, in wait\n    waiter.acquire()\n--- thread 139773184300608\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 1044, in _bootstrap\n    self._bootstrap_inner()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 1082, in _bootstrap_inner\n    self._context.run(self.run)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 1024, in run\n    self._target(*self._args, **self._kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/tasker/manager.py\", line 163, in _run_event_loop\n    loop.run_forever()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/asyncio/base_events.py\", line 677, in run_forever\n    self._run_once()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/asyncio/base_events.py\", line 2018, in _run_once\n    event_list = self._selector.select(timeout)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/selectors.py\", line 452, in select\n    fd_event_list = self._selector.poll(timeout, max_ev)\n--- thread 139773192693312\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 1044, in _bootstrap\n    self._bootstrap_inner()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 1082, in _bootstrap_inner\n    self._context.run(self.run)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 1024, in run\n    self._target(*self._args, **self._kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/single_instance.py\", line 91, in _serve\n    conn, _addr = listener.accept()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/socket.py\", line 298, in accept\n    fd, addr = self._accept()\n--- thread 139781184354112\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/perf/launch.py\", line 24, in <module>\n    sys.exit(main())\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/app.py\", line 855, in main\n    exit_code = app.run(None)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/gi/overrides/Gio.py\", line 138, in run\n    return Gio.Application.run(self, *args, **kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/perf/uiperf.py\", line 41, in run\n    box[\"value\"] = fn(*args)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/monkey/monkey_script.py\", line 922, in a_empty_doc_ops\n    gio_action(n)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/monkey/monkey_script.py\", line 409, in gio_action\n    a.activate(param)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/ui_gtk/actions.py\", line 330, in <lambda>\n    \"undo\", lambda a, p: self.editor.history_manager.undo()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/undo/history.py\", line 248, in undo\n    command.undo()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/undo/composite_cmd.py\", line 30, in undo\n    cmd.undo()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/doceditor/stock_cmd.py\", line 112, in undo\n    self.doc.remove_asset_by_uid(self.asset_uid)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/doc.py\", line 232, in remove_asset_by_uid\n    self.updated.send(self)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/item.py\", line 92, in send\n    return super().send(sender, _async_wrapper=_async_wrapper, **kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/blinker/base.py\", line 249, in send\n    result = receiver(sender, **kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/ui_gtk/doceditor/asset_browser.py\", line 342, in _on_doc_changed\n    self._sync_cards(self.doc)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/ui_gtk/doceditor/asset_browser.py\", line 391, in _sync_cards\n    fb_child.set_child(card)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/util/thread_guard.py\", line 83, in guarded\n    return func(*args, **kwargs)\n"
+  },
+  {
+   "kind": "no-done",
+   "text": "the run did not finish: exit 70"
+  }
+ ]
+}

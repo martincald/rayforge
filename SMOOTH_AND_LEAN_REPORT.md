@@ -2,7 +2,8 @@
 
 Branch `fix/smooth-and-lean` (from `fix/ui-polish`), worktree
 `~/projects/.worktrees/swiftcut/perf-shapes`. Nothing is pushed. A copy of this
-report is in `~/projects/swiftcut`. The final head is d4eed39ad (the last code commit; the commits after it are documentation, data and bench harness only).
+report is in `~/projects/swiftcut`.
+The final code head is 8d99cbfa4 (the last code commit; the commits after it are documentation, data and bench harness only).
 
 All work ran on the server (24 threads, Linux, Xvfb at 2560x1600, device scale
 2, GTK's cairo renderer). There was no laser: only the simulator and mocks. Nothing
@@ -13,7 +14,7 @@ Before/after pairs were measured back to back. "Before" is the old code
 8132e4254).
 
 ## Read this first
-- **Final code head:** d4eed39ad. The commits after it are documentation,
+- **Final code head:** 8d99cbfa4. The commits after it are documentation,
   data and bench harness only. Nothing is pushed.
 
 - **Memory (P1, the top priority): the three peak gates are met in the
@@ -28,18 +29,29 @@ Before/after pairs were measured back to back. "Before" is the old code
 - **Memory gates missed:**
   - **File > New** does not come back to a fresh start: 1.25× at 300,
     1.83× at 3000 and 2.95× at 10000 (target 1.10×).
-  - Memory creeps from document to document: +48 MB resident and +22 MB of
+  - Memory creeps from document to document: +48 to +51 MB resident and +22 MB of
     heap in use over 4 cycles of "import 3000, File > New". The known
     native part is a raygeo geometry leak; taking the raygeo upgrade is
     your decision.
   - **Monkey: MISSED.**
-    - On the final head: 33,024 steps over 14 seeds with 0 OOM kills
-      (55,842 counting the two commits before it).
+    - On d4eed39ad (the final code without 8d99cbfa4's small undo fix):
+      33,024 steps over 14 seeds with 0 OOM kills, short of the 50,000 on
+      one revision that the gate asks for. With the seeds run on 4f1768c82
+      and b8ad56e81: 55,842.
     - Peaks: up to 3358 MB in the zoom seeds and 3480 MB in default
-      seed 42. Seed 14 reached the 4 GB cap in a hostile file's import
-      preview (pre-existing).
-    - Seeds 42, 45 and 65 had main-loop hangs of 10-30 s, all in the asset
-      browser's card sync (pre-existing structure).
+      seed 42.
+    - Seed 14 stopped at step 2358 in a hostile file's import preview, as
+      it does on the frozen head. I stopped it and wrote its result by
+      hand. Its scope reached 4 GB while 13 GB of log was being written,
+      and page cache counts toward the scope. The app's highest recorded
+      use was 1480 MB.
+    - Seeds 42, 45 and 65 had main-loop hangs of 10-30 s, in code from
+      before this branch.
+      - In 42 and 65 the main thread was in the asset browser's card
+        sync. For the bulk actions measured it runs as often as before
+        (paste, group, ungroup, delete, undo); with many assets this was
+        not compared.
+      - In 45, 15 pipeline threads were rebuilding stock rectangles.
     - Long random sessions creep. In zoom seed 64 the lowest RSS climbed
       from 329 MB to 2.4 GB over 2,400 steps, with documents of 6 to 3,000
       shapes.
@@ -47,8 +59,11 @@ Before/after pairs were measured back to back. "Before" is the old code
       The run ended at the monkey's 3.5 GB watchdog, at step 2,414.
     - The biggest jump followed an 18,000-shape document built with a
       held duplicate key. After it was cleared, memory stayed near its
-      peak: the allocators keep most of it, and the undo history keeps
-      the shapes, which is small. Which allocator holds the bulk is not
+      peak.
+    - In a probe, clearing an undo history of 9,000 removed shapes freed
+      their objects but only 7 MB of RSS. malloc_trim and renewing the
+      thread pools then gave back 190 MB. So most of what stays is memory
+      the allocators keep; which allocator holds the bulk is not
       established (Proof (f)).
     - Fixed on the way: a 4 GB OOM kill at step 148 of the same seed. The
       material test preview rasterized whole grids of gigapixels at deep
@@ -85,10 +100,13 @@ Before/after pairs were measured back to back. "Before" is the old code
 - **No mistakes found in what was checked:**
   - The Ruida job bytes match the baseline at 100, 300, 1000 and 3000.
   - The job is also byte-identical to the old code's after each bulk action.
-    The one exception is undo of a partial delete, where the old code was
-    wrong and the new code restores the job exactly.
+    The one exception is the undo of a partial delete. There the old
+    code's job differs from its own job before the delete, and the new
+    code gives that job back exactly.
   - Canvas stills are pixel-identical (24 of 24).
-  - The full suite and every UI test file are green on the final head.
+  - The full suite is green on the final head. 149 of 150 UI test files
+    were green in one batch. The 150th, the memory gate file, failed one
+    test there (cause not recorded) and was green alone (Proof (d)).
 
 - **Nothing ran on a Mac.** The memory floor (`mallopt`, `malloc_trim`) is
   Linux-only. The Mac checks are listed at the end, in order.
@@ -107,8 +125,8 @@ the 20-50% run-to-run noise is marked **unproven** instead of met.
 | Peak RSS, 300 shapes, max zoom | < 1000 MB | 2578 MB | 465 MB (tree 456) | **MET** |
 | Peak RSS, 10000 shapes | < 2500 MB | OOM-killed at a 28 GB cap | 1450 MB (tree 1422) | **MET** |
 | RSS after File > New vs a fresh start | <= 1.10× | 300: 6.4×; 3000: 33× | 300: 1.25×; 3000: 1.83×; 10000: 2.95× (fresh 302 MB) | **MISSED** |
-| (lead's check) 4 × (import 3000 + New) | +12 MB resident, +4 MB heap in use | +90 MB, +26.3 MB (P1-N base) | +48 MB resident (503 → 551 MB), +22.4 MB in use (final head) | **MISSED** |
-| Monkey: saved seeds + zoom seeds, >= 50,000 steps, 4 GB, 0 OOM | 0 OOM, completed | seed 1 died at the 3.5 GB watchdog at step 386; seed 45 at step 642 | Not met. Final head d4eed39ad: 33,024 steps over 14 seeds, 0 OOM kills, peaks up to 3358 MB (zoom) and 3480 MB (default seed 42); seed 14 at the 4 GB cap in a hostile HPGL preview (pre-existing); hangs of 10-30 s in seeds 42, 45 and 65 (asset browser). Zoom seed 64 (b8ad56e81): 2414 steps, then the 3.5 GB watchdog. Frozen head 46190058f: seed 64 OOM-killed at step 148 (fixed, b8ad56e81). Details in Proof (f) | **MISSED** |
+| (lead's check) 4 × (import 3000 + New) | +12 MB resident, +4 MB heap in use | +90 MB, +26.3 MB (P1-N base) | +51 MB resident (499 → 550 MB), +22.0 MB in use (final head 8d99cbfa4; +48 MB and +22.4 MB on d4eed39ad) | **MISSED** |
+| Monkey: saved seeds + zoom seeds, >= 50,000 steps, 4 GB, 0 OOM | 0 OOM, completed | seed 1 died at the 3.5 GB watchdog at step 386; seed 45 at step 642 | Not met. d4eed39ad (final code without 8d99cbfa4): 33,024 steps over 14 seeds, short of 50,000 on one revision; 0 OOM kills; peaks up to 3358 MB (zoom) and 3480 MB (default seed 42); seed 14 stopped at step 2358 in a hostile HPGL preview, as on the frozen head (its scope reached 4 GB while 13 GB of log was written); hangs of 10-30 s in seeds 42 and 65 (asset browser) and 45 (stock rebuild in the pipeline). Zoom seed 64 (b8ad56e81): 2414 steps, then the 3.5 GB watchdog. Frozen head 46190058f: seed 64 OOM-killed at step 148 (fixed, b8ad56e81). Details in Proof (f) | **MISSED** |
 
 ### P2 stalls (longest main-thread stall, ms; [undo steps])
 | Action | 1000 before | 1000 after | 3000 before | 3000 after | Gate < 100 / < 250 |
@@ -121,6 +139,11 @@ the 20-50% run-to-run noise is marked **unproven** instead of met.
 | paste 100 | 213 | 91 [1] | 531 | 226 [1] (P2-R's runs: 251) | met / **unproven** |
 | array 5×5 | 1212 / 1141 | 106 / 120 [1] | 2397 / 2554 | 259 / 412 [1] | **MISSED / MISSED** |
 | Add Cardinal Tabs (P2-R's runs) | 19.0-19.6 s | 471-545 [1] | 189 s | 1397-1593 [1] | **MISSED / MISSED** (call 0.25 / 0.75 s; the redraw of 4N handles is the rest) |
+
+One undo step per action: **met** for every action measured ([1]). Two
+merges that broke it were fixed with tests: a change made right after an
+undo (72909e5bf) or a redo (8d99cbfa4) joined the step before it, so one undo
+skipped a state.
 
 Not gated, but they moved:
 - File > New is a **regression**: 44 / 37 → 146 / 109 ms at 1000, and 76 / 91
@@ -307,6 +330,12 @@ canvas stills compared.
   - 61bf6f2af: a change merged after an undo ends the redo branch. Before,
     redo could make an unsaved document look saved.
   - e970562a3: Restore waits for a project still loading.
+- **Lead, from the later Codex reviews.** Each was confirmed by a test
+  that failed first:
+  - 72909e5bf: a change right after an undo is its own undo step.
+  - d4eed39ad: Restore's answer about unsaved work applies only to the
+    document it was asked about.
+  - 8d99cbfa4: a change right after a redo is its own undo step.
 - **Lead, from the Astra and Fable reviews** (see "Astra vs Fable"). Each was
   confirmed by a test that failed first:
   - 038b019ec: after waiting for a load, Restore asks again about unsaved
@@ -333,6 +362,9 @@ canvas stills compared.
     quit seed ever reached a clean exit.
   - a9cc1e987 (bench): `forward_job_bytes` hashes the job after each bulk
     action, for the old and new code alike.
+  - 8ec4ab2dc and d24a1484d (bench): `delete_cycles` measures what stays
+    after deletes, with live objects and their holders; `sync_cards_calls`
+    counts the asset browser's grid rebuilds per bulk action.
 
 ## Designs tried and dropped
 
@@ -432,10 +464,22 @@ the old code).
   documents, visible tiles can wait behind slow base renders.
 
 ## Proof
-All of (a), (b) and (d) ran on the final code head d4eed39ad. The memory runs
-ran on a9cc1e987: the two commits after it change only undo coalescing and the
-recovery dialog, neither of which touches memory or rendering. Where an older
+All of (a), (b) and (d) ran on the final code head 8d99cbfa4. The memory runs
+ran on a9cc1e987. The three code commits after it change only undo coalescing
+(two) and the recovery dialog; none touches memory or rendering. Where an older
 revision was used, it is named.
+
+**Protected paths** (worktree CLAUDE.md, section 7):
+- `git diff --stat fix/ui-polish..HEAD` shows nothing under these paths:
+  - `swiftcut/machine/driver/ruida`;
+  - `docs/design`;
+  - `MOTION_AUDIT.md`;
+  - `swiftcut/pipeline/intent_builder.py` and `intent_controller.py`.
+- One file in the protected layer/step area changed: `doceditor/step_cmd.py`
+  (f50471f18, P1 memory, 6 lines).
+  - Before, it kept the document it was made with. After File > New, that
+    held the old document alive, and step edits went to it.
+  - It now reads the editor's current document.
 
 **(a) Ruida job bytes.**
 - With the baseline's own action sequence (import, drag, nudge, pan, zoom,
@@ -449,7 +493,17 @@ revision was used, it is named.
   | 1000 | 5cc37154314d6827 |
   | 3000 | 70b727a9de0fd4c2 |
 
-  On the final head the encode, `undo_job_bytes` and `forward_job_bytes` ran in one launch per size; all three agree.
+  On the final head the encode, `undo_job_bytes` and `forward_job_bytes`
+  ran in one launch per size. They hash different states, each checked
+  against its own reference:
+  - The encode hashes the job after the baseline's action sequence. It is
+    compared with the baseline file (table above).
+  - `undo_job_bytes` and `forward_job_bytes` start from the job as
+    imported (at 100: a357682f…), which the baseline file does not hold.
+  - `undo_job_bytes` checks that each undo gives back that start.
+  - `forward_job_bytes` checks that the undo of "delete 100" gives back
+    the job before it and the redo the job after it. Its per-step hashes
+    were compared with the old code's at 300 and 1000.
 - `undo_job_bytes`: after delete-all + undo, and after group + ungroup + two
   undos, the job is byte for byte the job before, at all four sizes.
 - **New: `forward_job_bytes`**, run on the old code and the new at 300 and
@@ -458,8 +512,8 @@ revision was used, it is named.
     delete 100 and redo.
   - After the undo of "delete 100" they differ. The new code's job is byte
     for byte its job before the delete. The old code's job after the undo
-    differs from its own job before the delete, so the old undo did not
-    restore the cut. 2e64db3c4 ("undo keeps order") changed this on
+    differs from its own job before the delete: the old undo did not give
+    back the same job bytes. 2e64db3c4 ("undo keeps order") changed this on
     purpose.
 
 **(b) Canvas at rest.**
@@ -497,6 +551,7 @@ revision was used, it is named.
   | 72909e5bf | undo across an undo | A at 0, not 1 |
   | e970562a3, 038b019ec | Restore and loads | `{'rescued'}` instead of `{'late'}` |
   | d4eed39ad | answer bound to its document | `{'rescued'}` instead of `{'theirs'}` |
+  | 8d99cbfa4 | change after a redo | A at 0, not 1 |
   | 7855bbf8b | idle scheduler | a later call never ran |
   | 0ea7ef67e | drag/band caches | elements alive after removal |
   | b83a56e07 | stock debug record | a record per call |
@@ -508,19 +563,26 @@ revision was used, it is named.
 
 **(d) Full suite and every UI file on the final head.**
 
-- `pixi run test`: 7894 passed, 12 skipped, 5 xfailed (exit 0).
-- Every `tests/ui_gtk` file was run on its own display, 6 at a time.
+- `pixi run test`: 7895 passed, 12 skipped, 5 xfailed (exit 0).
+- Every `tests/ui_gtk` file was run on its own display, 6 at a time, with
+  the hash bench running alongside.
   - 149 of 150 were green.
-  - The 150th, `perf/test_memory_gates.py`, failed in that batch for my
-    own reason: I had started a second copy of the same file alongside it,
-    and the two collided on the test's fixed ports ("Another SwiftCut
-    instance is already running").
-  - Re-run alone on port 53741: exit 0, with 2 passed and 3 XFAIL. The
-    XFAILs are the owner's gates it records as missed: File > New 1.26×
-    and 1.77×, and document to document +48 MB resident and +22.4 MB in
-    use.
-- On 4f1768c82, three code commits before the final head,, all 150
-  files were green and the suite gave 7891 passed.
+  - The 150th, `perf/test_memory_gates.py`, failed one test there
+    (`test_no_growth_from_document_to_document`). Its bench record of
+    `new_cycles` had no growth figure, which is how the bench records a
+    timeout or an error in an action. That record was not kept, so which
+    of the two it was is not known.
+  - Run alone right after, on port 53741: exit 0, with 2 passed and
+    3 XFAIL. The XFAILs are the owner's gates it records as missed:
+    - File > New 1.26× and 1.80×;
+    - document to document +51 MB resident and +22.0 MB in use.
+  - On d4eed39ad the same file also failed in its batch, for a different
+    reason: I had started a second copy alongside it, and the two
+    collided on its ports. Alone it gave the same 2 passed and 3 XFAIL.
+    Treat this file as reliable only when run alone.
+- On d4eed39ad the suite gave 7894 passed. On 4f1768c82 all 150 UI files
+  were green in one batch.
+- Raw output: `docs/perf/smooth-lean/after/final-head-8d99cbfa4/`.
 
 **(e) Serial scaling bench, before and after.**
 - Run back to back on the same machine, old code first.
@@ -536,15 +598,15 @@ when it started.
 
 | Revision | Seeds × steps | Peak (scope) | OOM kills | Notes |
 |---|---|---|---|---|
-| d4eed39ad (final) | zoom 61: 2500, 62: 2500, 63: 2500, 65: 964; default 4: 3000, 12: 3000, 13: 3000, 14: 2358, 15: 3000, 42: 3000, 43: 3000, 45: 3000; quit 31: 601, 34: 601 | 884-4096 MB | 0 | Quit 31 and 34 exited cleanly. Seed 65: exit 70 at step 964 (hang, hang-stacks); seed 14: stopped at step 2358 (draw-failures); seed 42: hang, hang-stacks; seed 45: hang, hang-stacks |
-| b8ad56e81 (= final minus undo coalescing and the recovery dialog, which monkey runs never open) | default 11, 41, 44 × 3000; zoom 64: 2414 | default 1487-1701 MB; seed 64: 4096 MB | 0 | Seed 64 ended at the 3.5 GB resident watchdog (step 2413), after two 11 s hangs (rapid_shortcut) |
+| d4eed39ad (final code without 8d99cbfa4) | zoom 61: 2500, 62: 2500, 63: 2500, 65: 964; default 4: 3000, 12: 3000, 13: 3000, 14: 2358, 15: 3000, 42: 3000, 43: 3000, 45: 3000; quit 31: 601, 34: 601 | 884-4096 MB | 0 | Quit 31 and 34 exited cleanly. Seed 65: exit 70 at step 964 (hang, hang-stacks); seed 14: stopped at step 2358 (draw-failures); seed 42: hang, hang-stacks; seed 45: hang, hang-stacks |
+| b8ad56e81 (= d4eed39ad without two fixes: undo after an undo, which the monkey exercises, and the recovery dialog's document check, which it never reaches) | default 11, 41, 44 × 3000; zoom 64: 2414 | default 1487-1701 MB; seed 64: 4096 MB | 0 | Seed 64 ended at the 3.5 GB resident watchdog (step 2413), after two 11 s hangs (rapid_shortcut) |
 | 4f1768c82 (no preview cap) | default 1, 3, 5 × 3000; quit 31-34 × 601 | 1505-1927 MB | 0 | Quit 32 and 33 exited cleanly; 31 and 34 ran out of the run's 12-minute budget at their quit step |
 | 46190058f (frozen, 27 commits earlier) | default 1, 3, 4, 5, 11-15, 41-45 (36,000 + 2,358 + 1,730); zoom 61-63 × 2500, 64: 149, 65: 964 | default 1974-2590 MB; zoom up to 4028 MB | **1** (seed 64) | Seed 64's OOM is fixed by b8ad56e81. The IndexError in seeds 5, 41 and 63 is fixed by acb8c0fbc. Seed 45: 30 s hang in undo_all. Seed 14: drawing failures from hostile HPGL previews |
 
-Steps on the final head: 33,024. With the steps on b8ad56e81
+Steps on d4eed39ad: 33,024. With the steps on b8ad56e81
 (11,414) and 4f1768c82 (11,404), the release-candidate line has
 55,842 steps. The 50,000-step gate on one revision was
-not reached on the final head.
+not reached on one revision.
 
 **The creep.** Seed 64's lowest RSS per 150 steps climbed:
 329 → 690 → 912 → 1104 → 1293 → 1577 → 1788 → 2420 MB.
@@ -560,13 +622,26 @@ The biggest jump has a measured trigger:
 - At step 2377 there were 14,186 WorkPiece objects alive against 3,016 in
   the document, and 6,998 undo list commands. The undo history has no bound.
 
-Those objects are small:
-- In a probe of 4 cycles of "import 3000, delete all" in one document,
-  clearing a history of about 9,000 deleted shapes freed 19 MB of heap in
-  use.
-- RSS rose by 250 MB over the 4 cycles while the heap in use rose by 36 MB.
-- A malloc_trim gave back 144 MB of it, and recycling the thread pools
-  another 58 MB.
+What the history holds, measured (`delete_cycles`, 4 cycles of "import
+3000, delete all" in one document, final code):
+- The history then held the 12,000 deleted shapes (undo depth 7).
+- Alive: 12,000 WorkPiece and 12,000 WorkPieceArtifact objects, with none
+  in the document.
+- Clearing the history freed 9,000 of each. Python's allocated blocks fell
+  from 2.13 to 1.18 million, and glibc's heap in use by 19 MB. RSS fell by
+  only 7 MB (853 → 846).
+- The other 3,000 are the last selection. The properties panel's layer and
+  transform providers keep it after the shapes are deleted; the old code
+  does the same, and it is one selection's worth. The layer column's
+  range anchor keeps one more.
+- malloc_trim then gave back 135 MB, and renewing the thread pools another
+  56 MB.
+- Over the 4 cycles RSS rose by 240 MB while glibc's heap in use rose by
+  38 MB.
+
+Seed 64's 11,088 artifacts match its live WorkPieces, which keep their
+artifacts. Its 4,135 canvas elements against 3,016 shapes are not
+explained. Its two 11 s hangs (`rapid_shortcut`) were not classified.
 
 The default profile creeps too, without huge documents. In seed 42
 (documents of at most 150 shapes) the lowest RSS climbed:
@@ -577,9 +652,15 @@ Every import adds an asset that the document keeps after its shapes are
 deleted: seed 64 had 88 assets at step 2377. Whether that asset library is
 part of the creep was not measured.
 
-So most of what stays is memory the allocators keep after a peak. Which
-allocator holds the bulk (glibc, pymalloc arenas, or raygeo's mimalloc, as
+So most of what stays is memory the allocators keep after a peak, not
+live objects. glibc's heap in use does not count pymalloc's arenas, and
+which allocator holds the bulk (glibc, pymalloc, or raygeo's mimalloc, as
 P1-N found for File > New) is not established.
+
+Seed 14 on d4eed39ad: I stopped it after step 2358 made no progress for
+10 minutes. The runner was still scanning its 13 GB log, so I wrote its
+`result.json` by hand from its own files (`NOTE.txt` beside it). The
+frozen head stopped at the same step the same way.
 
 **(g) Independent adversarial reviews.**
 1. **Codex CLI** (read-only, model gpt-6.3-astra, the Codex default here)
@@ -587,7 +668,16 @@ P1-N found for File > New) is not established.
    recorded as general or pre-existing.
 2. **Codex** reviewed the changes after that: 2 findings, both fixed (72909e5bf
    and d4eed39ad).
-3. **Astra** (GPT 6.3 astra through Codex) and **Fable** (a fresh Claude agent
+3. **Codex** reviewed those two fixes (`a9cc1e987..d4eed39ad`, read-only,
+   gpt-6.3-astra). It had 2 findings:
+   - A change after an undo and a redo still merged into the redone step.
+     Confirmed by a failing test; fixed in 8d99cbfa4.
+   - Save As writes whatever document is current when its chooser returns.
+     Save As did this before this branch; Restore now reaches it. It needs
+     the document replaced while the modal chooser is open. Not reproduced
+     and not fixed; listed under Risks.
+   - 8d99cbfa4 itself has not been reviewed by another model.
+4. **Astra** (GPT 6.3 astra through Codex) and **Fable** (a fresh Claude agent
    on the Fable model) each reviewed the work and the process blind; see the
    next section.
 
@@ -634,7 +724,7 @@ for the 8 GB Mac".
 | 7 | Time between frames during nudge repeat at 3000 got worse | Q1 medium | F4 | agree | **Confirmed as a regression:** 35.7 → 80.6 ms (single run) and 45.7 → 66.3 ms (median of 2); frame cost unchanged. Cause not found in the time available. Not fixed; reported. |
 | 8 | Pixel proof narrower than it reads | Q2 high | P1 high | agree | **Wording corrected.** The 24 stills are 16 at rest plus 8 mid-drag, all drawn directly. Not covered: the tile pyramid (shapes larger than the view), rasters, text-heavy and large-shape documents, the 64 MB pressure limit. The stepped mid-drag difference is now called what it is: the drag offset rounded to whole device pixels (0.19 px) during the drag, exact on release. Astra rated it low, Fable high. Decision: reported plainly; whether it counts as "looks the same apart from antialiasing" is the owner's call. |
 | 9 | Job hashes do not cover the rewritten forward bulk actions | Q2 high | P2 high | agree | **Fixed.** New opt-in bench action `forward_job_bytes`, added to both the old and new harness: it hashes the job after paste 100, array 5×5, group all, ungroup, delete 100, undo and redo. Result: old and new give identical bytes at 300 and 1000 after paste, array, group, ungroup, delete 100 and redo. After the undo of delete 100 they differ: the new code's job is byte for byte its job before the delete, while the old code's differs from its own (2e64db3c4, "undo keeps order", changed this on purpose). On the final head the new code's undo restores the job exactly at 100/300/1000/3000 (Proof (a)). |
-| 10 | Proof gathered across revisions | Q2 high | P4 medium | agree | **Fixed.** The suite, every UI file, the hashes and the stills were repeated on the final code head d4eed39ad. Monkey seeds are listed with the commit each ran on (Proof). |
+| 10 | Proof gathered across revisions | Q2 high | P4 medium | agree | **Fixed.** The suite, every UI file, the hashes and the stills were repeated on the final code head 8d99cbfa4. Monkey seeds are listed with the commit each ran on (Proof). |
 | 11 | Restore loads the snapshot synchronously (multi-second freeze at 3000) | Q1 medium | F10h low | agree | **Not changed.** It happens once, after a crash, when the user asks for it. Moving it to the background load path touches the adoption order that both reviewers found correct. Listed as open. |
 | 12 | "Fails before" probes that fail by construction (new attributes, a module that does not exist) | Q2 medium | P5 medium | agree | **Relabelled.** test_move_layers and test_layered_drag_frame prove the new structure exists. The behavioural evidence for P3-B is its frame-equality tests and test_drag_keeps_others_visible (1 failed before). |
 | 13 | Restore race after waiting for a load: an edit made meanwhile was replaced unasked | Q1 high | — | Astra only | **Verified by a test that failed** ({'rescued'} instead of {'late'}). Fixed in 038b019ec: the wait now comes before the question about unsaved work. |
@@ -649,7 +739,7 @@ for the 8 GB Mac".
 | 22 | Restore's file-stamp check ends at restore; a later Save can overwrite another instance's save | Q1 medium | — (calls the stamp check sound) | Astra only (also the Codex final review) | **Agreed that it is general Save behaviour, not a regression.** Listed as a risk. |
 | 23 | The old code always ran first in the bench | Q2 medium | — | Astra only | **True.** Not re-run in alternating order. Listed as a measurement limit. |
 | 24 | Two-thread render pool adopted on single-run numbers | — | P7 low | Fable only | **True.** The raster risk is a Mac check (also raised by the Codex P2-R review). |
-| 25 | The raygeo leak explains the +22 MB in use, not all of the +61 MB resident (+48 MB on the final head) | — | P7 low | Fable only | **Agreed.** The rest is allocator fragmentation, measured by P1-N (pymalloc arenas, mimalloc, glibc arenas). |
+| 25 | The raygeo leak explains the +22 MB in use, not all of the +61 MB resident (+48 to +51 MB on the final code) | — | P7 low | Fable only | **Agreed.** The rest is allocator fragmentation, measured by P1-N (pymalloc arenas, mimalloc, glibc arenas). |
 | 26 | Smaller items: retry limit on failed view renders, z-order of slice-made elements for a few frames, a possible busy spin, redo of an import not restoring the active layer, per-uid budget keys, cgroup fraction 0.0, an unbounded wait in a docstring | — | F10 a-g low | Fable only | **Not changed.** Each is listed in Risks. None reproduced: a) is CX's intended limit, b) is cosmetic, c) has no trigger found, d)-g) are low. |
 | 27 | Competing designs: P1 sound; P3 comparison asymmetric because A was incomplete | Q2 low | P7 low | agree | No change. Dropping P3-A followed the owner's instruction, given its mid-drag pixel error. |
 
@@ -662,6 +752,14 @@ two more points. Both were confirmed by a failing test and fixed:
   document that had replaced the one it was asked about.
 
 Its text is in `reviews/codex-delta.txt`.
+
+**A third Codex review**, of those two fixes, found two more points
+(`reviews/codex-delta2.txt`):
+- 8d99cbfa4: a change made right after an undo and a redo still merged into
+  the redone step. Confirmed by a failing test and fixed.
+- Save As writes whatever document is current when its chooser returns.
+  This is Save As behaviour from before this branch, which Restore's
+  "Save" answer reaches. Not reproduced and not fixed; listed under Risks.
 
 **Disagreements and decisions:**
 - **Mid-drag rounding** (#8): Astra rated it low, Fable high. Reported as
@@ -680,16 +778,18 @@ Its text is in `reviews/codex-delta.txt`.
   glibc numbers.
 - **File > New memory:**
   - It does not return to a fresh start: 1.25× at 300 and 1.83× at 3000
-    (bench); 1.26× and 1.77× in the gate test.
-  - It creeps across documents: +48 MB resident and +22 MB in use over
+    (bench); 1.26× and 1.77-1.80× in the gate test.
+  - It creeps across documents: +48 to +51 MB resident and +22 MB in use over
     4 cycles.
   - The known native part is the raygeo geometry leak. The fix is the
     upstream upgrade, an owner decision.
 - **Memory creeps in long sessions** (the monkey gate miss).
   - After a peak (an 18,000-shape document in seed 64), RSS stays near that
     peak once the document is cleared.
-  - The undo history has no bound and keeps removed shapes, at about 2 KB
-    each.
+  - The undo history has no bound and keeps removed shapes with their
+    artifacts: 9,000 of them held about 950,000 Python allocations.
+  - The properties panel keeps the last selection alive after it is deleted
+    (as the old code does; one selection's worth).
   - Most of what stays is allocator memory. malloc_trim returns some of it;
     the rest is not attributed.
   - See Proof (f).
@@ -719,15 +819,33 @@ Its text is in `reviews/codex-delta.txt`.
   - The snapshot is removed whenever the app's run returns (Fable F9).
   - A Save after Restore can overwrite another instance's save, as any Save
     can.
-- **Main-loop hangs of 11-30 s in long sessions** (pre-existing structure):
-  - Where: monkey seeds 45 (undo_all), 65 (empty_doc_ops, on the final
-    head as on the frozen head) and 42 (an import adding an asset). All
-    three main threads were in `asset_browser._sync_cards`.
+  - If the document were replaced while Restore's Save As chooser is open,
+    Save As would write the new document to the chosen file. General Save
+    As does the same, on the old code too (third Codex review). No way to
+    replace the document under the modal chooser was found: a second launch
+    only brings the window to the front.
+- **Main-loop hangs of 10-30 s in long sessions** (code from before this
+  branch):
+  - In the asset browser's card sync (main thread in
+    `asset_browser._sync_cards`):
+    - seed 65, empty_doc_ops, on d4eed39ad as on the frozen head;
+    - seed 42, an import adding an asset, on d4eed39ad;
+    - seed 45's undo_all replays on the frozen head, with pipeline threads
+      busy as well.
+  - In the pipeline: seed 45 on d4eed39ad, 12 s during rapid_shortcut. 15
+    of its 34 threads were in `stock.get_world_rect_geometry`, the
+    per-stage stock rectangle rebuild found earlier for seed 45. The main
+    thread was caught in a debug log call.
   - Cause: `_sync_cards` takes every asset card out of the grid and puts
     it back on each stock-related document change. A composite undo or a
     paste of thousands of shapes calls it many times. `fix/ui-polish` has
     the same loop; this branch only made each pass cheaper (thumbnails are
     kept).
+  - Call counts (`sync_cards_calls`, 1000 shapes, one asset) are the same
+    on the old code and the new: paste 100: 1; group all and ungroup: 0;
+    delete 100 and its undo: 1 each; delete all and its undo: 3 each. Not
+    compared with many assets or for long undo-all runs.
+  - Seed 64's two 11 s hangs (`rapid_shortcut`) were not classified.
   - Suggested fix, not done: one idle sync per main-loop turn, and grid
     updates by difference.
 - **Pre-existing, recorded, not fixed:**

@@ -1,0 +1,20 @@
+[
+ {
+  "kind": "hang",
+  "step": 1546,
+  "action": "rapid_shortcut",
+  "text": "main loop did not run for 11s; stacks are in hang-stacks.txt"
+ },
+ {
+  "kind": "hang",
+  "step": 1921,
+  "action": "rapid_shortcut",
+  "text": "main loop did not run for 11s; stacks are in hang-stacks.txt"
+ },
+ {
+  "kind": "memory",
+  "step": 2413,
+  "action": "close_dialogs",
+  "text": "resident set over 3500 MB"
+ }
+]

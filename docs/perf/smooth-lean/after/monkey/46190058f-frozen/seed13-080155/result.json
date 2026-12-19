@@ -1,0 +1,36 @@
+{
+ "seed": 13,
+ "steps": 3000,
+ "hours": 0.15086681672388902,
+ "status": "done",
+ "scope": {
+  "memory_max": 4294967296,
+  "memory_peak_mb": 1882,
+  "oom": 0,
+  "oom_kill": 0
+ },
+ "options": {
+  "steps": 3000,
+  "sim": true,
+  "quit": false,
+  "threads": true,
+  "only": null,
+  "corrupt": [],
+  "profile": null,
+  "memory_max": "4G"
+ },
+ "findings": [
+  {
+   "kind": "log",
+   "line": 253,
+   "step": "step 6 import_hostile",
+   "text": "2026-12-19 08:02:00,243 - swiftcut.doceditor.file_cmd - ERROR - Failed to generate import preview\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/doceditor/file_cmd.py\", line 329, in _generate_preview_impl\n    import_result = importer.get_doc_items(spec)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/image/base_importer.py\", line 467, in get_doc_items\n    parse_result = self.parse()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/image/lightburn/importer.py\", line 779, in parse\n    for cut_idx, geo in _shape_to_layer_geometries(\n                        ~~~~~~~~~~~~~~~~~~~~~~~~~~^\n        shape_elem, self._cut_settings, self._bitmaps, path_cache\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ):\n    ^\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/image/lightburn/importer.py\", line 394, in _shape_to_layer_geometries\n    result = _shape_to_geometry("
+  },
+  {
+   "kind": "log",
+   "line": 616,
+   "step": "step 56 empty_doc_ops",
+   "text": "ConnectionError: Not connected\n2026-12-19 08:02:05,348 - swiftcut.shared.tasker.manager - ERROR - Unhandled exception in managed task '140089023330160'\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/shared/tasker/manager.py\", line 616, in _run_task\n    await task.run(context)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/shared/tasker/task.py\", line 98, in run\n    await self._task\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/models/machine.py\", line 1046, in home\n    await self.controller.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/models/controller.py\", line 490, in home\n    await self.driver.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1191, in home\n    await self._set_max_travel_speed()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1545, in _set_max_travel_speed\n    await self._set_travel_speed("
+  }
+ ]
+}

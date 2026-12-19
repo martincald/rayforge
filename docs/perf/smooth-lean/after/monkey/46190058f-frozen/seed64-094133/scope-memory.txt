@@ -1,0 +1,8 @@
+limit 4294967296
+peak 4294967296
+low 0
+high 0
+max 162
+oom 1
+oom_kill 1
+oom_group_kill 0

@@ -1,0 +1,36 @@
+{
+ "seed": 4,
+ "steps": 3000,
+ "hours": 0.20447221066805973,
+ "status": "done",
+ "scope": {
+  "memory_max": 4294967296,
+  "memory_peak_mb": 2094,
+  "oom": 0,
+  "oom_kill": 0
+ },
+ "options": {
+  "steps": 3000,
+  "sim": true,
+  "quit": false,
+  "threads": true,
+  "only": null,
+  "corrupt": [],
+  "profile": null,
+  "memory_max": "4G"
+ },
+ "findings": [
+  {
+   "kind": "log",
+   "line": 928,
+   "step": "step 172 empty_doc_ops",
+   "text": "2026-12-19 07:40:25,337 - swiftcut.image.pdf.pdf_vector - ERROR - Failed to parse PDF\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/image/pdf/pdf_vector.py\", line 143, in parse\n    self._doc = pymupdf.open(stream=self.raw_data, filetype=\"pdf\")\n                ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/site-packages/pymupdf/__init__.py\", line 2977, in __init__\n    raise EmptyFileError('Cannot open empty stream.')\npymupdf.EmptyFileError: Cannot open empty stream.\n2026-12-19 07:40:25,337 - swiftcut.machine.driver.ruida.ruida_driver - INFO - Home All\n2026-12-19 07:40:25,339 - swiftcut.shared.tasker.task - ERROR - Task 140285334275248: Coro failed with exception.\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/shared/tasker/task.py\", line 98, in run\n    await self._task\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/models/machine.py\", line 1046, in home\n    await self.controller.home(axes)"
+  },
+  {
+   "kind": "log",
+   "line": 961,
+   "step": "step 172 empty_doc_ops",
+   "text": "ConnectionError: Not connected\n2026-12-19 07:40:25,340 - swiftcut.shared.tasker.manager - ERROR - Unhandled exception in managed task '140285334275248'\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/shared/tasker/manager.py\", line 616, in _run_task\n    await task.run(context)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/shared/tasker/task.py\", line 98, in run\n    await self._task\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/models/machine.py\", line 1046, in home\n    await self.controller.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/models/controller.py\", line 490, in home\n    await self.driver.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1191, in home\n    await self._set_max_travel_speed()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1545, in _set_max_travel_speed\n    await self._set_travel_speed("
+  }
+ ]
+}

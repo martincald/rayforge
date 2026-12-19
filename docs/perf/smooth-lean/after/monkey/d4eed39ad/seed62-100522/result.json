@@ -1,0 +1,42 @@
+{
+ "seed": 62,
+ "steps": 2500,
+ "hours": 0.20335958698888942,
+ "status": "done",
+ "scope": {
+  "memory_max": 4294967296,
+  "memory_peak_mb": 3358,
+  "oom": 0,
+  "oom_kill": 0
+ },
+ "options": {
+  "steps": 2500,
+  "sim": true,
+  "quit": false,
+  "threads": true,
+  "only": null,
+  "corrupt": [],
+  "profile": "zoom",
+  "memory_max": "4G"
+ },
+ "findings": [
+  {
+   "kind": "log",
+   "line": 660,
+   "step": "step 48 import_hostile",
+   "text": "2026-12-19 10:05:49,858 - swiftcut.doceditor.file_cmd - ERROR - Error scanning file bmp-huge-header.bmp with BmpImporter\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/doceditor/file_cmd.py\", line 277, in scan_import_file\n    manifest = importer_instance.scan()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/bmp/importer.py\", line 54, in scan\n    parsed_data = parse_bmp(self.raw_data)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/bmp/parser.py\", line 72, in parse_bmp\n    rgba_buffer = _parse_rgb_data(\n        data,\n    ...<4 lines>...\n        is_top_down,\n    )\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/bmp/parser.py\", line 378, in _parse_rgb_data\n    rgba_buffer = bytearray(width * height * 4)\nMemoryError"
+  },
+  {
+   "kind": "log",
+   "line": 1790,
+   "step": "step 215 machine_gio",
+   "text": "ConnectionError: Not connected\n2026-12-19 10:06:41,035 - swiftcut.shared.tasker.manager - ERROR - Unhandled exception in managed task '139983822874992'\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/tasker/manager.py\", line 634, in _run_task\n    await task.run(context)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/tasker/task.py\", line 98, in run\n    await self._task\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/models/machine.py\", line 1046, in home\n    await self.controller.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/models/controller.py\", line 490, in home\n    await self.driver.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1191, in home\n    await self._set_max_travel_speed()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1545, in _set_max_travel_speed\n    await self._set_travel_speed("
+  },
+  {
+   "kind": "log",
+   "line": 3101,
+   "step": "step 460 import_hostile",
+   "text": "           ^^^^^^^^^^^^^^\nAssertionError\n2026-12-19 10:07:48,471 - swiftcut.ui_gtk.doceditor.import_dialog - WARNING - Scan warning for wrongext-png-as-pdf.pdf: An unexpected error occurred during file analysis.\n2026-12-19 10:07:48,472 - swiftcut.shared.tasker.task - INFO - Task import-preview: Attempting to cancel running internal asyncio.Task.\n2026-12-19 10:07:48,474 - swiftcut.image.pdf.pdf_vector - ERROR - Failed to parse PDF\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/pdf/pdf_vector.py\", line 187, in parse\n    geometries = self._extract_page_geometry()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/pdf/pdf_vector.py\", line 315, in _extract_page_geometry\n    for path in self._extract_paths():\n                ~~~~~~~~~~~~~~~~~~~^^\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/pdf/pdf_vector.py\", line 339, in _extract_paths\n    self._layers = read_layers(self._doc)\n                   ~~~~~~~~~~~^^^^^^^^^^^\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/pdf/pdf_layers.py\", line 80, in read_layers"
+  }
+ ]
+}

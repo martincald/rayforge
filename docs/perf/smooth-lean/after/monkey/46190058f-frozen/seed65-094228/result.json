@@ -1,0 +1,44 @@
+{
+ "seed": 65,
+ "steps": 964,
+ "hours": 0.07612056028916818,
+ "status": "exit 70",
+ "scope": {
+  "memory_max": 4294967296,
+  "memory_peak_mb": 1854,
+  "oom": 0,
+  "oom_kill": 0
+ },
+ "options": {
+  "steps": 2500,
+  "sim": true,
+  "quit": false,
+  "threads": true,
+  "only": null,
+  "corrupt": [],
+  "profile": "zoom",
+  "memory_max": "4G"
+ },
+ "findings": [
+  {
+   "kind": "hang",
+   "step": 963,
+   "action": "empty_doc_ops",
+   "text": "main loop did not run for 11s; stacks are in hang-stacks.txt"
+  },
+  {
+   "kind": "log",
+   "line": 2072,
+   "step": "step 396 import_bulk",
+   "text": "2026-12-19 09:44:07,892 - swiftcut.shared.util.safety_net - ERROR - Unexpected error in the background loop\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/asyncio/events.py\", line 94, in _run\n    self._context.run(self._callback, *self._args)\n    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nasyncio.exceptions.InvalidStateError: invalid state\n2026-12-19 09:44:07,898 - swiftcut.doceditor.file_cmd - INFO - Imported content scaled by 0.1034 to fit the bed.\n2026-12-19 09:44:08,072 - swiftcut.machine.driver.ruida.ruida_encoder - INFO - Job ref point: REF0 (D8 12)\n2026-12-19 09:44:08,074 - swiftcut.machine.driver.ruida.ruida_encoder - INFO - Part 0 (53d9a13e-026b-4675-a1fa-f179130ed405): speed 16.7 mm/s power 45/45% mode 0\n2026-12-19 09:44:08,076 - swiftcut.machine.driver.ruida.ruida_encoder - INFO - Part 1 (627f4df6-254b-4369-9a89-31f484d5eb5e): speed 16.7 mm/s power 45/45% mode 0\n2026-12-19 09:44:08,078 - swiftcut.machine.driver.ruida.ruida_encoder - INFO - Part 2 (2ed020f9-19eb-4e90-af58-7008f48aacf3): speed 16.7 mm/s power 45/45% mode 0\n2026-12-19 09:44:08,089 - swiftcut.doceditor.file_cmd - INFO - Placed 3 imported item(s) at frame (0.00, 25.68) mm, fits=False\n[monkey]   bulk import: 603 shapes\n[monkey] step 397 dialog_gio\n[monkey]   action export_document"
+  },
+  {
+   "kind": "hang-stacks",
+   "text": "ne 274, in watchdog\n    f.write(\"\".join(traceback.format_stack(frame)))\n--- thread 140279445177920\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/threading.py\", line 1044, in _bootstrap\n    self._bootstrap_inner()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/threading.py\", line 1082, in _bootstrap_inner\n    self._context.run(self.run)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/threading.py\", line 1024, in run\n    self._target(*self._args, **self._kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/uiscript.py\", line 57, in execute\n    exec(code, script_globals)  # noqa: S102\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/scripts/monkey/monkey_script.py\", line 1128, in <module>\n    main()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/scripts/monkey/monkey_script.py\", line 1082, in main\n    run_step(step, name)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/scripts/monkey/monkey_script.py\", line 986, in run_step\n    on_main(fn, r)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/scripts/perf/uiperf.py\", line 48, in on_main\n    done.wait()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/threading.py\", line 670, in wait\n    signaled = self._cond.wait(timeout)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/threading.py\", line 369, in wait\n    waiter.acquire()\n--- thread 140279961081408\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/threading.py\", line 1044, in _bootstrap\n    self._bootstrap_inner()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/threading.py\", line 1082, in _bootstrap_inner\n    self._context.run(self.run)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/threading.py\", line 1024, in run\n    self._target(*self._args, **self._kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/shared/tasker/manager.py\", line 148, in _run_event_loop\n    loop.run_forever()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/asyncio/base_events.py\", line 677, in run_forever\n    self._run_once()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/asyncio/base_events.py\", line 2018, in _run_once\n    event_list = self._selector.select(timeout)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/selectors.py\", line 452, in select\n    fd_event_list = self._selector.poll(timeout, max_ev)\n--- thread 140279969474112\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/threading.py\", line 1044, in _bootstrap\n    self._bootstrap_inner()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/threading.py\", line 1082, in _bootstrap_inner\n    self._context.run(self.run)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/threading.py\", line 1024, in run\n    self._target(*self._args, **self._kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/single_instance.py\", line 91, in _serve\n    conn, _addr = listener.accept()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/socket.py\", line 298, in accept\n    fd, addr = self._accept()\n--- thread 140287884453696\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/scripts/perf/launch.py\", line 24, in <module>\n    sys.exit(main())\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/app.py\", line 855, in main\n    exit_code = app.run(None)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/site-packages/gi/overrides/Gio.py\", line 138, in run\n    return Gio.Application.run(self, *args, **kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/scripts/perf/uiperf.py\", line 41, in run\n    box[\"value\"] = fn(*args)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/scripts/monkey/monkey_script.py\", line 912, in a_empty_doc_ops\n    gio_action(n)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/scripts/monkey/monkey_script.py\", line 399, in gio_action\n    a.activate(param)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/ui_gtk/actions.py\", line 330, in <lambda>\n    \"undo\", lambda a, p: self.editor.history_manager.undo()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/core/undo/history.py\", line 240, in undo\n    command.undo()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/core/undo/composite_cmd.py\", line 30, in undo\n    cmd.undo()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/doceditor/stock_cmd.py\", line 112, in undo\n    self.doc.remove_asset_by_uid(self.asset_uid)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/core/doc.py\", line 232, in remove_asset_by_uid\n    self.updated.send(self)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/core/item.py\", line 92, in send\n    return super().send(sender, _async_wrapper=_async_wrapper, **kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/site-packages/blinker/base.py\", line 249, in send\n    result = receiver(sender, **kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/ui_gtk/doceditor/asset_browser.py\", line 342, in _on_doc_changed\n    self._sync_cards(self.doc)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/ui_gtk/doceditor/asset_browser.py\", line 389, in _sync_cards\n    fb_child.set_hexpand(False)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/shared/util/thread_guard.py\", line 83, in guarded\n    return func(*args, **kwargs)\n"
+  },
+  {
+   "kind": "no-done",
+   "text": "the run did not finish: exit 70"
+  }
+ ]
+}

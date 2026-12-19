@@ -1,0 +1,994 @@
+--- thread 140512948467264
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 86, in run
+    result = ctx.run(self.task)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_controller.py", line 476, in _worker
+    nodes = builder.build(self._doc)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 194, in build
+    inputs = self._build_workpiece_nodes(step, workpieces, nodes)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 258, in _build_workpiece_nodes
+    stages = future.result()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/_base.py", line 449, in result
+    self._condition.wait(timeout)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 369, in wait
+    waiter.acquire()
+--- thread 140513023190592
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 86, in run
+    result = ctx.run(self.task)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 498, in _wp_stage
+    part, payload = step.build_compute_payload(self._machine, wp)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 249, in build_compute_payload
+    part, alpha = _build_raster_part(self, machine, workpiece)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 613, in _build_raster_part
+    part.image_source = WholeImageSource(image)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 1133, in render_to_pixels
+    return util.vips_rgba_to_cairo_surface(normalized_image)
+--- thread 140513332909632
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 86, in run
+    result = ctx.run(self.task)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 498, in _wp_stage
+    part, payload = step.build_compute_payload(self._machine, wp)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 249, in build_compute_payload
+    part, alpha = _build_raster_part(self, machine, workpiece)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 556, in _build_raster_part
+    surface = workpiece.render_to_pixels(target_w, target_h)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 1127, in render_to_pixels
+    final_image = self.get_vips_image(width, height)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 852, in get_vips_image
+    final_image = self._render_vips_image(width, height)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 886, in _render_vips_image
+    raw_image = ctx.renderer.render_base_image(
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 87, in render_base_image
+    return self._render(width, height, None, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 184, in _render
+    return r.bandjoin([g, b, a])
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1468, in __getitem__
+    return self.extract_band(i)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1353, in call_function
+    return pyvips.Operation.call(name, self, *args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/voperation.py", line 338, in call
+    return result
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/voperation.py", line 215, in set
+    super(Operation, self).set(name, value)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vobject.py", line 117, in set
+    gobject_lib.g_object_set_property(go, _to_bytes(name), gv.pointer)
+--- thread 140513663407680
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 284, in build_compute_payload
+    return part, ComputePayload(assembler=Assembler(spec))
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 614, in _build_raster_part
+    return part, alpha
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 683, in _paint_vector_ink
+    ctx.stroke()
+--- thread 140513780905536
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 86, in run
+    result = ctx.run(self.task)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 498, in _wp_stage
+    part, payload = step.build_compute_payload(self._machine, wp)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 249, in build_compute_payload
+    part, alpha = _build_raster_part(self, machine, workpiece)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 556, in _build_raster_part
+    surface = workpiece.render_to_pixels(target_w, target_h)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 1133, in render_to_pixels
+    return util.vips_rgba_to_cairo_surface(normalized_image)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 857, in get_vips_image
+    return final_image
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 898, in _render_vips_image
+    return self._process_rendered_image_from_spec(
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 87, in render_base_image
+    return self._render(width, height, None, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 184, in _render
+    return r.bandjoin([g, b, a])
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1468, in __getitem__
+    return self.extract_band(i)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1353, in call_function
+    return pyvips.Operation.call(name, self, *args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/voperation.py", line 338, in call
+    return result
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/voperation.py", line 215, in set
+    super(Operation, self).set(name, value)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vobject.py", line 117, in set
+    gobject_lib.g_object_set_property(go, _to_bytes(name), gv.pointer)
+--- thread 140513789298240
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 284, in build_compute_payload
+    return part, ComputePayload(assembler=Assembler(spec))
+--- thread 140513797690944
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 86, in run
+    result = ctx.run(self.task)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 498, in _wp_stage
+    part, payload = step.build_compute_payload(self._machine, wp)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 249, in build_compute_payload
+    part, alpha = _build_raster_part(self, machine, workpiece)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 556, in _build_raster_part
+    surface = workpiece.render_to_pixels(target_w, target_h)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 1127, in render_to_pixels
+    final_image = self.get_vips_image(width, height)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 852, in get_vips_image
+    final_image = self._render_vips_image(width, height)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 898, in _render_vips_image
+    return self._process_rendered_image_from_spec(
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 814, in _process_rendered_image_from_spec
+    processed_image = util.apply_mask_to_vips_image(
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/util/vips.py", line 276, in apply_mask_to_vips_image
+    final_alpha = (mask_vips > 128).ifthenelse(original_alpha, 0)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/util/vips.py", line 199, in normalize_to_rgba
+    return image if image.bands == 4 else None
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1340, in __getattr__
+    return super(Image, self).get(name)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vobject.py", line 100, in get
+    return gv.get()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/gvalue.py", line 322, in get
+    return result
+--- thread 140513806083648
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 86, in run
+    result = ctx.run(self.task)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 498, in _wp_stage
+    part, payload = step.build_compute_payload(self._machine, wp)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 249, in build_compute_payload
+    part, alpha = _build_raster_part(self, machine, workpiece)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 556, in _build_raster_part
+    surface = workpiece.render_to_pixels(target_w, target_h)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 1133, in render_to_pixels
+    return util.vips_rgba_to_cairo_surface(normalized_image)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 857, in get_vips_image
+    return final_image
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 898, in _render_vips_image
+    return self._process_rendered_image_from_spec(
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 839, in _process_rendered_image_from_spec
+    return processed_image
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/util/vips.py", line 278, in apply_mask_to_vips_image
+    return rgba_image[0:3].bandjoin(final_alpha)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1907, in ifthenelse
+    return pyvips.Operation.call('ifthenelse', self, in1, in2, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 255, in _imageize
+    return self.new_from_image(value)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 709, in new_from_image
+    return image
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1340, in __getattr__
+    return super(Image, self).get(name)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vobject.py", line 100, in get
+    return gv.get()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/gvalue.py", line 322, in get
+    return result
+--- thread 140513814476352
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 86, in run
+    result = ctx.run(self.task)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 498, in _wp_stage
+    part, payload = step.build_compute_payload(self._machine, wp)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 249, in build_compute_payload
+    part, alpha = _build_raster_part(self, machine, workpiece)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 556, in _build_raster_part
+    surface = workpiece.render_to_pixels(target_w, target_h)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 1130, in render_to_pixels
+    normalized_image = util.normalize_to_rgba(final_image)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 857, in get_vips_image
+    return final_image
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 898, in _render_vips_image
+    return self._process_rendered_image_from_spec(
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 87, in render_base_image
+    return self._render(width, height, None, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 184, in _render
+    return r.bandjoin([g, b, a])
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/ops_renderer.py", line 166, in _render_to_cairo_surface
+    return surface
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1508, in debug
+    self._log(DEBUG, msg, args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1665, in _log
+    self.handle(record)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1681, in handle
+    self.callHandlers(record)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1742, in callHandlers
+    if (found == 0):
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1028, in handle
+    return rv
+--- thread 140513822869056
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 86, in run
+    result = ctx.run(self.task)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 498, in _wp_stage
+    part, payload = step.build_compute_payload(self._machine, wp)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 249, in build_compute_payload
+    part, alpha = _build_raster_part(self, machine, workpiece)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 556, in _build_raster_part
+    surface = workpiece.render_to_pixels(target_w, target_h)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 1133, in render_to_pixels
+    return util.vips_rgba_to_cairo_surface(normalized_image)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 857, in get_vips_image
+    return final_image
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 898, in _render_vips_image
+    return self._process_rendered_image_from_spec(
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 87, in render_base_image
+    return self._render(width, height, None, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 184, in _render
+    return r.bandjoin([g, b, a])
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1468, in __getitem__
+    return self.extract_band(i)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1353, in call_function
+    return pyvips.Operation.call(name, self, *args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/voperation.py", line 338, in call
+    return result
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/voperation.py", line 215, in set
+    super(Operation, self).set(name, value)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vobject.py", line 117, in set
+    gobject_lib.g_object_set_property(go, _to_bytes(name), gv.pointer)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/gvalue.py", line 194, in set
+    gobject_lib.g_value_set_object(self.gvalue, value.pointer)
+--- thread 140513831261760
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 86, in run
+    result = ctx.run(self.task)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 498, in _wp_stage
+    part, payload = step.build_compute_payload(self._machine, wp)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 261, in build_compute_payload
+    (alpha * 255).astype(np.uint8).tobytes()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 614, in _build_raster_part
+    return part, alpha
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 1133, in render_to_pixels
+    return util.vips_rgba_to_cairo_surface(normalized_image)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 857, in get_vips_image
+    return final_image
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 898, in _render_vips_image
+    return self._process_rendered_image_from_spec(
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 87, in render_base_image
+    return self._render(width, height, None, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 184, in _render
+    return r.bandjoin([g, b, a])
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1468, in __getitem__
+    return self.extract_band(i)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1353, in call_function
+    return pyvips.Operation.call(name, self, *args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/voperation.py", line 338, in call
+    return result
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/voperation.py", line 215, in set
+    super(Operation, self).set(name, value)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vobject.py", line 117, in set
+    gobject_lib.g_object_set_property(go, _to_bytes(name), gv.pointer)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/gvalue.py", line 178, in set
+    gobject_lib.g_value_set_int(self.gvalue, int(value))
+--- thread 140513839654464
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 284, in build_compute_payload
+    return part, ComputePayload(assembler=Assembler(spec))
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 614, in _build_raster_part
+    return part, alpha
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 1133, in render_to_pixels
+    return util.vips_rgba_to_cairo_surface(normalized_image)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 857, in get_vips_image
+    return final_image
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 898, in _render_vips_image
+    return self._process_rendered_image_from_spec(
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 87, in render_base_image
+    return self._render(width, height, None, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 184, in _render
+    return r.bandjoin([g, b, a])
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1468, in __getitem__
+    return self.extract_band(i)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1353, in call_function
+    return pyvips.Operation.call(name, self, *args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/voperation.py", line 338, in call
+    return result
+--- thread 140513848047168
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 284, in build_compute_payload
+    return part, ComputePayload(assembler=Assembler(spec))
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 614, in _build_raster_part
+    return part, alpha
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 1133, in render_to_pixels
+    return util.vips_rgba_to_cairo_surface(normalized_image)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 857, in get_vips_image
+    return final_image
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 898, in _render_vips_image
+    return self._process_rendered_image_from_spec(
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 87, in render_base_image
+    return self._render(width, height, None, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 184, in _render
+    return r.bandjoin([g, b, a])
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1668, in bandjoin
+    return pyvips.Operation.call('bandjoin', [self] + other)
+--- thread 140513856439872
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 86, in run
+    result = ctx.run(self.task)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 498, in _wp_stage
+    part, payload = step.build_compute_payload(self._machine, wp)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 249, in build_compute_payload
+    part, alpha = _build_raster_part(self, machine, workpiece)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 613, in _build_raster_part
+    part.image_source = WholeImageSource(image)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 1133, in render_to_pixels
+    return util.vips_rgba_to_cairo_surface(normalized_image)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 857, in get_vips_image
+    return final_image
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 898, in _render_vips_image
+    return self._process_rendered_image_from_spec(
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 839, in _process_rendered_image_from_spec
+    return processed_image
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/util/vips.py", line 278, in apply_mask_to_vips_image
+    return rgba_image[0:3].bandjoin(final_alpha)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1907, in ifthenelse
+    return pyvips.Operation.call('ifthenelse', self, in1, in2, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 255, in _imageize
+    return self.new_from_image(value)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 709, in new_from_image
+    return image
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1340, in __getattr__
+    return super(Image, self).get(name)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vobject.py", line 100, in get
+    return gv.get()
+--- thread 140513864832576
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 86, in run
+    result = ctx.run(self.task)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 498, in _wp_stage
+    part, payload = step.build_compute_payload(self._machine, wp)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 249, in build_compute_payload
+    part, alpha = _build_raster_part(self, machine, workpiece)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 556, in _build_raster_part
+    surface = workpiece.render_to_pixels(target_w, target_h)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 1127, in render_to_pixels
+    final_image = self.get_vips_image(width, height)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 852, in get_vips_image
+    final_image = self._render_vips_image(width, height)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 886, in _render_vips_image
+    raw_image = ctx.renderer.render_base_image(
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 87, in render_base_image
+    return self._render(width, height, None, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 182, in _render
+    vips_image[3],
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1508, in debug
+    self._log(DEBUG, msg, args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1665, in _log
+    self.handle(record)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1681, in handle
+    self.callHandlers(record)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1742, in callHandlers
+    if (found == 0):
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1028, in handle
+    return rv
+--- thread 140517086058048
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 284, in build_compute_payload
+    return part, ComputePayload(assembler=Assembler(spec))
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 614, in _build_raster_part
+    return part, alpha
+--- thread 140517102843456
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 284, in build_compute_payload
+    return part, ComputePayload(assembler=Assembler(spec))
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 614, in _build_raster_part
+    return part, alpha
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 1133, in render_to_pixels
+    return util.vips_rgba_to_cairo_surface(normalized_image)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 857, in get_vips_image
+    return final_image
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 898, in _render_vips_image
+    return self._process_rendered_image_from_spec(
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 87, in render_base_image
+    return self._render(width, height, None, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 184, in _render
+    return r.bandjoin([g, b, a])
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1468, in __getitem__
+    return self.extract_band(i)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1353, in call_function
+    return pyvips.Operation.call(name, self, *args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/voperation.py", line 338, in call
+    return result
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vobject.py", line 100, in get
+    return gv.get()
+--- thread 140520919656000
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 284, in build_compute_payload
+    return part, ComputePayload(assembler=Assembler(spec))
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 614, in _build_raster_part
+    return part, alpha
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 1133, in render_to_pixels
+    return util.vips_rgba_to_cairo_surface(normalized_image)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/util/vips.py", line 199, in normalize_to_rgba
+    return image if image.bands == 4 else None
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1340, in __getattr__
+    return super(Image, self).get(name)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vobject.py", line 100, in get
+    return gv.get()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/gvalue.py", line 322, in get
+    return result
+--- thread 140521448134208
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 284, in build_compute_payload
+    return part, ComputePayload(assembler=Assembler(spec))
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 614, in _build_raster_part
+    return part, alpha
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 1133, in render_to_pixels
+    return util.vips_rgba_to_cairo_surface(normalized_image)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 857, in get_vips_image
+    return final_image
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 898, in _render_vips_image
+    return self._process_rendered_image_from_spec(
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 87, in render_base_image
+    return self._render(width, height, None, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 184, in _render
+    return r.bandjoin([g, b, a])
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1468, in __getitem__
+    return self.extract_band(i)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1353, in call_function
+    return pyvips.Operation.call(name, self, *args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/voperation.py", line 338, in call
+    return result
+--- thread 140521867572800
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 86, in run
+    result = ctx.run(self.task)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 498, in _wp_stage
+    part, payload = step.build_compute_payload(self._machine, wp)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 249, in build_compute_payload
+    part, alpha = _build_raster_part(self, machine, workpiece)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 556, in _build_raster_part
+    surface = workpiece.render_to_pixels(target_w, target_h)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 1127, in render_to_pixels
+    final_image = self.get_vips_image(width, height)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 852, in get_vips_image
+    final_image = self._render_vips_image(width, height)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 886, in _render_vips_image
+    raw_image = ctx.renderer.render_base_image(
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 87, in render_base_image
+    return self._render(width, height, None, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 184, in _render
+    return r.bandjoin([g, b, a])
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1508, in debug
+    self._log(DEBUG, msg, args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1665, in _log
+    self.handle(record)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1681, in handle
+    self.callHandlers(record)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1742, in callHandlers
+    if (found == 0):
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1028, in handle
+    return rv
+--- thread 140522404443712
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 284, in build_compute_payload
+    return part, ComputePayload(assembler=Assembler(spec))
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 614, in _build_raster_part
+    return part, alpha
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 1133, in render_to_pixels
+    return util.vips_rgba_to_cairo_surface(normalized_image)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 857, in get_vips_image
+    return final_image
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 898, in _render_vips_image
+    return self._process_rendered_image_from_spec(
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 87, in render_base_image
+    return self._render(width, height, None, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 184, in _render
+    return r.bandjoin([g, b, a])
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1468, in __getitem__
+    return self.extract_band(i)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1353, in call_function
+    return pyvips.Operation.call(name, self, *args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/voperation.py", line 338, in call
+    return result
+--- thread 140522488305216
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 284, in build_compute_payload
+    return part, ComputePayload(assembler=Assembler(spec))
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 614, in _build_raster_part
+    return part, alpha
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 1133, in render_to_pixels
+    return util.vips_rgba_to_cairo_surface(normalized_image)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 857, in get_vips_image
+    return final_image
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 898, in _render_vips_image
+    return self._process_rendered_image_from_spec(
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 87, in render_base_image
+    return self._render(width, height, None, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 184, in _render
+    return r.bandjoin([g, b, a])
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1468, in __getitem__
+    return self.extract_band(i)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py", line 1353, in call_function
+    return pyvips.Operation.call(name, self, *args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/pyvips/voperation.py", line 338, in call
+    return result
+--- thread 140520911263296
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/_base.py", line 549, in set_result
+    self._invoke_callbacks()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/_base.py", line 333, in _invoke_callbacks
+    for callback in self._done_callbacks:
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/asyncio/futures.py", line 409, in _call_set_state
+    dest_loop.call_soon_threadsafe(_set_state, destination, source)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/asyncio/base_events.py", line 882, in call_soon_threadsafe
+    return handle
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/asyncio/selector_events.py", line 152, in _write_to_self
+    csock.send(b'\0')
+--- thread 140516324247104
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 86, in run
+    result = ctx.run(self.task)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 498, in _wp_stage
+    part, payload = step.build_compute_payload(self._machine, wp)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 249, in build_compute_payload
+    part, alpha = _build_raster_part(self, machine, workpiece)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 556, in _build_raster_part
+    surface = workpiece.render_to_pixels(target_w, target_h)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 1133, in render_to_pixels
+    return util.vips_rgba_to_cairo_surface(normalized_image)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 857, in get_vips_image
+    return final_image
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 898, in _render_vips_image
+    return self._process_rendered_image_from_spec(
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 87, in render_base_image
+    return self._render(width, height, None, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/renderer.py", line 184, in _render
+    return r.bandjoin([g, b, a])
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/ops_renderer.py", line 166, in _render_to_cairo_surface
+    return surface
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1508, in debug
+    self._log(DEBUG, msg, args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1665, in _log
+    self.handle(record)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1681, in handle
+    self.callHandlers(record)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1742, in callHandlers
+    if (found == 0):
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1028, in handle
+    return rv
+--- thread 140516213642816
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 284, in build_compute_payload
+    return part, ComputePayload(assembler=Assembler(spec))
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 614, in _build_raster_part
+    return part, alpha
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 1133, in render_to_pixels
+    return util.vips_rgba_to_cairo_surface(normalized_image)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 857, in get_vips_image
+    return final_image
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 273, in _cache_render
+    render_budget.put(
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/util/render_budget.py", line 81, in put
+    self._run(victims)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/util/render_budget.py", line 166, in _run
+    for key, (_nbytes, drop) in victims:
+--- thread 140517052487232
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 86, in run
+    result = ctx.run(self.task)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 498, in _wp_stage
+    part, payload = step.build_compute_payload(self._machine, wp)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 249, in build_compute_payload
+    part, alpha = _build_raster_part(self, machine, workpiece)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 556, in _build_raster_part
+    surface = workpiece.render_to_pixels(target_w, target_h)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 1133, in render_to_pixels
+    return util.vips_rgba_to_cairo_surface(normalized_image)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 857, in get_vips_image
+    return final_image
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 898, in _render_vips_image
+    return self._process_rendered_image_from_spec(
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 738, in _resolve_render_context
+    return RenderContext(
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/workpiece.py", line 469, in boundaries
+    return self._boundaries_cache
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1508, in debug
+    self._log(DEBUG, msg, args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1665, in _log
+    self.handle(record)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1681, in handle
+    self.callHandlers(record)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1742, in callHandlers
+    if (found == 0):
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py", line 1028, in handle
+    return rv
+--- thread 140520928048704
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/_base.py", line 549, in set_result
+    self._invoke_callbacks()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/_base.py", line 333, in _invoke_callbacks
+    for callback in self._done_callbacks:
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/asyncio/futures.py", line 409, in _call_set_state
+    dest_loop.call_soon_threadsafe(_set_state, destination, source)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/asyncio/base_events.py", line 882, in call_soon_threadsafe
+    return handle
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/asyncio/selector_events.py", line 152, in _write_to_self
+    csock.send(b'\0')
+--- thread 140516222035520
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 119, in _worker
+    work_item.run(ctx)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 92, in run
+    self.future.set_result(result)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/concurrent/futures/thread.py", line 73, in run
+    return fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/pipeline/intent_builder.py", line 516, in _wp_stage
+    return StageSpec.Compute(part=part, params=payload)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 284, in build_compute_payload
+    return part, ComputePayload(assembler=Assembler(spec))
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 614, in _build_raster_part
+    return part, alpha
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/builtin_addons/rayforge-addon-laser/laser_essentials/steps/raster_step.py", line 683, in _paint_vector_ink
+    ctx.stroke()
+--- thread 140527689258560
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/monkey/monkey_script.py", line 287, in growth_sampler
+    time.sleep(1)
+--- thread 140527697651264
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/monkey/monkey_script.py", line 274, in watchdog
+    f.write("".join(traceback.format_stack(frame)))
+--- thread 140528393885248
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/uiscript.py", line 57, in execute
+    exec(code, script_globals)  # noqa: S102
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/monkey/monkey_script.py", line 1138, in <module>
+    main()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/monkey/monkey_script.py", line 1092, in main
+    run_step(step, name)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/monkey/monkey_script.py", line 994, in run_step
+    if on_main(lambda: len(editor.doc.all_workpieces)) > MAX_ITEMS:
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/perf/uiperf.py", line 48, in on_main
+    done.wait()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 670, in wait
+    signaled = self._cond.wait(timeout)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 369, in wait
+    waiter.acquire()
+--- thread 140528658142784
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/asyncio/base_events.py", line 1504, in create_datagram_endpoint
+    return transport, protocol
+--- thread 140528666535488
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1044, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/single_instance.py", line 91, in _serve
+    conn, _addr = listener.accept()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/socket.py", line 298, in accept
+    fd, addr = self._accept()
+--- thread 140536580753216
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/perf/launch.py", line 24, in <module>
+    sys.exit(main())
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/app.py", line 855, in main
+    exit_code = app.run(None)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/gi/overrides/Gio.py", line 138, in run
+    return Gio.Application.run(self, *args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/util/idle_scheduler.py", line 250, in _dispatch
+    return self._dispatch_slice()
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/util/idle_scheduler.py", line 265, in _dispatch_slice
+    while self._clock() < until and self._run_call():
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/util/idle_scheduler.py", line 241, in _run_call
+    fn(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/tasker/manager.py", line 288, in _invoke_on_main_thread
+    result = func(*args, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/doceditor/file_cmd.py", line 784, in _commit_import_into
+    self._commit_import(*args)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/doceditor/file_cmd.py", line 802, in _commit_import
+    dest_layers, content = self._commit_items_to_document(
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/doceditor/file_cmd.py", line 634, in _commit_items_to_document
+    self._editor.doc.add_asset(source)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/doc.py", line 221, in add_asset
+    self.updated.send(self)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/core/item.py", line 92, in send
+    return super().send(sender, _async_wrapper=_async_wrapper, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/blinker/base.py", line 249, in send
+    result = receiver(sender, **kwargs)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/ui_gtk/doceditor/asset_browser.py", line 342, in _on_doc_changed
+    self._sync_cards(self.doc)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/ui_gtk/doceditor/asset_browser.py", line 395, in _sync_cards
+    for card in removed:
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/ui_gtk/doceditor/asset_browser.py", line 161, in refresh
+    self.set_tooltip_text(self.asset.name)
+  File "/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/util/thread_guard.py", line 83, in guarded
+    return func(*args, **kwargs)

@@ -1,0 +1,5 @@
+No result.json: the run was stopped by hand. It made no progress after step
+2358 (import_many of a hostile HPGL file): the app logged 66 GB of Gsk
+"drawing failure ... out of memory" warnings from the import preview.
+The final head's seed 14 stopped at the same step the same way
+(d4eed39ad/seed14-103834, result.json written by the lead).

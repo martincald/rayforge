@@ -1,0 +1,36 @@
+{
+ "seed": 61,
+ "steps": 2500,
+ "hours": 0.2675342734205495,
+ "status": "done",
+ "scope": {
+  "memory_max": 4294967296,
+  "memory_peak_mb": 3110,
+  "oom": 0,
+  "oom_kill": 0
+ },
+ "options": {
+  "steps": 2500,
+  "sim": true,
+  "quit": false,
+  "threads": true,
+  "only": null,
+  "corrupt": [],
+  "profile": "zoom",
+  "memory_max": "4G"
+ },
+ "findings": [
+  {
+   "kind": "log",
+   "line": 2040,
+   "step": "step 484 import_bulk",
+   "text": "2026-12-19 10:07:55,224 - swiftcut.shared.util.safety_net - ERROR - Unexpected error in the background loop\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/asyncio/events.py\", line 94, in _run\n    self._context.run(self._callback, *self._args)\n    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nasyncio.exceptions.InvalidStateError: invalid state\n2026-12-19 10:07:55,225 - swiftcut.doceditor.file_cmd - INFO - Imported content scaled by 0.1032 to fit the bed.\n(python:1079883): Gtk-DEBUG: 10:07:55.363: snapshot symbolic icon as texture using color-matrix\n2026-12-19 10:07:55,408 - swiftcut.doceditor.file_cmd - INFO - Placed 3 imported item(s) at frame (0.00, 25.70) mm, fits=True\n[monkey]   bulk import: 1000 shapes\n[monkey] step 485 import_hostile\n2026-12-19 10:07:55,821 - swiftcut.ui_gtk.doceditor.import_handler - INFO - Routing for individual import: gif-trunc10.gif at None\n2026-12-19 10:07:55,821 - swiftcut.ui_gtk.doceditor.import_handler - INFO - Starting interactive import...\n2026-12-19 10:07:55,830 - swiftcut.image.bitmap.importer - WARNING - GIF load failed for gif-trunc10.gif: unable to call VipsForeignLoadNsgifBuffer\n  gifload_buffer: no frames in GIF"
+  },
+  {
+   "kind": "log",
+   "line": 4562,
+   "step": "step 834 empty_doc_ops",
+   "text": "ConnectionError: Not connected\n2026-12-19 10:10:46,488 - swiftcut.shared.tasker.manager - ERROR - Unhandled exception in managed task '140265813418384'\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/tasker/manager.py\", line 634, in _run_task\n    await task.run(context)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/tasker/task.py\", line 98, in run\n    await self._task\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/models/machine.py\", line 1046, in home\n    await self.controller.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/models/controller.py\", line 490, in home\n    await self.driver.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1191, in home\n    await self._set_max_travel_speed()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1545, in _set_max_travel_speed\n    await self._set_travel_speed("
+  }
+ ]
+}

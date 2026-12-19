@@ -1,0 +1,78 @@
+step 2377 after import_good: rss 3062 MB
+   516603 dict
+   174548 defaultdict
+   147310 set
+   147274 function
+    89753 cell
+    80533 list
+    76201 tuple
+    67374 method
+    59215 ReferenceType
+    58373 Signal
+    28566 _RevisionSignal
+    21383 builtin_function_or_method
+    17292 WeakMethod
+    14186 SourceAssetSegment
+    14186 WorkPiece
+    11656 Tab
+    11088 WorkPieceArtifact
+     8270 TileLayer
+     6998 ListItemCommand
+     6155 getset_descriptor
+     5352 property
+     4382 Label
+     4156 type
+     4135 WorkPieceElement
+     4103 Image
+threads: 35
+raygeo cache used 138612736 budget 2147483648
+objects with Surface in the type name: 1
+objects with Pixbuf in the type name: 13
+objects with Texture in the type name: 596
+objects with Image in the type name: 4114
+objects with Pipeline in the type name: 1
+objects with Bitmap in the type name: 1
+store: 3064 artifacts
+store types: {'WorkPieceArtifact': 3064}
+view entries 0, bitmaps 0 totalling 0 MB, largest 0 MB
+render budget 0 MB of 256 MB: 
+cairo ImageSurface: 0 totalling 0 MB
+doc: 3016 workpieces, 88 assets
+source asset original_data bytes: 17255993
+3ad1cc00000-7ffd70fb9000 ---p 00000000 00:00 0                           [rollup]
+Rss:             1726752 kB
+Pss:             1636860 kB
+Pss_Anon:        1631232 kB
+Pss_File:           5628 kB
+Pss_Shmem:             0 kB
+Shared_Clean:      95400 kB
+Shared_Dirty:          0 kB
+Private_Clean:       120 kB
+Private_Dirty:   1631232 kB
+Referenced:      1726752 kB
+Anonymous:       1631232 kB
+LazyFree:              0 kB
+AnonHugePages:    188416 kB
+ShmemPmdMapped:        0 kB
+FilePmdMapped:         0 kB
+Shared_Hugetlb:        0 kB
+Private_Hugetlb:       0 kB
+Swap:                  0 kB
+SwapPss:               0 kB
+Locked:                0 kB
+
+VmPeak:	26429472 kB
+VmSize:	26230020 kB
+VmLck:	       0 kB
+VmPin:	       0 kB
+VmHWM:	 3258628 kB
+VmRSS:	 3197756 kB
+RssAnon:	 3019312 kB
+RssFile:	  178444 kB
+RssShmem:	       0 kB
+VmData:	12737344 kB
+VmStk:	     168 kB
+VmExe:	    2956 kB
+VmLib:	  398480 kB
+VmPTE:	   10760 kB
+VmSwap:	       0 kB

@@ -1,0 +1,44 @@
+{
+ "seed": 64,
+ "steps": 149,
+ "hours": 0.015279814399998738,
+ "status": "exit 137",
+ "scope": {
+  "memory_max": 4294967296,
+  "memory_peak_mb": 4096,
+  "oom": 1,
+  "oom_kill": 1
+ },
+ "options": {
+  "steps": 2500,
+  "sim": true,
+  "quit": false,
+  "threads": true,
+  "only": null,
+  "corrupt": [],
+  "profile": "zoom",
+  "memory_max": "4G"
+ },
+ "findings": [
+  {
+   "kind": "log",
+   "line": 393,
+   "step": "step 30 import_hostile",
+   "text": "2026-12-19 09:41:42,268 - swiftcut.doceditor.file_cmd - ERROR - Failed to generate import preview\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/doceditor/file_cmd.py\", line 329, in _generate_preview_impl\n    import_result = importer.get_doc_items(spec)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/image/base_importer.py\", line 467, in get_doc_items\n    parse_result = self.parse()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/image/dxf/importer.py\", line 328, in parse\n    geometries_by_layer = self._extract_geometries(self._dxf_doc)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/image/dxf/importer.py\", line 457, in _extract_geometries\n    sorted_paths = self._chain_paths(paths)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/image/dxf/importer.py\", line 482, in _chain_paths\n    key = (int(s.x * 1000), int(s.y * 1000))\n           ~~~^^^^^^^^^^^^\nValueError: cannot convert float NaN to integer\n[monkey] step 31 group_ops"
+  },
+  {
+   "kind": "log",
+   "line": 784,
+   "step": "step 78 resize",
+   "text": "\n(python:882379): Gtk-WARNING **: 09:42:04.784: Trying to measure GtkScrolledWindow 0x5633aabceed0 for height of 56, but it needs at least 78\n[monkey] stack of the message below:\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/scripts/perf/launch.py\", line 24, in <module>\n    sys.exit(main())\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/app.py\", line 855, in main\n    exit_code = app.run(None)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/site-packages/gi/overrides/Gio.py\", line 138, in run\n    return Gio.Application.run(self, *args, **kwargs)\n\n(python:882379): Gtk-WARNING **: 09:42:05.297: Trying to measure GtkScrolledWindow 0x5633aabceed0 for height of 56, but it needs at least 78\n[monkey] step 79 redo_all\n[monkey] step 80 dialog_gio\n[monkey]   action open\n[monkey] step 81 zoom_deep"
+  },
+  {
+   "kind": "oom-kill",
+   "text": "killed by the memory scope (MemoryMax=4G): peak 4096 MB, 1 OOM kill(s)"
+  },
+  {
+   "kind": "no-done",
+   "text": "the run did not finish: exit 137"
+  }
+ ]
+}

@@ -1,0 +1,12 @@
+1_fit.png: IDENTICAL {'pixels': 0, 'max_delta': 0}
+1_fit_2x.png: IDENTICAL {'pixels': 0, 'max_delta': 0}
+2_selected.png: IDENTICAL {'pixels': 0, 'max_delta': 0}
+2_selected_2x.png: IDENTICAL {'pixels': 0, 'max_delta': 0}
+3_panned_zoomed.png: IDENTICAL {'pixels': 0, 'max_delta': 0}
+3_panned_zoomed_2x.png: IDENTICAL {'pixels': 0, 'max_delta': 0}
+4_mid_drag.png: IDENTICAL {'pixels': 0, 'max_delta': 0}
+4_mid_drag_2x.png: IDENTICAL {'pixels': 0, 'max_delta': 0}
+5_zoom8.png: IDENTICAL {'pixels': 0, 'max_delta': 0}
+5_zoom8_2x.png: IDENTICAL {'pixels': 0, 'max_delta': 0}
+6_mid_drag_all.png: IDENTICAL {'pixels': 0, 'max_delta': 0}
+6_mid_drag_all_2x.png: IDENTICAL {'pixels': 0, 'max_delta': 0}

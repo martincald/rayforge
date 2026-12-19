@@ -1,0 +1,36 @@
+{
+ "seed": 32,
+ "steps": 601,
+ "hours": 0.30420468073444173,
+ "status": "exit 143",
+ "scope": {
+  "memory_max": 4294967296,
+  "memory_peak_mb": 1573,
+  "oom": 0,
+  "oom_kill": 0
+ },
+ "options": {
+  "steps": 600,
+  "sim": true,
+  "quit": true,
+  "threads": true,
+  "only": null,
+  "corrupt": [],
+  "profile": null,
+  "memory_max": "4G"
+ },
+ "findings": [
+  {
+   "kind": "log",
+   "line": 560,
+   "step": "step 105 answer_dialogs",
+   "text": "2026-12-19 09:06:33,849 - swiftcut.image.jpg.importer - ERROR - pyvips failed to load JPEG buffer\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/image/jpg/importer.py\", line 120, in parse\n    image = pyvips.Image.jpegload_buffer(\n        self.raw_data, access=pyvips.Access.RANDOM\n    )\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/site-packages/pyvips/vimage.py\", line 234, in call_function\n    return pyvips.Operation.call(name, *args, **kwargs)\n           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/.pixi/envs/default/lib/python3.14/site-packages/pyvips/voperation.py\", line 302, in call\n    raise Error(f'unable to call {operation_name}')\npyvips.error.Error: unable to call jpegload_buffer\n  VipsJpeg: premature end of JPEG image\nVipsJpeg: JPEG datastream contains no image\n"
+  },
+  {
+   "kind": "log",
+   "line": 2214,
+   "step": "step 468 empty_doc_ops",
+   "text": "ConnectionError: Not connected\n2026-12-19 09:07:57,509 - swiftcut.shared.tasker.manager - ERROR - Unhandled exception in managed task '140332074164848'\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/shared/tasker/manager.py\", line 616, in _run_task\n    await task.run(context)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/shared/tasker/task.py\", line 98, in run\n    await self._task\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/models/machine.py\", line 1046, in home\n    await self.controller.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/models/controller.py\", line 490, in home\n    await self.driver.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1191, in home\n    await self._set_max_travel_speed()\n  File \"/home/dev/projects/.worktrees/swiftcut/sl-monkey/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1545, in _set_max_travel_speed\n    await self._set_travel_speed("
+  }
+ ]
+}

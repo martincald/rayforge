@@ -1,0 +1,8 @@
+[
+ {
+  "kind": "hang",
+  "step": 2104,
+  "action": "group_ops",
+  "text": "main loop did not run for 10s; stacks are in hang-stacks.txt"
+ }
+]

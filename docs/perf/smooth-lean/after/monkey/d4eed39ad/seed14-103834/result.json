@@ -1,0 +1,4 @@
+{"seed": 14, "steps": 2358, "status": "stopped", "written_by": "the lead, from actions.jsonl and scope-memory.txt: the runner was stopped while it scanned a 13 GB log",
+ "scope": {"memory_max": 4294967296, "memory_peak_mb": 4096, "oom": 0, "oom_kill": 0},
+ "options": {"steps": 3000, "sim": true, "quit": false, "profile": null},
+ "findings": [{"kind": "draw-failures", "step": 2358, "action": "import_many", "text": "no progress for 10 min; 13.4 GB of Gsk 'drawing failure ... out of memory' warnings from the import preview of a hostile HPGL file; scope at its 4 GB limit (41188 reclaim events), no OOM kill"}]}

@@ -1,0 +1,68 @@
+{
+ "seed": 64,
+ "steps": 2414,
+ "hours": 0.2583629529602735,
+ "status": "exit 71",
+ "scope": {
+  "memory_max": 4294967296,
+  "memory_peak_mb": 4096,
+  "oom": 0,
+  "oom_kill": 0
+ },
+ "options": {
+  "steps": 2500,
+  "sim": true,
+  "quit": false,
+  "threads": true,
+  "only": null,
+  "corrupt": [],
+  "profile": "zoom",
+  "memory_max": "4G"
+ },
+ "findings": [
+  {
+   "kind": "hang",
+   "step": 1546,
+   "action": "rapid_shortcut",
+   "text": "main loop did not run for 11s; stacks are in hang-stacks.txt"
+  },
+  {
+   "kind": "hang",
+   "step": 1921,
+   "action": "rapid_shortcut",
+   "text": "main loop did not run for 11s; stacks are in hang-stacks.txt"
+  },
+  {
+   "kind": "memory",
+   "step": 2413,
+   "action": "close_dialogs",
+   "text": "resident set over 3500 MB"
+  },
+  {
+   "kind": "log",
+   "line": 399,
+   "step": "step 30 import_hostile",
+   "text": "2026-12-19 09:52:32,100 - swiftcut.doceditor.file_cmd - ERROR - Failed to generate import preview\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/doceditor/file_cmd.py\", line 329, in _generate_preview_impl\n    import_result = importer.get_doc_items(spec)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/base_importer.py\", line 467, in get_doc_items\n    parse_result = self.parse()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/importer.py\", line 328, in parse\n    geometries_by_layer = self._extract_geometries(self._dxf_doc)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/importer.py\", line 457, in _extract_geometries\n    sorted_paths = self._chain_paths(paths)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/image/dxf/importer.py\", line 482, in _chain_paths\n    key = (int(s.x * 1000), int(s.y * 1000))\n           ~~~^^^^^^^^^^^^\nValueError: cannot convert float NaN to integer\n[monkey] step 31 group_ops"
+  },
+  {
+   "kind": "log",
+   "line": 789,
+   "step": "step 78 resize",
+   "text": "\n(python:989570): Gtk-WARNING **: 09:52:53.534: Trying to measure GtkScrolledWindow 0x5651d0a4b850 for height of 56, but it needs at least 78\n[monkey] stack of the message below:\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/perf/launch.py\", line 24, in <module>\n    sys.exit(main())\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/app.py\", line 855, in main\n    exit_code = app.run(None)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/gi/overrides/Gio.py\", line 138, in run\n    return Gio.Application.run(self, *args, **kwargs)\n\n(python:989570): Gtk-WARNING **: 09:52:53.987: Trying to measure GtkScrolledWindow 0x5651d0a4b850 for height of 56, but it needs at least 78\n[monkey] step 79 redo_all\n[monkey] step 80 dialog_gio\n[monkey]   action open\n[monkey] step 81 zoom_deep"
+  },
+  {
+   "kind": "log",
+   "line": 4234,
+   "step": "step 413 empty_doc_ops",
+   "text": "ConnectionError: Not connected\n2026-12-19 09:54:21,663 - swiftcut.shared.tasker.manager - ERROR - Unhandled exception in managed task '140569367398896'\nTraceback (most recent call last):\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/tasker/manager.py\", line 634, in _run_task\n    await task.run(context)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/tasker/task.py\", line 98, in run\n    await self._task\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/models/machine.py\", line 1046, in home\n    await self.controller.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/models/controller.py\", line 490, in home\n    await self.driver.home(axes)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1191, in home\n    await self._set_max_travel_speed()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/machine/driver/ruida/ruida_driver.py\", line 1545, in _set_max_travel_speed\n    await self._set_travel_speed("
+  },
+  {
+   "kind": "hang-stacks",
+   "text": "shapes/scripts/perf/uiperf.py\", line 48, in on_main\n    done.wait()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 670, in wait\n    signaled = self._cond.wait(timeout)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 369, in wait\n    waiter.acquire()\n--- thread 140575055533632\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 1044, in _bootstrap\n    self._bootstrap_inner()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 1082, in _bootstrap_inner\n    self._context.run(self.run)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 1024, in run\n    self._target(*self._args, **self._kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/tasker/manager.py\", line 163, in _run_event_loop\n    loop.run_forever()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/asyncio/base_events.py\", line 677, in run_forever\n    self._run_once()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/asyncio/base_events.py\", line 2018, in _run_once\n    event_list = self._selector.select(timeout)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/selectors.py\", line 452, in select\n    fd_event_list = self._selector.poll(timeout, max_ev)\n--- thread 140575063926336\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 1044, in _bootstrap\n    self._bootstrap_inner()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 1082, in _bootstrap_inner\n    self._context.run(self.run)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/threading.py\", line 1024, in run\n    self._target(*self._args, **self._kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/single_instance.py\", line 91, in _serve\n    conn, _addr = listener.accept()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/socket.py\", line 298, in accept\n    fd, addr = self._accept()\n--- thread 140582979168064\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/perf/launch.py\", line 24, in <module>\n    sys.exit(main())\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/app.py\", line 855, in main\n    exit_code = app.run(None)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/site-packages/gi/overrides/Gio.py\", line 138, in run\n    return Gio.Application.run(self, *args, **kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/perf/uiperf.py\", line 41, in run\n    box[\"value\"] = fn(*args)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/monkey/monkey_script.py\", line 601, in a_rapid_shortcut\n    gio_action(name)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/scripts/monkey/monkey_script.py\", line 409, in gio_action\n    a.activate(param)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/ui_gtk/actions.py\", line 1055, in _finish_selection\n    surface.finish_selection()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/ui_gtk/canvas2d/surface.py\", line 1988, in finish_selection\n    self.finish_elements()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/ui_gtk/canvas2d/surface.py\", line 1978, in finish_elements\n    idle_scheduler.flush(CANVAS_TAG)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/util/idle_scheduler.py\", line 159, in flush\n    while self._jobs.get(job.key) is job and self._step(job):\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/shared/util/idle_scheduler.py\", line 213, in _step\n    next(job.work)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/ui_gtk/canvas2d/elements/layer.py\", line 342, in _add_elements_job\n    self._commit_ended()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/ui_gtk/canvas2d/elements/layer.py\", line 312, in _add_element\n    return new_elem\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/ui_gtk/canvas2d/elements/workpiece.py\", line 366, in __init__\n    if pulled:\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/swiftcut/ui_gtk/canvas/element.py\", line 212, in __init__\n    self._rebuild_transform()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py\", line 1508, in debug\n    self._log(DEBUG, msg, args, **kwargs)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py\", line 1665, in _log\n    self.handle(record)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py\", line 1681, in handle\n    self.callHandlers(record)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py\", line 1742, in callHandlers\n    if (found == 0):\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py\", line 1028, in handle\n    return rv\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py\", line 1265, in emit\n    StreamHandler.emit(self, record)\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py\", line 1155, in emit\n    self.flush()\n  File \"/home/dev/projects/.worktrees/swiftcut/perf-shapes/.pixi/envs/default/lib/python3.14/logging/__init__.py\", line 1135, in flush\n    with self.lock:\n"
+  },
+  {
+   "kind": "no-done",
+   "text": "the run did not finish: exit 71"
+  }
+ ]
+}
