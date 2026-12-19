@@ -1,0 +1,2 @@
+Dec 18 23:10:07 localhost.localdomain systemd[1294]: run-rb2f11fbd32a2412689de0ba511705610.scope: A process of this unit has been killed by the OOM killer.
+Dec 18 23:10:08 localhost.localdomain systemd[1294]: run-rb2f11fbd32a2412689de0ba511705610.scope: Failed with result 'oom-kill'.
