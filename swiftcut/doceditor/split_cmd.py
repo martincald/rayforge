@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from raygeo.geo import Geometry
 
 from ..core.item import DocItem
-from ..core.undo import ListItemCommand
+from ..core.undo import AddItemsCommand, RemoveItemsCommand
 from ..core.workpiece import WorkPiece
 
 if TYPE_CHECKING:
@@ -153,9 +153,9 @@ class SplitCmd:
             A list of the newly created items.
         """
         newly_created_items: list[DocItem] = []
+        originals: list[DocItem] = []
+        placements: list[tuple[DocItem, DocItem]] = []
         for item in items:
-            # Capture the parent before any modification/removal occurs.
-            # Executing remove_cmd may set item.parent to None.
             parent = item.parent
             if not isinstance(item, WorkPiece) or not parent:
                 continue
@@ -168,29 +168,20 @@ class SplitCmd:
             if len(new_pieces) <= 1:
                 continue
 
-            # Remove the original
-            remove_cmd = ListItemCommand(
-                owner_obj=parent,
-                item=item,
-                undo_command="add_child",
-                redo_command="remove_child",
-                name=_("Remove original item"),
-            )
-            t.execute(remove_cmd)
-
-            # Add the new pieces
+            originals.append(item)
             for piece in new_pieces:
                 # Assign a unique ID to each new piece
                 piece.uid = str(uuid.uuid4())
-
-            add_cmd = ListItemCommand(
-                owner_obj=parent,
-                item=new_pieces,
-                undo_command="remove_children",
-                redo_command="add_children",
-                name=_("Add split fragments"),
-            )
-            t.execute(add_cmd)
+                placements.append((parent, piece))
             newly_created_items.extend(new_pieces)
 
+        # The originals go and their pieces follow the parents' other
+        # items, all in one step each: one announcement per parent.
+        if originals:
+            t.execute(
+                RemoveItemsCommand(originals, name=_("Remove original item"))
+            )
+            t.execute(
+                AddItemsCommand(placements, name=_("Add split fragments"))
+            )
         return newly_created_items
