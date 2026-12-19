@@ -124,6 +124,26 @@ def memory_diagnosis(step, name):
         for h in list(store._artifacts.values()):
             sizes[type(h).__name__] += 1
         lines.append(f"store types: {dict(sizes)}")
+        vm = editor.view_manager
+        bm = [
+            e.bitmap.nbytes
+            for e in vm._view_entries.values()
+            if getattr(e, "bitmap", None) is not None
+        ]
+        lines.append(
+            f"view entries {len(vm._view_entries)}, bitmaps {len(bm)} "
+            f"totalling {sum(bm) >> 20} MB, largest {max(bm, default=0) >> 20} MB"
+        )
+        surf = 0
+        n_surf = 0
+        for a in gc.get_objects():
+            if type(a).__name__ == "ImageSurface":
+                n_surf += 1
+                try:
+                    surf += a.get_stride() * a.get_height()
+                except Exception:  # noqa: BLE001
+                    pass
+        lines.append(f"cairo ImageSurface: {n_surf} totalling {surf >> 20} MB")
         doc = editor.doc
         lines.append(
             f"doc: {len(doc.all_workpieces)} workpieces, "
@@ -786,6 +806,18 @@ def run_step(step, name):
         on_main(fn, r)
     except BaseException:  # noqa: BLE001
         finding("exception", traceback.format_exc())
+    if os.environ.get("MONKEY_TRIM") and step % 100 == 99:
+        # Is the growth a leak, or freed memory the allocator keeps?
+        import ctypes
+
+        before = rss_mb()
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+        log_file.write(
+            json.dumps(
+                {"step": step, "trim_mb": before - rss_mb(), "rss_mb": rss_mb()}
+            )
+            + "\n"
+        )
     try:
         counts = on_main(store_counts)
     except BaseException:  # noqa: BLE001
