@@ -111,6 +111,20 @@ def fix_macos_file_uri(gfile: Gio.File) -> Gio.File:
     return gfile
 
 
+def _is_readable_file(path: Path) -> bool:
+    """
+    Whether path is a file that can be opened: not a folder, not a
+    broken link, not gone since it was chosen.
+    """
+    try:
+        if not path.is_file():
+            return False
+        with path.open("rb"):
+            return True
+    except OSError:
+        return False
+
+
 def _get_file_infos(
     editor: DocEditor, files: list[Gio.File]
 ) -> list[tuple[Path, str]]:
@@ -126,6 +140,15 @@ def _get_file_infos(
             continue
 
         file_path = Path(path_str)
+        if not _is_readable_file(file_path):
+            logger.warning(f"Cannot read {file_path}, skipping")
+            editor.notification_requested.send(
+                None,
+                message=_("Cannot read {name}: it is not a file.").format(
+                    name=file_path.name
+                ),
+            )
+            continue
         try:
             file_info = gfile.query_info(
                 Gio.FILE_ATTRIBUTE_STANDARD_CONTENT_TYPE,
@@ -134,6 +157,10 @@ def _get_file_infos(
             )
         except GLib.Error as e:
             logger.warning(f"Could not query file info for {file_path}: {e}")
+            editor.notification_requested.send(
+                None,
+                message=_("Cannot read {name}.").format(name=file_path.name),
+            )
             continue
         # The raw content type: the registered extension picks the
         # importer; a type macOS converts to application/octet-stream
@@ -147,6 +174,12 @@ def _get_file_infos(
         if not importer_cls:
             logger.warning(
                 f"Unsupported file type: {mime_type} for {file_path}"
+            )
+            editor.notification_requested.send(
+                None,
+                message=_(
+                    "{name} is not a file type SwiftCut can open."
+                ).format(name=file_path.name),
             )
             continue
 
