@@ -1,4 +1,8 @@
 import gc
+import os
+import platform
+import subprocess
+import sys
 import weakref
 
 import pytest
@@ -74,3 +78,67 @@ def test_the_queue_runs_in_order_and_drains(monkeypatch):
     memory.defer(steps("b", 2))
     memory.drain()
     assert seen == [("a", 0), ("a", 1), ("a", 2), ("b", 0), ("b", 1)]
+
+
+#: In a fresh interpreter: configure_allocators, then, in a thread as
+#: the app's workers do, a large block freed (which raises glibc's
+#: dynamic mmap threshold to its size) and a smaller one written and
+#: freed. Prints how much of the smaller one stayed resident (kB).
+_LARGE_BLOCKS = r"""
+import ctypes, threading
+from swiftcut.shared.util import memory
+
+memory.configure_allocators()
+libc = ctypes.CDLL("libc.so.6")
+libc.malloc.restype = ctypes.c_void_p
+libc.malloc.argtypes = [ctypes.c_size_t]
+libc.free.argtypes = [ctypes.c_void_p]
+
+def rss_anon():
+    with open("/proc/self/status") as fh:
+        for line in fh:
+            if line.startswith("RssAnon:"):
+                return int(line.split()[1])
+
+out = {}
+
+def work():
+    big = libc.malloc(24 << 20)
+    ctypes.memset(big, 1, 24 << 20)
+    libc.free(big)
+    before = rss_anon()
+    block = libc.malloc(16 << 20)
+    ctypes.memset(block, 1, 16 << 20)
+    libc.free(block)
+    out["kept_kb"] = rss_anon() - before
+
+t = threading.Thread(target=work)
+t.start()
+t.join()
+print(out["kept_kb"])
+"""
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux") or platform.libc_ver()[0] != "glibc",
+    reason="glibc's malloc",
+)
+def test_a_freed_large_block_goes_back_to_the_system():
+    # glibc raises its mmap threshold to the size of each mmapped
+    # block freed, up to 32 MB: the image, render and import buffers
+    # of a document then come from the thread arenas and stay
+    # resident once freed (1 GB after 20 imports in the monkey's
+    # loop). With a fixed threshold they are mapped and unmapped.
+    env = dict(os.environ)
+    for key in ("GLIBC_TUNABLES", "MALLOC_MMAP_THRESHOLD_"):
+        env.pop(key, None)
+    proc = subprocess.run(
+        [sys.executable, "-c", _LARGE_BLOCKS],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=60,
+        check=True,
+    )
+    kept_kb = int(proc.stdout.split()[-1])
+    assert kept_kb < 4 * 1024, f"{kept_kb} kB of a freed 16 MB stayed"
