@@ -1,6 +1,7 @@
 import logging
 import math
 import weakref
+from dataclasses import replace
 from typing import TYPE_CHECKING, Optional, cast
 
 import cairo
@@ -16,11 +17,13 @@ from ....pipeline.artifact import (
     BaseArtifactHandle,
     WorkPieceArtifact,
 )
+from ....pipeline.view.view_compute import render_workpiece_view_region
 from ....pipeline.view.view_manager import drop_workpiece_renders
 from ....shared.util.render_budget import budget
 from ...canvas import CanvasElement
 from ...canvas.hittest import STROKE_HIT_DISTANCE
 from .tab_handle import TabHandleElement
+from .tiles import BLANK, TileLayer, TilePlan, tile_level
 
 if TYPE_CHECKING:
     from ....pipeline.view import ViewManager
@@ -39,17 +42,74 @@ CONTOUR_HIT_THRESHOLD_PX = 8.0
 HISTORY_SCALE_LIMIT = 8.0
 
 
-def _drop_renders_if_gone(workpiece: WorkPiece, doc) -> bool:
+# Workpieces whose element left the canvas, by uid, with the document
+# the canvas showed then; checked together once idle.
+_left_canvas: dict[str, tuple[WorkPiece, object]] = {}
+
+
+def _check_left_canvas(workpiece: WorkPiece, doc):
+    """Has the renders of workpiece checked once idle (see below)."""
+    if not _left_canvas:
+        GLib.idle_add(_drop_renders_if_gone)
+    _left_canvas[workpiece.uid] = (workpiece, doc)
+
+
+def _drop_renders_if_gone() -> bool:
     """
-    Idle check after an element left the canvas showing doc: a workpiece
-    that is not in doc any more (deleted and kept by the undo history,
-    or of the document File > New or Open replaced) lets go of its
-    renders; one only moved (into a group) keeps them for the element
-    that takes its place.
+    Idle check after elements left the canvas: a workpiece that is not
+    in the document the canvas showed any more (deleted and kept by the
+    undo history, or of the document File > New or Open replaced) lets
+    go of its renders; one only moved (into a group) keeps them for the
+    element that takes its place. One pass over the budget for all.
     """
-    if workpiece.doc is None or workpiece.doc is not doc:
-        drop_workpiece_renders(workpiece.uid)
+    gone = {
+        uid
+        for uid, (workpiece, doc) in _left_canvas.items()
+        if workpiece.doc is None or workpiece.doc is not doc
+    }
+    _left_canvas.clear()
+    if gone:
+        drop_workpiece_renders(gone)
     return False
+
+
+def _render_ops_tile(plan: TilePlan, rect: tuple, job: tuple):
+    """
+    One ops tile (worker thread): the views of the steps in job, each
+    rendered for the tile's rect alone and composited, as the composite
+    holds them. job is (signature, context, workpiece size in mm,
+    [(artifact, laser uid, layer uid)]).
+    """
+    _sig, context, (world_w, world_h), steps = job
+    x, y, w, h = rect
+    ppm = plan.ppm
+    min_x, max_x = x / ppm, (x + w) / ppm
+    min_y, max_y = world_h - (y + h) / ppm, world_h - y / ppm
+    views = []
+    for artifact, laser_uid, layer_uid in steps:
+        ref_w, ref_h = artifact.generation_size
+        sx = world_w / ref_w if ref_w > 1e-9 else 1.0
+        sy = world_h / ref_h if ref_h > 1e-9 else 1.0
+        bitmap = render_workpiece_view_region(
+            artifact,
+            context,
+            (min_x / sx, min_y / sy, max_x / sx, max_y / sy),
+            (ppm * sx, ppm * sy),
+            laser_uid,
+            layer_uid,
+        )
+        if bitmap is not None:
+            views.append((bitmap, 0.0, 0.0, 1.0, 1.0))
+    if not views:
+        return BLANK
+    data = np.zeros((h, w, 4), dtype=np.uint8)
+    composite_views_into(data, views)
+    if not data.any():
+        return BLANK
+    stride = cairo.ImageSurface.format_stride_for_width(cairo.FORMAT_ARGB32, w)
+    return cairo.ImageSurface.create_for_data(
+        data, cairo.FORMAT_ARGB32, w, h, stride
+    )
 
 
 def _draw_segment(ctx: cairo.Context, data: list, idx: int):
@@ -168,6 +228,27 @@ class WorkPieceElement(CanvasElement):
         self._touch_epoch = -1
         # (world transform, composite bbox, world box drawn) for culling.
         self._cull_cache: tuple | None = None
+        # Zoomed in past a whole buffer, the base image and the ops are
+        # drawn as tiles (see tiles.py), each layer's tiles made from
+        # what the signature beside it names.
+        data = workpiece
+        self._base_tiles = TileLayer(
+            workpiece.uid,
+            "base",
+            lambda _plan, rect, size: data.render_region_to_pixels(
+                size[0], size[1], rect
+            ),
+            self._on_tile_ready,
+        )
+        self._ops_tiles = TileLayer(
+            workpiece.uid, "ops", _render_ops_tile, self._on_tile_ready
+        )
+        self._base_tiles_of: tuple | None = None
+        self._ops_tiles_of: tuple | None = None
+        self._content_version = 0
+        # The view context, and it without its resolution (see
+        # _ops_tile_job).
+        self._tile_context: tuple | None = None
 
         # The element's geometry is a 1x1 unit square.
         # The transform matrix handles all scaling and positioning.
@@ -268,6 +349,7 @@ class WorkPieceElement(CanvasElement):
         element's content or size changes.
         """
         logger.debug(f"Full invalidation for workpiece '{self.data.name}'")
+        self._content_version += 1
         self._rendered_ppm = 0.0
         self._rendered_view_scale = 0.0
         self._views_key = None
@@ -1187,11 +1269,11 @@ class WorkPieceElement(CanvasElement):
         """
         self._dispose_composited()
         self._composited_dirty = True
+        self._base_tiles.invalidate()
+        self._ops_tiles.invalidate()
         editor = getattr(self.canvas, "editor", None)
-        GLib.idle_add(
-            _drop_renders_if_gone,
-            self.data,
-            editor.doc if editor is not None else None,
+        _check_left_canvas(
+            self.data, editor.doc if editor is not None else None
         )
 
     def remove(self):
@@ -1212,6 +1294,8 @@ class WorkPieceElement(CanvasElement):
             self._on_view_generation_finished, sender=self.data.uid
         )
         self.clear_all_ops_caches()
+        self._base_tiles.invalidate()
+        self._ops_tiles.invalidate()
         super().remove()
 
     def set_base_image_visible(self, visible: bool):
@@ -1419,21 +1503,30 @@ class WorkPieceElement(CanvasElement):
             if provider and provider.hidden:
                 provider_hidden = True
 
-        if self._base_image_visible and not provider_hidden:
+        worksurface = cast("WorkSurface", self.canvas) if self.canvas else None
+        # While it is dragged, or the view pans or zooms, the composite
+        # and tiles already made keep drawing (they follow the element's
+        # and the view's transform); only making new ones waits for idle.
+        rebuild = worksurface is not None and not (
+            worksurface.ops_suppressed_for(self)
+        )
+
+        if (
+            self._base_image_visible
+            and not provider_hidden
+            and (
+                worksurface is None or not self._draw_base_tiles(ctx, rebuild)
+            )
+        ):
             # This handles the Y-flip for the base image and restores the
             # context, leaving it Y-UP for the next drawing operation.
             super().draw(ctx)
 
         # Draw Ops (hide during interaction)
-        worksurface = cast("WorkSurface", self.canvas) if self.canvas else None
         if not worksurface:
             return
         self._touch_renders(worksurface.render_epoch)
-
-        # While it is dragged, or the view pans or zooms, the composite
-        # already built keeps drawing (it follows the element's and the
-        # view's transform); only rebuilding it waits for idle.
-        self._draw_ops(ctx, rebuild=not worksurface.ops_suppressed_for(self))
+        self._draw_ops(ctx, rebuild=rebuild)
 
     def _draw_ops(self, ctx: cairo.Context, rebuild: bool = True):
         """
@@ -1452,51 +1545,216 @@ class WorkPieceElement(CanvasElement):
             if self._composited_dirty and rebuild:
                 self._rebuild_composited_surface()
 
-            comp_surf = self._composited_surface
-            comp_bbox = self._composited_bbox_mm
-            if comp_surf is None or comp_bbox is None:
+            if not self._draw_ops_tiles(ctx, rebuild, layer.workflow):
+                self._paint_composite(ctx)
+
+    def _paint_composite(self, ctx: cairo.Context):
+        """Paints the ops composite, in the local 1x1 Y-UP space."""
+        comp_surf = self._composited_surface
+        comp_bbox = self._composited_bbox_mm
+        if comp_surf is None or comp_bbox is None:
+            return
+
+        world_w, world_h = self.data.size
+        if world_w < 1e-9 or world_h < 1e-9:
+            return
+
+        try:
+            view_x, view_y, view_w, view_h = comp_bbox
+
+            if view_w < 1e-9 or view_h < 1e-9:
                 return
 
-            world_w, world_h = self.data.size
-            if world_w < 1e-9 or world_h < 1e-9:
+            surface_w_px = comp_surf.get_width()
+            surface_h_px = comp_surf.get_height()
+
+            ppm_x = surface_w_px / view_w if view_w > 1e-9 else 0
+            ppm_y = surface_h_px / view_h if view_h > 1e-9 else 0
+
+            if ppm_x <= 0 or ppm_y <= 0:
                 return
 
-            try:
-                view_x, view_y, view_w, view_h = comp_bbox
+            ctx.save()
 
-                if view_w < 1e-9 or view_h < 1e-9:
-                    return
+            ctx.translate(view_x / world_w, view_y / world_h)
+            ctx.scale(
+                surface_w_px / (world_w * ppm_x),
+                surface_h_px / (world_h * ppm_y),
+            )
+            ctx.translate(0, 1)
+            ctx.scale(1, -1)
+            ctx.scale(1.0 / surface_w_px, 1.0 / surface_h_px)
 
-                surface_w_px = comp_surf.get_width()
-                surface_h_px = comp_surf.get_height()
+            ctx.set_source_surface(comp_surf, 0, 0)
+            ctx.get_source().set_filter(cairo.FILTER_NEAREST)
+            ctx.paint()
 
-                ppm_x = surface_w_px / view_w if view_w > 1e-9 else 0
-                ppm_y = surface_h_px / view_h if view_h > 1e-9 else 0
+            ctx.restore()
+        except cairo.Error as e:
+            logger.warning(
+                f"Failed to draw composited ops for '{self.data.name}': {e}"
+            )
 
-                if ppm_x <= 0 or ppm_y <= 0:
-                    return
+    def _on_tile_ready(self):
+        if self.canvas:
+            self.canvas.queue_draw_coalesced()
 
-                ctx.save()
+    def _tile_plan(self, ctx: cairo.Context, device: bool) -> TilePlan:
+        """
+        How the shape's tiles are drawn into ctx (its local space): at
+        the power of two pixels per mm at or above the device's (the
+        view's unless device), Canvas.tile_coarsen levels coarser, and
+        the part of them in ctx's clip.
+        """
+        assert self.canvas is not None
+        world_w, world_h = self.data.size
+        m = ctx.get_matrix()
+        ppm = max(
+            math.hypot(m.xx, m.yx) / world_w,
+            math.hypot(m.xy, m.yy) / world_h,
+        )
+        if device:
+            ppm *= max(1.0, ctx.get_target().get_device_scale()[0])
+        level = tile_level(ppm, self.canvas.tile_coarsen)
+        tile_ppm = 2.0**level
+        width, height = world_w * tile_ppm, world_h * tile_ppm
+        x0, y0, x1, y1 = ctx.clip_extents()
+        visible = (
+            x0 * width,
+            (1 - y1) * height,
+            x1 * width,
+            (1 - y0) * height,
+        )
+        return TilePlan(level, tile_ppm, (width, height), visible)
 
-                ctx.translate(view_x / world_w, view_y / world_h)
-                ctx.scale(
-                    surface_w_px / (world_w * ppm_x),
-                    surface_h_px / (world_h * ppm_y),
-                )
-                ctx.translate(0, 1)
-                ctx.scale(1, -1)
-                ctx.scale(1.0 / surface_w_px, 1.0 / surface_h_px)
+    def _draw_base_tiles(self, ctx: cairo.Context, request: bool) -> bool:
+        """
+        Draws the base image as tiles at the device's resolution when
+        its whole buffer, no larger than the view, is drawn larger than
+        it is (False: draw the whole buffer). A missing tile shows the
+        whole buffer.
+        """
+        surface = self.surface
+        m = ctx.get_matrix()
+        if (
+            surface is not None
+            and (abs(m.xx) + abs(m.yx)) * self.width <= surface.get_width() + 1
+            and (abs(m.xy) + abs(m.yy)) * self.height
+            <= surface.get_height() + 1
+        ):
+            # Drawn no larger than it is: the common case, cheap.
+            return False
+        max_w, max_h = self._max_buffer_size()
+        if (
+            round(self.width * math.hypot(m.xx, m.yx)) <= max_w
+            and round(self.height * math.hypot(m.xy, m.yy)) <= max_h
+        ):
+            return False
+        world_w, world_h = self.data.size
+        if world_w < 1e-9 or world_h < 1e-9:
+            return False
+        plan = self._tile_plan(ctx, device=True)
+        width = round(plan.size_px[0])
+        height = round(plan.size_px[1])
+        if surface is not None and width <= surface.get_width():
+            return False
+        signature = (self.data.size, self._content_version)
+        if self._base_tiles_of != signature:
+            self._base_tiles.invalidate()
+            self._base_tiles_of = signature
+        size = (width, height)
+        self._base_tiles.draw(
+            ctx,
+            self.canvas,
+            plan,
+            size,
+            (0, 0, width, height),
+            lambda c: CanvasElement.draw(self, c),
+            request,
+            size,
+        )
+        return True
 
-                ctx.set_source_surface(comp_surf, 0, 0)
-                ctx.get_source().set_filter(cairo.FILTER_NEAREST)
-                ctx.paint()
+    def _draw_ops_tiles(
+        self, ctx: cairo.Context, request: bool, workflow
+    ) -> bool:
+        """
+        Draws the ops as tiles at the view's resolution when the view
+        bitmaps, no larger than the canvas, are drawn larger than they
+        are (False: paint the composite). A missing tile shows the
+        composite.
+        """
+        views_key = self._views_key
+        if views_key is None or views_key[2] is None:
+            # The views were asked for whole (not capped to the canvas).
+            return False
+        comp = self._composited_surface
+        bbox = self._composited_bbox_mm
+        if comp is None or bbox is None:
+            return False
+        world_w, world_h = self.data.size
+        if world_w < 1e-9 or world_h < 1e-9:
+            return False
+        plan = self._tile_plan(ctx, device=False)
+        bx, by, bw, bh = bbox
+        if plan.ppm * bw <= comp.get_width():
+            return False
+        job = self._ops_tile_job(workflow)
+        if job is None:
+            return False
+        if self._ops_tiles_of != job[0]:
+            self._ops_tiles.invalidate()
+            self._ops_tiles_of = job[0]
+        p = plan.ppm
+        self._ops_tiles.draw(
+            ctx,
+            self.canvas,
+            plan,
+            plan.size_px,
+            (
+                bx * p,
+                (world_h - by - bh) * p,
+                (bx + bw) * p,
+                (world_h - by) * p,
+            ),
+            self._paint_composite,
+            request,
+            job,
+        )
+        return True
 
-                ctx.restore()
-            except cairo.Error as e:
-                logger.warning(
-                    f"Failed to draw composited ops for "
-                    f"'{self.data.name}': {e}"
-                )
+    def _ops_tile_job(self, workflow) -> tuple | None:
+        """
+        What an ops tile renders from, taken on the main thread:
+        (signature, context, size, [(artifact, laser, layer)]) for the
+        visible steps; the signature changes with any of it but the
+        context's resolution.
+        """
+        vm = self.view_manager
+        context = vm.current_view_context
+        if context is None:
+            return None
+        if self._tile_context is None or self._tile_context[0] is not context:
+            self._tile_context = (
+                context,
+                replace(context, pixels_per_mm=(1.0, 1.0)),
+            )
+        sources = []
+        for step in workflow.steps:
+            if self._ops_visibility.get(step.uid, True):
+                source = vm.view_source(self.data.uid, step.uid)
+                if source is not None:
+                    sources.append(source)
+        if not sources:
+            return None
+        size = self.data.size
+        signature = (
+            self._tile_context[1],
+            size,
+            tuple((key, laser, layer) for key, _a, laser, layer in sources),
+        )
+        steps = [(art, laser, layer) for _k, art, laser, layer in sources]
+        return signature, context, size, steps
 
     def _ensure_views(self, workflow):
         """

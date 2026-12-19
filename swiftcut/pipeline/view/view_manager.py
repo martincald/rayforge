@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import threading
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, cast
 
@@ -12,6 +13,7 @@ from blinker import Signal
 from ...shared.util.render_budget import budget
 from ..artifact import (
     BaseArtifactHandle,
+    WorkPieceArtifact,
     WorkPieceArtifactHandle,
 )
 from ..artifact.workpiece_view import (
@@ -42,18 +44,23 @@ MAX_CONCURRENT_VIEW_RENDERS = 3
 WORKPIECE_RENDER_KINDS = frozenset({"base", "comp", "view", "vips", "tile"})
 
 
-def drop_workpiece_renders(workpiece_uid: str | None = None) -> None:
+def drop_workpiece_renders(
+    workpiece_uids: str | Collection[str] | None = None,
+) -> None:
     """
-    Drops the render budget entries of one workpiece (all workpieces'
-    and source assets' when None): pixels nobody can show any more.
+    Drops the render budget entries of a workpiece or of several (all
+    workpieces' and source assets' when None), in one pass: pixels
+    nobody can show any more.
     """
+    if isinstance(workpiece_uids, str):
+        workpiece_uids = {workpiece_uids}
 
     def match(key) -> bool:
         if not isinstance(key, tuple) or len(key) < 2:
             return False
-        if workpiece_uid is None:
+        if workpiece_uids is None:
             return key[0] in WORKPIECE_RENDER_KINDS or key[0] == "asset"
-        return key[0] in WORKPIECE_RENDER_KINDS and key[1] == workpiece_uid
+        return key[0] in WORKPIECE_RENDER_KINDS and key[1] in workpiece_uids
 
     budget.drop_where(match)
 
@@ -431,6 +438,26 @@ class ViewManager:
             return
         self._view_wanted[composite_id] = wanted
         self.request_view_render(workpiece_uid, step_uid, pixels_per_mm)
+
+    def view_source(
+        self, workpiece_uid: str, step_uid: str
+    ) -> tuple[str, WorkPieceArtifact, str | None, str | None] | None:
+        """
+        What the view of a workpiece's step is rendered from: (source
+        artifact key, artifact, laser uid, layer uid), for rendering a
+        region of it (render_workpiece_view_region); None without one.
+        """
+        handle = self._source_artifact_handles.get((workpiece_uid, step_uid))
+        if handle is None:
+            return None
+        try:
+            artifact = cast(WorkPieceArtifact, self._store.get(handle))
+        except RuntimeError:
+            return None
+        doc = self._pipeline.doc
+        laser_uid = doc.get_laser_uid_for_step(step_uid) if doc else None
+        layer_uid = doc.get_layer_uid_for_step(step_uid) if doc else None
+        return handle.key, artifact, laser_uid, layer_uid
 
     def _effective_context(
         self, pixels_per_mm: tuple[float, float] | None

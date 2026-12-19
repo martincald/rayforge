@@ -352,6 +352,27 @@ def test_ensure_view_renders_once_per_context_and_artifact(
     ]
 
 
+def test_view_source_gives_what_the_view_renders_from(
+    view_manager, mock_pipeline, mock_store, source_handle
+):
+    """The canvas renders regions of a view (tiles) from the artifact,
+    laser and layer the view itself renders from."""
+    artifact = MagicMock()
+    mock_store.get.return_value = artifact
+    mock_pipeline.doc.get_laser_uid_for_step.return_value = "laser"
+    mock_pipeline.doc.get_layer_uid_for_step.return_value = "layer"
+    assert view_manager.view_source("b", "s") is None
+    view_manager._source_artifact_handles[("b", "s")] = source_handle
+    assert view_manager.view_source("b", "s") == (
+        "source_shm",
+        artifact,
+        "laser",
+        "layer",
+    )
+    mock_store.get.side_effect = RuntimeError("gone")
+    assert view_manager.view_source("b", "s") is None
+
+
 def test_on_workpiece_artifact_ready_manages_handles(
     view_manager, mock_store, source_handle
 ):

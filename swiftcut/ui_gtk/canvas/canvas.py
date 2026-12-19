@@ -17,6 +17,7 @@ from gi.repository import Gdk, GLib, Graphene, Gtk
 from raygeo.geo import Matrix
 
 from ...core.bed_bounds import clamp_offset, inside
+from ...shared.util.render_budget import budget
 from ...doceditor.selection_rules import point_in_polygon
 from ..layout import HANDLE_HIT_SIZE, ROTATION_ARC_RADIUS
 from ..shared.keyboard import (
@@ -131,6 +132,11 @@ class Canvas(Gtk.DrawingArea):
         # mark their render cache entries as used once per epoch.
         self.render_epoch = 0
         self._render_epoch_at = 0.0
+        # The bytes of shape tiles the frame being drawn needs, and how
+        # many levels coarser than the device's they are drawn (see
+        # canvas2d.elements.tiles and _settle_tile_level).
+        self.tile_demand = 0
+        self.tile_coarsen = 0
 
         # --- Interaction State ---
         self._hovered_elem: CanvasElement | None = None
@@ -377,6 +383,7 @@ class Canvas(Gtk.DrawingArea):
     def _snapshot(self, snapshot):
         width, height = self.get_width(), self.get_height()
         scale = self.get_scale_factor()
+        self.tile_demand = 0
         key = None
         if self.view_tiles_allowed():
             key = (width, height, scale, self._content_version)
@@ -399,6 +406,7 @@ class Canvas(Gtk.DrawingArea):
             self._view_tiles.clear()
             bounds = Graphene.Rect().init(0, 0, width, height)
             self.draw_frame(snapshot.append_cairo(bounds), width, height)
+            self._settle_tile_level()
         self._view_moved = False
         self._last_frame_key = key
 
@@ -442,6 +450,30 @@ class Canvas(Gtk.DrawingArea):
     #: Seconds between two touches of a drawn element's render cache
     #: entries: the least recently used order needs no finer grain.
     TOUCH_PERIOD_S = 0.25
+    #: Shares of the render budget the shape tiles of a whole frame may
+    #: need before they are drawn a level coarser, and below which they
+    #: go a level finer again: a level is four times the bytes of the
+    #: next coarser, so a change does not undo itself.
+    TILE_DEMAND_HIGH = 0.5
+    TILE_DEMAND_LOW = 0.08
+
+    def _settle_tile_level(self):
+        """
+        After a whole frame: draws the shape tiles a level coarser when
+        they needed more than TILE_DEMAND_HIGH of the render budget (so
+        they fit, and stop evicting each other), a level finer when they
+        needed less than TILE_DEMAND_LOW.
+        """
+        limit = budget.limit_bytes
+        if self.tile_demand > self.TILE_DEMAND_HIGH * limit:
+            self.tile_coarsen += 1
+            self.queue_draw()
+        elif (
+            self.tile_coarsen > 0
+            and self.tile_demand < self.TILE_DEMAND_LOW * limit
+        ):
+            self.tile_coarsen -= 1
+            self.queue_draw()
 
     def draw_content(self, ctx: cairo.Context):
         """
