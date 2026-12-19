@@ -506,6 +506,18 @@ class ImportDialog(PatchedDialogWindow):
             self._set_layer_rows(0, 1 if per_layer else 2)
         self.layer_source_row.set_sensitive(not by_source)
         self.layer_import_mode_row.set_sensitive(not by_source)
+        # A locked row says why, instead of only being grey.
+        locked = _("Set by Import as: By source layers and groups")
+        self.layer_source_row.set_subtitle(
+            locked
+            if by_source
+            else _("Group imported geometry by SVG layer or by color")
+        )
+        self.layer_import_mode_row.set_subtitle(
+            locked
+            if by_source
+            else _("How imported layers are mapped to document layers")
+        )
         return rows != (
             self.layer_source_row.get_selected(),
             self.layer_import_mode_row.get_selected(),
