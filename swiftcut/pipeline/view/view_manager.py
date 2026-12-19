@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
 import numpy as np
-from blinker import Signal
 
+from ...shared.util.keyed_signal import KeyedSignal
 from ..artifact import (
     BaseArtifactHandle,
     WorkPieceArtifactHandle,
@@ -111,10 +111,10 @@ class ViewManager:
         self._last_update_time: dict[tuple[str, str], float] = {}
         self._throttle_timers: dict[tuple[str, str], threading.Timer] = {}
 
-        self.view_artifact_created = Signal()
-        self.view_artifact_updated = Signal()
-        self.generation_finished = Signal()
-        self.source_artifact_ready = Signal()
+        self.view_artifact_created = KeyedSignal()
+        self.view_artifact_updated = KeyedSignal()
+        self.generation_finished = KeyedSignal()
+        self.source_artifact_ready = KeyedSignal()
 
         self._connect_pipeline_signals()
 
