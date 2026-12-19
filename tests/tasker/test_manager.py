@@ -781,6 +781,30 @@ class TestWaitUntilSettled:
         # Clean up
         manager.cancel_task("very_long_task")
 
+    def test_wait_until_settled_timeout_is_measured_by_the_clock(
+        self, manager: TaskManager, monkeypatch
+    ):
+        """
+        Polls that take longer than asked (a busy macOS runner) do not
+        stretch the timeout: it is wall-clock time, not the sum of the
+        poll intervals.
+        """
+        manager.add_coroutine(simple_coro, duration=2.0, key="slow_polls")
+        has_tasks = manager.has_tasks
+
+        def slow_has_tasks():
+            time.sleep(0.04)
+            return has_tasks()
+
+        monkeypatch.setattr(manager, "has_tasks", slow_has_tasks)
+        start_time = time.monotonic()
+        result = manager.wait_until_settled(500)
+        elapsed = time.monotonic() - start_time
+
+        assert result is False
+        assert elapsed < 1.5
+        manager.cancel_task("slow_polls")
+
     def test_wait_until_settled_multiple_tasks(self, manager: TaskManager):
         """
         Test wait_until_settled with multiple tasks of different durations.
