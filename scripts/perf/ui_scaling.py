@@ -1428,6 +1428,55 @@ def file_new():
 
 _attr_fresh = []
 
+#: new_cycles: how many times File > New (the first after the scene
+#: already in, each later one after the scene imported again).
+NEW_CYCLES = int(os.environ.get("PERF_NEW_CYCLES", "4"))
+
+
+def _glibc_in_use_mb():
+    try:
+        import ctypes
+
+        class Mallinfo2(ctypes.Structure):
+            _fields_ = [(n, ctypes.c_size_t) for n in "abcdefghij"]
+
+        libc = ctypes.CDLL("libc.so.6")
+        libc.mallinfo2.restype = Mallinfo2
+        return libc.mallinfo2().h / 2**20  # uordblks
+    except (OSError, AttributeError):
+        return None
+
+
+def new_cycles():
+    """
+    Import and File > New, again and again (opt-in, PERF_NEW_CYCLES):
+    the resident set and glibc's heap in use 3 s after each New. What
+    one document leaves behind (a cache, a registry) grows them cycle
+    after cycle.
+    """
+    run_import = import_scene()
+
+    def run():
+        after, in_use = [], []
+        for i in range(NEW_CYCLES):
+            if i:
+                run_import()
+            on_main(win.project_cmd._do_create_new_project)
+            settle_quietly()
+            time.sleep(3.0)
+            after.append(read_status("VmRSS:"))
+            in_use.append(on_main(_glibc_in_use_mb))
+        known = [v for v in in_use if v is not None]
+        return {
+            "rss_mb_after_new": after,
+            "glibc_in_use_mb_after_new": in_use,
+            "growth_mb": after[-1] - after[0],
+            "in_use_growth_mb": known[-1] - known[0] if known else None,
+            "fresh_rss_mb": results.get("fresh", {}).get("rss_mb"),
+        }
+
+    return run
+
 
 def warm_up():
     """A one-shape scene imported, then File > New (PERF_WARM)."""
@@ -2055,6 +2104,8 @@ def main():
     select_everything()
     action("auto_layout", auto_layout())
     action("file_new", file_new(), opt_in=True)
+    if "new_cycles" in ONLY:  # only when named: it takes a while
+        action("new_cycles", new_cycles())
 
 
 uiperf.run(main)
