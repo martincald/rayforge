@@ -216,11 +216,16 @@ class WorkPieceElement(CanvasElement):
             pulled = False
             for step in layer.workflow.steps:
                 handle = handles.get((self.data.uid, step.uid))
-                if handle is not None:
-                    self._artifact_cache[step.uid] = cast(
-                        WorkPieceArtifact, self.view_manager.store.get(handle)
-                    )
-                    pulled = True
+                if handle is None:
+                    continue
+                try:
+                    artifact = self.view_manager.store.get(handle)
+                except RuntimeError:
+                    continue  # Released meanwhile; the signal brings it.
+                self._artifact_cache[step.uid] = cast(
+                    WorkPieceArtifact, artifact
+                )
+                pulled = True
             if pulled:
                 self._update_model_view_cache()
 

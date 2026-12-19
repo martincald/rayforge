@@ -292,3 +292,35 @@ def test_the_busy_period_ends_after_the_last_elements(surface, monkeypatch):
         idle_scheduler.busy_changed.disconnect(on_busy)
 
     assert at_end == [wps[:40]]
+
+
+def test_a_released_artifact_does_not_stop_the_elements(
+    surface, ui_context_initializer, monkeypatch
+):
+    """
+    A handle whose artifact the store no longer has (released
+    meanwhile): the element is made without it, and so are the rest.
+    """
+    editor, surf = surface
+    layer = editor.doc.active_layer
+    if not layer.workflow.steps:
+        layer.workflow.add_step(
+            step_registry.get("ContourStep").create(ui_context_initializer)
+        )
+    store = _Store()
+    monkeypatch.setattr(editor.view_manager, "_store", store)
+
+    def gone(handle):
+        raise RuntimeError(f"Artifact '{handle}' not found in store.")
+
+    store.get = gone
+    wps = _pieces(MANY)
+    for wp in wps:
+        for step in layer.workflow.steps:
+            editor.view_manager._source_artifact_handles[
+                (wp.uid, step.uid)
+            ] = f"h-{wp.uid}"
+    layer.add_children(wps)
+    _settle()
+
+    assert _elements(surf) == wps

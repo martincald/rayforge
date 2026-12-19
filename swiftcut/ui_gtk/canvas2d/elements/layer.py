@@ -95,8 +95,10 @@ class LayerElement(CanvasElement):
     def remove(self):
         """Disconnects signals before removing the element."""
         if idle_scheduler.pending(key=self):
-            idle_scheduler.cancel(self)
+            # The selection first, then the job: its end may end the
+            # busy period.
             self._commit_ended()
+            idle_scheduler.cancel(self)
         self.data.updated.disconnect(self.sync_with_model)
         self.data.descendant_added.disconnect(self.sync_with_model)
         self.data.descendant_removed.disconnect(self.sync_with_model)
