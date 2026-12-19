@@ -25,6 +25,26 @@ class ProjectCmd:
         self._win = win
         self._editor = editor
 
+    def _dialog_parent(self) -> Gtk.Window:
+        """
+        The window a dialog is presented over: the main window, or the
+        window shown over it (Job History) so the dialog is not left
+        behind that sibling, which would make the app look frozen.
+        """
+        shown = [
+            w
+            for w in Gtk.Window.list_toplevels()
+            if w is not self._win
+            and w.get_transient_for() is self._win
+            and w.get_visible()
+            and not isinstance(w, Adw.MessageDialog)
+        ]
+        app = self._win.get_application()
+        active = app.get_active_window() if app else None
+        if active in shown:
+            return active
+        return shown[-1] if shown else self._win
+
     def show_unsaved_changes_dialog(self, callback: Callable[[str], None]):
         """
         Shows a dialog asking the user what to do with unsaved changes.
@@ -32,7 +52,8 @@ class ProjectCmd:
         or 'cancel'.
         """
         dialog = Adw.MessageDialog(
-            transient_for=self._win,
+            transient_for=self._dialog_parent(),
+            modal=True,
             heading=_("Unsaved Changes"),
             body=_(
                 "The current project has unsaved changes. "

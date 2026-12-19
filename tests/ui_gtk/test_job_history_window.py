@@ -1002,3 +1002,35 @@ def test_a_history_that_cannot_be_written_never_breaks_the_send(
 
     # The send's own end still ran after the history's failure.
     done.assert_called_once()
+
+
+@pytest.mark.ui
+def test_the_unsaved_changes_dialog_opens_over_the_job_history_window(
+    main_window,
+):
+    """PT-01: both windows are transient for the main window, so a
+    modal dialog presented on the main window landed behind Job
+    History and the app looked frozen. It is presented over it."""
+    from swiftcut.ui_gtk.machine.job_history_dialog import JobHistoryWindow
+
+    win = main_window
+    history = JobHistoryWindow(win, transient_for=win)
+    history.present()
+    _pump(0.3)
+
+    dialogs = []
+    win.project_cmd.show_unsaved_changes_dialog(lambda response: None)
+    _pump(0.2)
+    dialogs = [
+        w
+        for w in Gtk.Window.list_toplevels()
+        if isinstance(w, Adw.MessageDialog)
+    ]
+    try:
+        assert len(dialogs) == 1
+        assert dialogs[0].get_transient_for() is history
+        assert dialogs[0].get_modal()
+    finally:
+        for d in dialogs:
+            d.destroy()
+        history.destroy()
