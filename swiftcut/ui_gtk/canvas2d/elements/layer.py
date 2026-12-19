@@ -278,13 +278,15 @@ class LayerElement(CanvasElement):
             item for item in model_items if item not in current_item_data
         ]
         if len(missing) <= INLINE_UNITS:
+            # A pending job is dropped once its work is done here: its
+            # end may end the busy period (document_settled).
             had_job = idle_scheduler.pending(key=self)
-            idle_scheduler.cancel(self)
             for item_data in missing:
                 self._add_element(item_data)
             self._finish_sync()
             if had_job:
                 self._commit_ended()
+                idle_scheduler.cancel(self)
             return
         idle_scheduler.submit(
             self, self._add_elements_job(missing), len(missing), CANVAS_TAG

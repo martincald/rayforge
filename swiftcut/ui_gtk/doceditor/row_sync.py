@@ -103,9 +103,11 @@ class RowSync:
         missing = sum(1 for key in keys if key not in self.rows)
         work = self._fill(list(keys))
         if missing <= INLINE_UNITS:
-            idle_scheduler.cancel(self)
             for _ in work:
                 pass
+            # Dropped after the rows are made: its end may end the busy
+            # period.
+            idle_scheduler.cancel(self)
             return
         idle_scheduler.submit(
             self, work, missing, PANEL_TAG, slice_units=SLICE_ROWS

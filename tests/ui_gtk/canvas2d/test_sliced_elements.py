@@ -260,3 +260,35 @@ def test_removed_elements_leave_nothing_in_the_view_signals(surface):
         assert not uids & set(signal._by_sender)
         assert all(signal._by_receiver.values())
         assert len(signal._by_sender) == count
+
+
+def test_the_busy_period_ends_after_the_last_elements(surface, monkeypatch):
+    """
+    Most shapes removed while their elements still come: the few left
+    are made at once, and only then does the busy period end (its end
+    is document_settled, which a script takes as the canvas done).
+    """
+    from swiftcut.shared.util.idle_scheduler import idle_scheduler
+
+    editor, surf = surface
+    # One element per slice.
+    monkeypatch.setattr(idle_scheduler, "budget_s", 0.0)
+    layer = editor.doc.active_layer
+    wps = _pieces(MANY)
+    layer.add_children(wps)
+    while not _elements(surf):
+        _iterate_once()
+    assert len(_elements(surf)) < 40
+    at_end = []
+
+    def on_busy(sender, busy):
+        if not busy:
+            at_end.append(list(_elements(surf)))
+
+    idle_scheduler.busy_changed.connect(on_busy)
+    try:
+        layer.remove_children(wps[40:])
+    finally:
+        idle_scheduler.busy_changed.disconnect(on_busy)
+
+    assert at_end == [wps[:40]]
