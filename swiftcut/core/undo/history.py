@@ -71,6 +71,8 @@ class HistoryManager:
         # A Command reference means that command and all commands below it
         # in the undo stack represent the checkpointed state.
         self._checkpoint: Command | None = None
+        # The command a redo put back on top: nothing merges into it.
+        self._redone: Command | None = None
 
         #: What a command's changes run in, so that what follows them
         #: hears of them once, after (the document's Doc.batch).
@@ -112,10 +114,13 @@ class HistoryManager:
         # Nor across an undo: merged into the command below the undone
         # one, undo would skip the state the change started from (and
         # redo could put the saved command back on top of it). A change
-        # after an undo is its own step, which ends the redo branch.
+        # after an undo is its own step, which ends the redo branch. So
+        # is a change after a redo: merged into the redone command (its
+        # time is that of its first run), undo would skip a state.
         if (
             last_command
             and last_command is not self._checkpoint
+            and last_command is not self._redone
             and not self.redo_stack
         ):
             time_delta = command.timestamp - last_command.timestamp
@@ -130,6 +135,7 @@ class HistoryManager:
         # If we couldn't coalesce, add the new command to the stack.
         self.undo_stack.append(command)
         self.redo_stack.clear()
+        self._redone = None
         self.changed.send(self, command=command)
 
     @contextmanager
@@ -257,6 +263,7 @@ class HistoryManager:
         with self.batch():
             command.execute()
         self.undo_stack.append(command)
+        self._redone = command
         self.changed.send(self, command=command)
 
     def undo_to(self, target_command: Command):
@@ -290,6 +297,7 @@ class HistoryManager:
         self.in_transaction = False
         self.transaction_commands.clear()
         self._checkpoint = None
+        self._redone = None
         self.changed.send(self, command=None)
 
     def set_checkpoint(self):

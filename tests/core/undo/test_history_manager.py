@@ -365,3 +365,28 @@ def test_a_change_after_an_undo_is_its_own_undo_step():
     assert not hm.can_redo() or hm.redo_stack[-1] is again
     hm.undo()
     assert a.value == 0
+
+
+def test_a_change_after_a_redo_is_its_own_undo_step():
+    """
+    Codex review of 72909e5bf: change A, undo, redo, change A again
+    within the coalescing window. The redo put the first change back on
+    top, with its old time, and the new change merged into it: one undo
+    took A from 2 straight back to 0, past 1. A redo ends coalescing.
+    """
+    hm = HistoryManager()
+    a = MockObj()
+    a.value = 0
+    first = ChangePropertyCommand(a, "value", 1)
+    hm.execute(first)
+    hm.undo()
+    hm.redo()
+
+    again = ChangePropertyCommand(a, "value", 2)
+    again.timestamp = first.timestamp  # within the window
+    hm.execute(again)
+    hm.undo()
+
+    assert a.value == 1
+    hm.undo()
+    assert a.value == 0
