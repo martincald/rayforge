@@ -104,6 +104,26 @@ def test_clear_checkpoint():
     assert hm.is_at_checkpoint() is True
 
 
+def test_unreachable_checkpoint():
+    """No state is the saved one, whatever undo or redo does."""
+    hm = HistoryManager()
+    assert hm.is_at_checkpoint() is True
+    hm.set_unreachable_checkpoint()
+    assert hm.is_at_checkpoint() is False
+
+    obj = MockObj()
+    hm.execute(ChangePropertyCommand(obj, "value", 1))
+    assert hm.is_at_checkpoint() is False
+    hm.undo()
+    assert hm.is_at_checkpoint() is False
+    hm.redo()
+    assert hm.is_at_checkpoint() is False
+
+    # Until a save sets a real one.
+    hm.set_checkpoint()
+    assert hm.is_at_checkpoint() is True
+
+
 def test_checkpoint_with_multiple_commands():
     """Test checkpoint behavior with multiple commands."""
     hm = HistoryManager()

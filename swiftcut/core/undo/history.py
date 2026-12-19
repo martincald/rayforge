@@ -39,6 +39,16 @@ class _TransactionContextProxy:
         self._manager.add(command)
 
 
+class _NoState(Command):
+    """The checkpoint no undo or redo reaches (never on a stack)."""
+
+    def execute(self) -> None:
+        pass
+
+    def undo(self) -> None:
+        pass
+
+
 class HistoryManager:
     """
     Manages the undo/redo history using a transactional command pattern.
@@ -281,6 +291,14 @@ class HistoryManager:
             self._checkpoint = self.undo_stack[-1]
         else:
             self._checkpoint = None
+
+    def set_unreachable_checkpoint(self):
+        """
+        Makes no state the checkpoint: neither the current one nor any
+        that undo or redo leads to, until set_checkpoint (a document
+        changed outside the history, or never saved as it is now).
+        """
+        self._checkpoint = _NoState()
 
     def is_at_checkpoint(self) -> bool:
         """

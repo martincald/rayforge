@@ -555,6 +555,14 @@ async def test_undo_after_a_restore_does_not_mark_it_saved(
     assert _names(doc_editor) == {"draft"}
     assert not doc_editor.is_saved, "the restored work is still unsaved"
     assert second.snapshot_path.exists()
+
+    # A job start records the machine (mark_as_unsaved), then an edit
+    # and its undo: still unsaved.
+    doc_editor.mark_as_unsaved()
+    _add(doc_editor, "later")
+    doc_editor.history_manager.undo()
+    assert not doc_editor.is_saved
+    assert second.snapshot_path.exists()
     autosaver2.stop()
     second.finish()
 

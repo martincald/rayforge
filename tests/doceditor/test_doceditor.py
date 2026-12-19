@@ -317,6 +317,18 @@ def test_mark_as_unsaved_clears_checkpoint(doc_editor):
     assert doc_editor.is_saved is False
 
 
+def test_mark_as_unsaved_then_edit_and_undo_stays_unsaved(doc_editor):
+    """
+    A change outside the history (a job start records the machine) is
+    not undone by undoing an edit made after it.
+    """
+    assert doc_editor.is_saved is True
+    doc_editor.mark_as_unsaved()
+    doc_editor.layer.add_layer_and_set_active()
+    doc_editor.history_manager.undo()
+    assert doc_editor.is_saved is False
+
+
 def test_returns_immediately_when_not_processing(doc_editor):
     """Test that wait_until_settled_sync returns True immediately
     when not processing."""

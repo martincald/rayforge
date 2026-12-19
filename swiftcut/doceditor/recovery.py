@@ -53,7 +53,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .. import __version__
-from ..core.undo.command import Command
 from .file_cmd import write_project
 
 if TYPE_CHECKING:
@@ -506,19 +505,6 @@ class RecoveryStore:
                     pass
 
 
-class _NeverSaved(Command):
-    """
-    A checkpoint no undo or redo reaches: a restored document was never
-    saved as it is now, nor as it was before any change since.
-    """
-
-    def execute(self) -> None:
-        pass
-
-    def undo(self) -> None:
-        pass
-
-
 class Autosaver:
     """
     Snapshots the editor's document while it has unsaved changes: the
@@ -660,9 +646,5 @@ def restore(editor: DocEditor, store: RecoveryStore, cand: Candidate) -> bool:
         return False
     editor.set_file_path(Path(cand.file_path) if cand.file_path else None)
     editor.mark_as_unsaved()
-    # mark_as_unsaved takes the current state as the checkpoint, so an
-    # edit and its undo would mark the restored work saved; the history
-    # has no public way to say "never saved".
-    editor.history_manager._checkpoint = _NeverSaved()
     store.adopt(cand)
     return True

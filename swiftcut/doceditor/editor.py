@@ -635,8 +635,11 @@ class DocEditor:
             self.saved_state_changed.send(self)
 
     def mark_as_unsaved(self):
-        """Marks the document as having unsaved changes."""
-        self.history_manager.clear_checkpoint()
+        """
+        Marks the document as having unsaved changes, which undo and
+        redo do not take back (they are not in the history).
+        """
+        self.history_manager.set_unreachable_checkpoint()
         if self._is_saved:
             self._is_saved = False
             self.saved_state_changed.send(self)
