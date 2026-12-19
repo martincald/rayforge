@@ -248,7 +248,9 @@ CHILD = textwrap.dedent(
     part = wp.render_region_to_pixels(w, h, (w // 2, h // 2, 256, 256))
     assert part is not None and part.get_width() == 256
     after = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    print((after - before) // 1024)
+    # ru_maxrss is in bytes on macOS and in kilobytes on Linux.
+    per_mb = 1024 * 1024 if sys.platform == "darwin" else 1024
+    print((after - before) // per_mb)
     """
 )
 
