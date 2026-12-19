@@ -1,0 +1,305 @@
+#!/usr/bin/env python3
+"""Runs the monkey test: a seeded random driver over the real app.
+
+    python scripts/monkey/run --seed 7 --steps 2000 [--sim] [--quit]
+    python scripts/monkey/run --seeds 1-5 --steps 3000 --jobs 5
+
+Each seed is one app launch on a private headless display with private
+config, XDG and log directories under --out (default
+/tmp/monkey/<seed>-<time>). Findings are written to <out>/findings.json
+and the last 50 actions to <out>/last50.jsonl; the full action log is
+<out>/actions.jsonl (replay with scripts/monkey/replay <out>).
+Exit status is 1 if any seed has a finding.
+"""
+
+import argparse
+import concurrent.futures
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+sys.path.insert(0, str(HERE))
+PYTHON = os.environ.get("MONKEY_PYTHON", sys.executable)
+SIMULATOR = (
+    ROOT / "tests" / "machine" / "driver" / "ruida" / "simulator_app.py"
+)
+ACTIVE_MACHINE = "2f8f7281-9982-4473-a9b0-d72ff48630c2"
+
+BAD_LINE = re.compile(
+    r"(Gtk|Gdk|GLib|GLib-GObject|GObject|Adwaita|Gio|Pango|GdkPixbuf|cairo)"
+    r"-(CRITICAL|WARNING|ERROR)|^Traceback \(most recent call last\)|"
+    r"AssertionError|Fatal Python error|Segmentation fault|"
+    r"Unhandled exception|Exception ignored in|DEBUG_THREADS:",
+    re.I,
+)
+# Known noise that is not the app's: filled in as it is classified.
+IGNORED = [
+    re.compile(p)
+    for p in (
+        r"Unable to acquire session bus",
+        # GTK's own file chooser, torn down by the monkey while it is
+        # still opening (Linux fallback chooser; macOS uses the native
+        # one): not the app's code.
+        r"gtk_box_remove: assertion 'GTK_IS_BOX \(box\)' failed",
+        r"Trying to measure Adw\w+ .* but it needs at least",
+        r"Gtk-WARNING.*Theme parsing error",
+        r"Gtk-WARNING.*Unable to locate theme engine",
+        r"Gdk-WARNING.*XSetInputFocus",
+        r"Gtk-WARNING.*Failed to connect to proxy",
+        r"dconf|a11y|accessibility|AT-SPI",
+    )
+]
+
+
+def fresh_config(scratch: Path, sim_port: int | None):
+    target = scratch / "config"
+    shutil.copytree(ROOT / "tests" / "config", target)
+    if sim_port:
+        import yaml
+
+        path = target / "machines" / f"{ACTIVE_MACHINE}.yaml"
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        data["machine"]["driver"] = "RuidaDriver"
+        data["machine"]["driver_args"] = {
+            "connection": "udp",
+            "host": "127.0.0.1",
+            "port": sim_port,
+            "jog_port": sim_port + 7,
+        }
+        path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    return target
+
+
+def scan_log(text: str):
+    """Bad lines of the app's output, each with the step it came in."""
+    findings = []
+    seen = set()
+    lines = text.splitlines()
+    step = "(start)"
+    for i, line in enumerate(lines):
+        if line.startswith("[monkey] step "):
+            step = line[len("[monkey] ") :]
+        if BAD_LINE.search(line) and not any(p.search(line) for p in IGNORED):
+            key = re.sub(r"[0-9:.]+", "#", line)[:140]
+            if key in seen:
+                continue
+            seen.add(key)
+            findings.append(
+                {
+                    "line": i,
+                    "step": step,
+                    "text": "\n".join(lines[max(0, i - 1) : i + 14]),
+                }
+            )
+    return findings
+
+
+def run_seed(seed, args):
+    stamp = time.strftime("%H%M%S")
+    out = Path(args.out) / f"seed{seed}-{stamp}"
+    out.mkdir(parents=True)
+    scratch = out / "scratch"
+    scratch.mkdir()
+    n = int(seed) % 500
+    sim_port = 51000 + n * 10 if args.sim else None
+    config = fresh_config(scratch, sim_port)
+    env = dict(os.environ)
+    env.update(
+        PYTHONPATH=f"{ROOT}{os.pathsep}{env.get('PYTHONPATH', '')}",
+        PERF_GUARD_PORT=str(52000 + n),
+        XDG_CONFIG_HOME=str(scratch / "xdg-config"),
+        XDG_DATA_HOME=str(scratch / "xdg-data"),
+        XDG_STATE_HOME=str(scratch / "xdg-state"),
+        XDG_CACHE_HOME=str(scratch / "xdg-cache"),
+        DBUS_SESSION_BUS_ADDRESS="disabled:",
+        PYTHONFAULTHANDLER="1",
+        PYTHONUNBUFFERED="1",
+        MONKEY_SEED=str(seed),
+        MONKEY_STEPS=str(args.steps),
+        MONKEY_OUT=str(out),
+        MONKEY_SIM="1" if args.sim else "",
+        MONKEY_QUIT="1" if args.quit else "",
+        MONKEY_STEP_TIMEOUT=str(args.timeout),
+        SWIFTCUT_DEBUG_THREADS="1" if args.threads else "",
+    )
+    if args.replay:
+        env["MONKEY_REPLAY"] = str(args.replay)
+    sim = None
+    if args.sim:
+        sim = subprocess.Popen(
+            [
+                PYTHON,
+                str(SIMULATOR),
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(sim_port),
+                "--jog-port",
+                str(sim_port + 7),
+            ],
+            cwd=ROOT,
+            env=env,
+            stdout=open(out / "simulator.log", "wb"),
+            stderr=subprocess.STDOUT,
+        )
+    log = open(out / "app.log", "wb")
+    gdb = []
+    if args.gdb:
+        # A native crash prints every thread's stack with symbols.
+        gdb = [
+            args.gdb, "-batch", "-ex", "handle SIGUSR1 nostop noprint",
+            "-ex", "run", "-ex", "thread apply all bt 25", "--args",
+        ]
+    cmd = [
+        str(ROOT / "scripts" / "with_xvfb.sh"),
+        *gdb,
+        PYTHON,
+        str(ROOT / "scripts" / "perf" / "launch.py"),
+        "--config",
+        str(config),
+        "--uiscript",
+        str(HERE / "monkey_script.py"),
+    ]
+    t0 = time.monotonic()
+    proc = subprocess.Popen(
+        cmd,
+        cwd=ROOT,
+        env=env,
+        stdout=log,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+    )
+    done_file = out / "done"
+    status = "timeout"
+    deadline = t0 + args.max_minutes * 60
+    while time.monotonic() < deadline:
+        rc = proc.poll()
+        if rc is not None:
+            status = f"exit {rc}"
+            break
+        if done_file.exists() and not args.quit:
+            time.sleep(2)
+            status = "done"
+            break
+        time.sleep(1)
+    if proc.poll() is None:
+        os.killpg(proc.pid, signal.SIGTERM)
+        try:
+            proc.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+    if sim:
+        sim.terminate()
+    log.close()
+    hours = (time.monotonic() - t0) / 3600
+    findings = []
+    p = out / "findings.json"
+    if p.exists():
+        findings = json.loads(p.read_text())
+    completed = done_file.exists()
+    text = (out / "app.log").read_text("utf-8", "replace")
+    for f in scan_log(text):
+        findings.append({"kind": "log", **f})
+    hang = out / "hang-stacks.txt"
+    if hang.exists():
+        findings.append({"kind": "hang-stacks", "text": hang.read_text()[-6000:]})
+    crash = out / "crash-stacks.txt"
+    if crash.exists() and crash.stat().st_size:
+        findings.append({"kind": "crash",
+                         "text": crash.read_text()[:6000]})
+    if not completed:
+        findings.append(
+            {"kind": "no-done", "text": f"the run did not finish: {status}"}
+        )
+    steps_done = 0
+    if (out / "actions.jsonl").exists():
+        steps_done = sum(1 for _ in open(out / "actions.jsonl"))
+    if findings:
+        lines = (
+            (out / "actions.jsonl").read_text().splitlines()
+            if (out / "actions.jsonl").exists()
+            else []
+        )
+        (out / "last50.jsonl").write_text("\n".join(lines[-50:]) + "\n")
+    (out / "result.json").write_text(
+        json.dumps(
+            {
+                "seed": seed,
+                "steps": steps_done,
+                "hours": hours,
+                "status": status,
+                "findings": findings,
+            },
+            indent=1,
+        )
+    )
+    return {
+        "seed": seed,
+        "steps": steps_done,
+        "hours": round(hours, 3),
+        "status": status,
+        "findings": len(findings),
+        "out": str(out),
+    }
+
+
+def parse_seeds(spec):
+    seeds = []
+    for part in spec.split(","):
+        if "-" in part:
+            a, b = part.split("-")
+            seeds += range(int(a), int(b) + 1)
+        else:
+            seeds.append(int(part))
+    return seeds
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--seed", type=int)
+    ap.add_argument("--seeds")
+    ap.add_argument("--steps", type=int, default=1000)
+    ap.add_argument("--jobs", type=int, default=1)
+    ap.add_argument(
+        "--sim",
+        action="store_true",
+        help="active machine is a Ruida on the simulator",
+    )
+    ap.add_argument(
+        "--quit",
+        action="store_true",
+        help="end by quitting the app during work",
+    )
+    ap.add_argument("--threads", action="store_true", default=True)
+    ap.add_argument("--no-threads", dest="threads", action="store_false")
+    ap.add_argument(
+        "--timeout",
+        type=float,
+        default=10.0,
+        help="seconds a step may block the main loop",
+    )
+    ap.add_argument("--max-minutes", type=float, default=120)
+    ap.add_argument("--gdb", help="path of gdb: run the app under it")
+    ap.add_argument("--replay", help="actions.jsonl to replay")
+    ap.add_argument("--out", default="/tmp/monkey")
+    args = ap.parse_args()
+    seeds = parse_seeds(args.seeds) if args.seeds else [args.seed or 1]
+    Path(args.out).mkdir(parents=True, exist_ok=True)
+    bad = 0
+    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        for r in pool.map(lambda s: run_seed(s, args), seeds):
+            print(json.dumps(r), flush=True)
+            bad += r["findings"] > 0
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

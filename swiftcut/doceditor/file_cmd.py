@@ -843,7 +843,11 @@ class FileCmd:
                 import_result = await self._load_file_async(fn, mt, vec_spec)
 
                 # 2. Validate the result.
-                if not import_result or not import_result.payload:
+                if (
+                    not import_result
+                    or not import_result.payload
+                    or not import_result.payload.items
+                ):
                     if import_result and import_result.errors:
                         # The importer says why (an Illustrator file
                         # without PDF compatibility, an EPS).
@@ -952,6 +956,18 @@ class FileCmd:
                     f"Import task for {fn.name} failed in wrapper.",
                     exc_info=e,
                 )
+                # Say so: the file is damaged or of a kind the importer
+                # cannot read, and the user is waiting for shapes.
+                self._task_manager.schedule_on_main_thread(
+                    self._editor.notification_requested.send,
+                    self,
+                    message=_(
+                        "Could not import {filename}: the file may be "
+                        "damaged or not in a supported format."
+                    ).format(filename=fn.name),
+                )
+                # The user has been told: no second, generic message.
+                e.user_notified = True  # type: ignore[attr-defined]
                 # Re-raise to ensure the task manager marks the task as failed.
                 raise
 
