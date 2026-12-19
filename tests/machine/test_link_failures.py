@@ -120,7 +120,8 @@ def _cmd_with(task_mgr, simple_ops):
     editor.pipeline.generate_job_artifact_async = AsyncMock(
         return_value=MagicMock()
     )
-    editor.pipeline.artifact_store.checkout_handle.return_value.__enter__.return_value = artifact  # noqa: E501
+    handle_cm = editor.pipeline.artifact_store.checkout_handle.return_value
+    handle_cm.__enter__.return_value = artifact
     return MachineCmd(editor)
 
 

@@ -65,6 +65,58 @@ def rss_mb():
     return 0
 
 
+DIAG_RSS_MB = int(os.environ.get("MONKEY_DIAG_MB", "6000"))
+_diag_done = False
+
+
+def memory_diagnosis(step, name):
+    """Once, when the process first passes DIAG_RSS_MB: what holds it."""
+    global _diag_done
+    if _diag_done or rss_mb() < DIAG_RSS_MB:
+        return
+    _diag_done = True
+    import collections
+    import gc
+
+    lines = [f"step {step} after {name}: rss {rss_mb()} MB"]
+    try:
+        counts = collections.Counter(type(o).__name__ for o in gc.get_objects())
+        lines += [f"{n:>9} {t}" for t, n in counts.most_common(25)]
+        lines.append(f"threads: {threading.active_count()}")
+        rp = editor.pipeline._raygeo_pipeline
+        lines.append(
+            f"raygeo cache used {rp.cache_used_bytes} "
+            f"budget {rp.cache_budget_bytes}"
+        )
+        for t in ("Surface", "Pixbuf", "Texture", "Image", "Pipeline", "Bitmap"):
+            n = sum(1 for o in gc.get_objects() if t in type(o).__name__)
+            lines.append(f"objects with {t} in the type name: {n}")
+        pipeline = editor.pipeline
+        store = pipeline.artifact_store
+        lines.append(f"store: {len(store._artifacts)} artifacts")
+        sizes = collections.Counter()
+        for h in list(store._artifacts.values()):
+            sizes[type(h).__name__] += 1
+        lines.append(f"store types: {dict(sizes)}")
+        doc = editor.doc
+        lines.append(
+            f"doc: {len(doc.all_workpieces)} workpieces, "
+            f"{len(getattr(doc, 'source_assets', {}) or {})} assets"
+        )
+        total = 0
+        for a in gc.get_objects():
+            if type(a).__name__ == "SourceAsset":
+                total += len(getattr(a, "original_data", b"") or b"")
+        lines.append(f"source asset original_data bytes: {total}")
+        with open("/proc/self/smaps_rollup") as f:
+            lines.append(f.read())
+        with open("/proc/self/status") as f:
+            lines += [ln.rstrip() for ln in f if ln.startswith(("Vm", "Rss"))]
+    except BaseException:  # noqa: BLE001
+        lines.append(traceback.format_exc())
+    (OUT / "memory-diagnosis.txt").write_text("\n".join(lines))
+
+
 MAX_RSS_MB = int(os.environ.get("MONKEY_MAX_RSS_MB", "40000"))
 
 
@@ -113,6 +165,24 @@ def watchdog():
                 os._exit(70)
         else:
             reported = False
+
+
+def growth_sampler():
+    """Whenever the process grows 800 MB in a second, write every
+    thread's Python stack (at most 8 times): which code is allocating."""
+    last = rss_mb()
+    dumps = 0
+    while dumps < 8:
+        time.sleep(1)
+        now = rss_mb()
+        if now - last > 800:
+            dumps += 1
+            with open(OUT / "growth-stacks.txt", "a") as f:
+                f.write(f"===== rss {last} -> {now} MB\n")
+                for tid, frame in sys._current_frames().items():
+                    f.write(f"--- thread {tid}\n")
+                    f.write("".join(traceback.format_stack(frame)[-12:]))
+        last = now
 
 
 def heartbeat():
@@ -693,6 +763,10 @@ def run_step(step, name):
     log_file.write(
         json.dumps({"step": step, "after": name, "rss_mb": rss_mb()}) + "\n"
     )
+    try:
+        on_main(lambda: memory_diagnosis(step, name))
+    except BaseException:  # noqa: BLE001
+        pass
     took = time.monotonic() - t_start
     if took > 3:
         say(f"slow step {step} {name}: {took:.1f}s")
@@ -726,6 +800,7 @@ def main():
     GLib.timeout_add(200, heartbeat)
     install_log_writer()
     threading.Thread(target=watchdog, daemon=True).start()
+    threading.Thread(target=growth_sampler, daemon=True).start()
     crash = open(OUT / "crash-stacks.txt", "a", buffering=1)  # noqa: SIM115
     faulthandler.enable(file=crash, all_threads=True)
     time.sleep(3)
