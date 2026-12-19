@@ -5,7 +5,7 @@ import math
 import warnings
 from collections.abc import Generator
 from copy import deepcopy
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -45,6 +45,11 @@ if TYPE_CHECKING:
 
 
 logger = logging.getLogger(__name__)
+
+# The largest render (in pixels) a region render masks whole, as
+# render_to_pixels does, before cropping: a raster's source pixels. A
+# larger one (a vector render at a huge zoom) is masked in the region.
+MAX_WHOLE_MASK_PIXELS = 16 * 1024 * 1024
 
 CAIRO_MAX_DIMENSION = 16384
 
@@ -740,15 +745,30 @@ class WorkPiece(DocItem):
             fills=fills,
         )
 
+    def _invert_if_traced(self, image: pyvips.Image) -> pyvips.Image:
+        """The image inverted, for a traced import that inverts."""
+        if self.source_segment and self.source_segment.vectorization_spec:
+            vspec = self.source_segment.vectorization_spec
+            if isinstance(vspec, TraceSpec) and vspec.invert:
+                bands = image.bands
+                if bands == 2:
+                    background = [255]
+                else:
+                    background = [255, 255, 255]
+                image = image.flatten(background=background).invert()
+        return image
+
     def _process_rendered_image_from_spec(
         self,
         image: pyvips.Image,
         spec: RenderSpecification,
         target_size: tuple[int, int],
         source_px_dims: tuple[int, int] | None,
+        invert: bool = True,
     ) -> pyvips.Image | None:
         """
-        Applies post-processing based on a RenderSpecification.
+        Applies post-processing based on a RenderSpecification (without
+        the inversion of a traced import when invert is False).
         """
         from ..image import util
 
@@ -798,17 +818,8 @@ class WorkPiece(DocItem):
                     return None
 
         # 3. Apply Inversion for traced imports
-        if self.source_segment and self.source_segment.vectorization_spec:
-            vspec = self.source_segment.vectorization_spec
-            if isinstance(vspec, TraceSpec) and vspec.invert:
-                bands = processed_image.bands
-                if bands == 2:
-                    background = [255]
-                else:
-                    background = [255, 255, 255]
-                processed_image = processed_image.flatten(
-                    background=background
-                ).invert()
+        if invert:
+            processed_image = self._invert_if_traced(processed_image)
 
         # 4. Final Resize Check
         if (
@@ -1141,6 +1152,80 @@ class WorkPiece(DocItem):
         if not normalized_image:
             return None
         return util.vips_rgba_to_cairo_surface(normalized_image)
+
+    def render_region_to_pixels(
+        self,
+        width: int,
+        height: int,
+        region: tuple[int, int, int, int],
+    ) -> cairo.ImageSurface | None:
+        """
+        The part region (x, y, w, h) of what render_to_pixels(width,
+        height) renders, without rendering the rest: one tile of a view
+        zoomed in too far to render whole. Not cached.
+
+        A renderer that draws region on its own does; otherwise the
+        render, crop and resize are vips operations that compute only
+        the pixels read, so cropping their result renders only the
+        region. The mask is made as render_to_pixels makes it while the
+        render it masks is small (a raster's source pixels); for a
+        larger one only the region's part of it is made.
+        """
+        from ..image import util
+
+        x, y = max(0, region[0]), max(0, region[1])
+        w = min(region[0] + region[2], width) - x
+        h = min(region[1] + region[3], height) - y
+        if w <= 0 or h <= 0:
+            return None
+        region = (x, y, w, h)
+        ctx = self._resolve_render_context()
+        if not ctx:
+            return None
+        spec = ctx.renderer.compute_render_spec(
+            self.source_segment, (width, height), ctx
+        )
+        part = None
+        if spec.crop_rect is None and (spec.width, spec.height) == (
+            width,
+            height,
+        ):
+            part = ctx.renderer.render_base_region(
+                spec.data, width, height, region, **spec.kwargs
+            )
+        finished = False
+        if part is None:
+            raw = ctx.renderer.render_base_image(
+                spec.data, spec.width, spec.height, **spec.kwargs
+            )
+            if not raw:
+                return None
+            finished = raw.width * raw.height <= MAX_WHOLE_MASK_PIXELS
+            whole = self._process_rendered_image_from_spec(
+                raw,
+                spec if finished else replace(spec, apply_mask=False),
+                (width, height),
+                ctx.source_pixel_dims,
+                invert=finished,
+            )
+            if whole is None:
+                return None
+            part = util.safe_crop(whole, x, y, w, h)
+            if part is None:
+                return None
+        if not finished:
+            mask_geo = self._boundaries_y_down
+            if spec.apply_mask and mask_geo and not mask_geo.is_empty():
+                part = util.apply_mask_to_vips_region(
+                    part, mask_geo, (width, height), (x, y)
+                )
+                if part is None:
+                    return None
+            part = self._invert_if_traced(part)
+        part = util.normalize_to_rgba(part)
+        if not part:
+            return None
+        return util.vips_rgba_to_cairo_surface(part)
 
     def render_for_ops(
         self,

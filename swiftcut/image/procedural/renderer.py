@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 import cairo
 
 from ..base_renderer import Renderer
+from ..ops_renderer import surface_to_vips
 
 with warnings.catch_warnings():
     warnings.simplefilter("ignore", DeprecationWarning)
@@ -110,6 +111,30 @@ class ProceduralRenderer(Renderer):
             vips_image[3],
         )
         return r.bandjoin([g, b, a])
+
+    def render_base_region(
+        self,
+        data: bytes,
+        width: int,
+        height: int,
+        region: tuple[int, int, int, int],
+        **kwargs,
+    ) -> pyvips.Image | None:
+        _, params, draw_func = self._get_recipe_and_func_internal(
+            data, "drawing_function_path"
+        )
+        if not draw_func or params is None:
+            return None
+        x, y, w, h = region
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+        ctx = cairo.Context(surface)
+        ctx.translate(-x, -y)
+        try:
+            draw_func(ctx, width, height, params)
+        except Exception:
+            logger.exception("Error executing procedural drawing function")
+            return None
+        return surface_to_vips(surface)
 
 
 PROCEDURAL_RENDERER = ProceduralRenderer()

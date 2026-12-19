@@ -36,6 +36,7 @@ from .unit import (
 )
 from .vips import (
     apply_mask_to_vips_image,
+    apply_mask_to_vips_region,
     extract_vips_metadata,
     get_mm_per_pixel,
     get_physical_size_mm,
@@ -49,6 +50,7 @@ from .vips import (
 __all__ = [
     "CAIRO_MAX_DIMENSION",
     "apply_mask_to_vips_image",
+    "apply_mask_to_vips_region",
     "calculate_chunk_layout",
     "compute_auto_levels",
     "convert_surface_to_grayscale_inplace",
