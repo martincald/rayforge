@@ -430,6 +430,22 @@ class WorldSurface(Canvas):
         if self.haptic_hook is not None:
             self.haptic_hook("generic")
 
+    def reveal_world_point(self, x_mm: float, y_mm: float) -> bool:
+        """
+        Eases the view back to the whole bed if the world point is not
+        inside the widget, as the view stands now (its size, pan and
+        zoom as of this call, so a window just resized to or from full
+        screen counts). Returns True if the view had to move.
+        """
+        width, height = self.get_width(), self.get_height()
+        if width <= 0 or height <= 0:
+            return False
+        px, py = self.view_transform.transform_point((x_mm, y_mm))
+        if 0 <= px <= width and 0 <= py <= height:
+            return False
+        self.zoom_to_fit()
+        return True
+
     def zoom_to_actual_size(self) -> None:
         """
         Eases zoom to 1.0 (this view's "fit" scale), anchored at the
