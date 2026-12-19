@@ -1671,6 +1671,65 @@ def new_cycles():
     return run
 
 
+def delete_cycles():
+    """
+    Import, select all, delete, in one document, again and again
+    (opt-in, PERF_NEW_CYCLES): the resident set and glibc's heap in use
+    after each cycle, then after the undo history is cleared, after a
+    malloc_trim, and after the thread pools are renewed: how much of the
+    growth the history holds and how much the allocators keep.
+    """
+    run_import = import_scene()
+
+    def run():
+        import gc
+
+        after, in_use = [], []
+        for i in range(NEW_CYCLES):
+            if i:
+                run_import()
+            select_everything()
+            timed_main(act("remove"))
+            settle_quietly()
+            time.sleep(3.0)
+            after.append(read_status("VmRSS:"))
+            in_use.append(on_main(_glibc_in_use_mb))
+        depth = on_main(lambda: len(editor.history_manager.undo_stack))
+
+        def clear():
+            editor.history_manager.clear()
+            gc.collect()
+
+        on_main(clear)
+        settle_quietly()
+        time.sleep(3.0)
+        cleared_rss = read_status("VmRSS:")
+        cleared_in_use = on_main(_glibc_in_use_mb)
+
+        from swiftcut.shared.util import memory
+
+        on_main(lambda: memory.trim_allocator(waits=[]))
+        time.sleep(3.0)
+        trimmed_rss = read_status("VmRSS:")
+        on_main(
+            lambda: memory.release_memory(waits=memory.recycle_thread_pools())
+        )
+        settle_quietly()
+        time.sleep(5.0)
+        recycled_rss = read_status("VmRSS:")
+        return {
+            "rss_mb_after_trim": trimmed_rss,
+            "rss_mb_after_pools_recycled": recycled_rss,
+            "rss_mb_after_delete": after,
+            "glibc_in_use_mb_after_delete": in_use,
+            "undo_depth": depth,
+            "rss_mb_after_history_cleared": cleared_rss,
+            "glibc_in_use_mb_after_history_cleared": cleared_in_use,
+        }
+
+    return run
+
+
 def warm_up():
     """A one-shape scene imported, then File > New (PERF_WARM)."""
     scene = Path(tempfile.mkdtemp(prefix="warm-")) / "n1.dxf"
@@ -2385,6 +2444,7 @@ def main():
     deselect()
     action("undo_job_bytes", undo_job_bytes(), opt_in=True)
     action("forward_job_bytes", forward_job_bytes(), opt_in=True)
+    action("delete_cycles", delete_cycles(), opt_in=True)
     if "add_tabs_cardinal" in ONLY:
         select_everything()
         action("add_tabs_cardinal", add_tabs_cardinal(), opt_in=True)
