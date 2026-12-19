@@ -27,7 +27,7 @@ class LayersTab(Gtk.Box):
         self._columns = []
         self._layer_drop_index = -1
         self._pan_offset_x = 0.0
-        self._selected_items: list = []
+        self._selected_items = []
         # Whether a move takes the rest of the items' groups along; the
         # window clears it while the canvas edits inside a group.
         self.propagate_moves = True
@@ -198,10 +198,31 @@ class LayersTab(Gtk.Box):
         )
 
     def update_row_selection(self, selected_uids: set):
-        all_items = self.get_ordered_items()
-        self._selected_items = [i for i in all_items if i.uid in selected_uids]
+        # The selected items in order are made when asked for (a click
+        # or a drop on a card), from the cards' items of this moment:
+        # the selection is sent again on every history change.
+        self._selected_items = []
+        self._selection_due = (
+            set(selected_uids),
+            [col._ordered_items for col in self._columns],
+        )
         for col in self._columns:
             col.update_row_selection(selected_uids)
+
+    @property
+    def _selected_items(self) -> list:
+        if self._selection_due is not None:
+            uids, lists = self._selection_due
+            self._selection_due = None
+            self._selected_list = [
+                item for items in lists for item in items if item.uid in uids
+            ]
+        return self._selected_list
+
+    @_selected_items.setter
+    def _selected_items(self, items: list):
+        self._selection_due = None
+        self._selected_list = items
 
     def get_selected_items(self) -> list:
         return list(self._selected_items)
