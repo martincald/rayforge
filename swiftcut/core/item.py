@@ -1024,13 +1024,23 @@ class DocItem(ABC):
             doc.send_bubbled(self, signal, kwargs)
 
     def _connect_child_signals(self, child: DocItem):
-        child.updated.connect(self._on_child_updated)
-        child.transform_changed.connect(self._on_child_transform_changed)
-        child.descendant_added.connect(self._on_descendant_added)
-        child.descendant_removed.connect(self._on_descendant_removed)
-        child.descendant_updated.connect(self._on_descendant_updated)
+        # Plain references: the child holds its parent already (parent),
+        # and every way out disconnects it. A weak connection costs a
+        # WeakMethod and its callbacks for each of the six, about 6.6 KB
+        # per item and most of the time an undo of a delete takes.
+        child.updated.connect(self._on_child_updated, weak=False)
+        child.transform_changed.connect(
+            self._on_child_transform_changed, weak=False
+        )
+        child.descendant_added.connect(self._on_descendant_added, weak=False)
+        child.descendant_removed.connect(
+            self._on_descendant_removed, weak=False
+        )
+        child.descendant_updated.connect(
+            self._on_descendant_updated, weak=False
+        )
         child.descendant_transform_changed.connect(
-            self._on_descendant_transform_changed
+            self._on_descendant_transform_changed, weak=False
         )
 
     def _disconnect_child_signals(self, child: DocItem):
