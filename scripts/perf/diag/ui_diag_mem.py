@@ -75,6 +75,12 @@ if os.environ.get("MEMDIAG_NO_RELEASE") == "1":
     import swiftcut.ui_gtk.mainwindow as _mw
 
     _mw.release_document = lambda doc: None
+if os.environ.get("MEMDIAG_NO_FINAL_GC") == "1":
+    # The app takes the old document apart, but the collection after
+    # is left to the phases (what is still garbage after the take-apart).
+    import swiftcut.shared.util.memory as _memory
+
+    _memory.release_memory = lambda: None
 result = {"n": N, "phases": PHASES, "checkpoints": []}
 _old = {}
 
