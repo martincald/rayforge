@@ -314,3 +314,29 @@ def test_changes_after_a_save_still_coalesce_with_each_other():
     assert len(hm.undo_stack) == 2
     hm.undo()
     assert obj.value == 1 and hm.is_at_checkpoint()
+
+
+def test_a_change_coalesced_after_an_undo_drops_the_redo_branch():
+    """
+    Codex review of the final diff: save with B as the checkpoint, undo
+    B, change A again within the coalescing window: the change merged
+    into A's command and kept B on the redo stack. Redoing B then put
+    the checkpoint's command back on top, so the document looked saved
+    although A differed from the saved file. A new change, merged or
+    not, ends the redo branch.
+    """
+    hm = HistoryManager()
+    a, b = MockObj(), MockObj()
+    hm.execute(ChangePropertyCommand(a, "value", 1))
+    hm.execute(ChangePropertyCommand(b, "value", 1))
+    hm.set_checkpoint()
+    hm.undo()
+
+    again = ChangePropertyCommand(a, "value", 2)
+    again.timestamp = hm.undo_stack[-1].timestamp  # within the window
+    hm.execute(again)
+
+    assert a.value == 2
+    assert not hm.can_redo(), "a change after an undo ends the redo branch"
+    hm.redo()
+    assert not hm.is_at_checkpoint(), "A differs from the saved file"

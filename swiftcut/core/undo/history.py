@@ -115,7 +115,10 @@ class HistoryManager:
             if time_delta < COALESCE_THRESHOLD and last_command.coalesce_with(
                 command
             ):
-                # The last command was successfully updated.
+                # The last command was successfully updated. A new change
+                # ends the redo branch, merged or not: redoing past it
+                # could put the saved command back on top of a change.
+                self.redo_stack.clear()
                 self.changed.send(self, command=last_command)
                 return
 
