@@ -146,8 +146,8 @@ def widget_count():
 def holders():
     from swiftcut.core.doc import Doc
     from swiftcut.core.workpiece import WorkPiece
+    from swiftcut.shared.util.render_budget import budget
     from swiftcut.ui_gtk.canvas2d.elements.workpiece import WorkPieceElement
-    from swiftcut.ui_gtk.canvas2d.ops_cache_registry import registry
 
     pipeline = editor.pipeline
     store = pipeline.artifact_store
@@ -179,8 +179,8 @@ def holders():
         "pipeline_wp_handles": len(pipeline._wp_handles),
         "vm_view_entries": len(vm._view_entries),
         "vm_source_handles": len(vm._source_artifact_handles),
-        "registry_elements": len(registry._wp_elements),
-        "registry_mb": round(registry.total_bytes / 1e6, 1),
+        "budget_entries": len(budget),
+        "budget_mb": round(budget.total_bytes / 1e6, 1),
         "canvas_wp_elements": len(
             list(surface.find_by_type(WorkPieceElement))
         ),

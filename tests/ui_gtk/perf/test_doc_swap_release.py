@@ -32,11 +32,16 @@ from gi.repository import Adw, GLib
 
 from swiftcut.core.vectorization_spec import PassthroughSpec
 from swiftcut.shared.tasker import task_mgr
+from swiftcut.shared.util.render_budget import budget
 from swiftcut.ui_gtk.mainwindow import MainWindow
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts" / "perf"))
 import scaling_fixture
+
+#: The render budget's kinds keyed by a workpiece uid (see
+#: WorkPieceElement, ViewManager, tiles).
+RENDER_KINDS = ("base", "comp", "view", "tile")
 
 PROJECT = ROOT / "tests" / "doceditor" / "assets" / "workpieces_project.ryp"
 
@@ -210,13 +215,29 @@ def _assert_released(win, doc_ref, wp_refs, keys):
     assert doc_ref() is None, detail
     assert not alive, detail
     assert not keys & set(store._handles), "old artifacts in the store"
-    try:  # P1-A/B may replace the registry
-        from swiftcut.ui_gtk.canvas2d.ops_cache_registry import registry
-    except ImportError:
-        return
     current = {wp.uid for wp in win.doc_editor.doc.all_workpieces}
-    stale = set(registry._wp_elements) - current
-    assert not stale, f"{len(stale)} old elements in the ops-cache registry"
+    stale = [
+        key
+        for key in budget._entries
+        if isinstance(key, tuple)
+        and len(key) > 1
+        and key[0] in RENDER_KINDS
+        and key[1] not in current
+    ]
+    assert not stale, f"{len(stale)} old renders in the render budget"
+
+
+def _shapes_without_a_render(win):
+    """Drawn again and settled, the shapes with no base render kept."""
+    from swiftcut.ui_gtk.canvas2d.elements.workpiece import WorkPieceElement
+
+    win.surface.queue_draw()
+    settle(win)
+    elements = list(win.surface.find_by_type(WorkPieceElement))
+    assert elements
+    return elements, [
+        e.data.name for e in elements if ("base", e.data.uid) not in budget
+    ]
 
 
 @pytest.mark.ui
@@ -256,13 +277,10 @@ def test_the_app_frees_the_old_document_by_itself(win, tmp_path):
 
 
 @pytest.mark.ui
-def test_a_layer_deleted_and_undone_keeps_its_registry_entries(win, tmp_path):
+def test_a_layer_deleted_and_undone_keeps_its_renders(win, tmp_path):
     # The teardown of a removed layer's shapes may not run late: undone
     # at once, the layer comes back with new elements under the same
-    # workpiece uids, which a late teardown would unregister.
-    from swiftcut.ui_gtk.canvas2d.elements.workpiece import WorkPieceElement
-    from swiftcut.ui_gtk.canvas2d.ops_cache_registry import registry
-
+    # workpiece uids, whose renders a late teardown would let go of.
     _import_and_select(win, tmp_path)
     editor = win.doc_editor
     layer = next(lay for lay in editor.doc.layers if lay.all_workpieces)
@@ -271,40 +289,28 @@ def test_a_layer_deleted_and_undone_keeps_its_registry_entries(win, tmp_path):
     editor.layer.delete_layer(layer)
     editor.history_manager.undo()
     settle(win)
-    elements = list(win.surface.find_by_type(WorkPieceElement))
-    assert elements
-    missing = [
-        e.data.name
-        for e in elements
-        if registry._wp_elements.get(e.data.uid) is not e
-    ]
-    assert not missing, f"{len(missing)} shapes lost their registry entry"
+    _elements, missing = _shapes_without_a_render(win)
+    assert not missing, f"{len(missing)} shapes lost their render"
 
 
 @pytest.mark.ui
-def test_the_same_project_opened_twice_keeps_its_registry_entries(win):
+def test_the_same_project_opened_twice_keeps_its_renders(win):
     # Opened again, a project brings its workpiece uids back while the
     # first copy's shapes are still being taken apart in idle slices:
-    # their late teardown may not unregister the new copy's entries.
+    # their late teardown may not let go of the new copy's renders.
     from swiftcut.shared.util import memory
-    from swiftcut.ui_gtk.canvas2d.elements.workpiece import WorkPieceElement
-    from swiftcut.ui_gtk.canvas2d.ops_cache_registry import registry
 
     win.project_cmd.load_project(PROJECT)
     settle(win)
     first = {wp.uid for wp in win.doc_editor.doc.all_workpieces}
+    # Shapes under a pixel wide at this view have no render at all.
+    _elements, unrendered = _shapes_without_a_render(win)
     win.project_cmd.load_project(PROJECT)
     settle(win)
     end = time.monotonic() + 20.0
     while memory._queue and time.monotonic() < end:
         pump(0.1)
     assert not memory._queue
-    elements = list(win.surface.find_by_type(WorkPieceElement))
-    assert elements
+    elements, missing = _shapes_without_a_render(win)
     assert {e.data.uid for e in elements} == first, "uids not reused"
-    missing = [
-        e.data.name
-        for e in elements
-        if registry._wp_elements.get(e.data.uid) is not e
-    ]
-    assert not missing, f"{len(missing)} shapes lost their registry entry"
+    assert missing == unrendered, "shapes lost their render"
