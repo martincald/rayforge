@@ -640,6 +640,26 @@ def save_canvas_png(path):
     on_main(run)
 
 
+#: $PERF_SHOT_DRAG_STEPS=<k> (opt-in, default 1): the mid-drag shots
+#: move the selection its 30 x 12 px in k steps, a frame after each, so
+#: that the last frames are drawn as a drag's are (a canvas may draw a
+#: drag's later frames otherwise than its first). Same end state.
+SHOT_DRAG_STEPS = max(1, int(os.environ.get("PERF_SHOT_DRAG_STEPS", "1")))
+
+
+def drag_in_steps(gesture):
+    """The mid-drag move in SHOT_DRAG_STEPS steps, a frame after each."""
+    if SHOT_DRAG_STEPS == 1:
+        return
+    k = SHOT_DRAG_STEPS
+
+    def step(i):
+        f = (i + 1) / k
+        surface.on_mouse_drag(gesture, 30.0 * f, 12.0 * f)
+
+    uiperf.drive(surface, step, k, tail_s=0.2)
+
+
 def take_shots(directory):
     """
     $PERF_SHOT_DIR: after the import, PNGs of the canvas in three fixed
@@ -679,9 +699,11 @@ def take_shots(directory):
         gesture.get_start_point.return_value = (True, x, y)
         surface._drag_gesture = gesture
         surface.on_button_press(gesture, 1, x, y)
-        surface.on_mouse_drag(gesture, 30.0, 12.0)
+        if SHOT_DRAG_STEPS == 1:
+            surface.on_mouse_drag(gesture, 30.0, 12.0)
 
     on_main(press_and_move)
+    drag_in_steps(gesture)
     time.sleep(0.5)
     save_canvas_png(directory / "4_mid_drag.png")
     on_main(lambda: surface.on_drag_end(gesture, 30.0, 12.0))
@@ -724,9 +746,11 @@ def take_shots(directory):
         gesture.get_start_point.return_value = (True, x, y)
         surface._drag_gesture = gesture
         surface.on_button_press(gesture, 1, x, y)
-        surface.on_mouse_drag(gesture, 30.0, 12.0)
+        if SHOT_DRAG_STEPS == 1:
+            surface.on_mouse_drag(gesture, 30.0, 12.0)
 
     on_main(press_all_and_move)
+    drag_in_steps(gesture)
     time.sleep(0.5)
     save_canvas_png(directory / "6_mid_drag_all.png")
 
@@ -1185,6 +1209,11 @@ def drag_all():
         # where it began commits nothing.
         offset = 1.0 * (i + 1)
         state["last"] = offset
+        # Whether the frame before came from move layers (where the
+        # canvas has them: view tiles in two layers or more).
+        tiles = getattr(surface, "_view_tiles", None)
+        if getattr(tiles, "layer_count", 0) >= 2:
+            state["layered"] = state.get("layered", 0) + 1
         surface.on_mouse_drag(gesture, offset, offset * 0.5)
         if i == half - 1:
             # Proof that the drag moved the shape, in world mm.
@@ -1207,8 +1236,36 @@ def drag_all():
             "release_ms": release_ms,
             "release_t": release_t,
             "moved_mm": state.get("moved_mm"),
+            # Drag frames from move layers (none: drawn directly).
+            "move_layer_frames": state.get("layered", 0),
             **frame_stats(frames),
         }
+
+    return run
+
+
+def drag_interleaved():
+    """
+    Opt-in ($PERF_ACTIONS=drag_interleaved): every other shape in
+    drawing order selected, then drag_all's drag. The selection lies on
+    as many runs of the z-order as it has shapes, past any bound on
+    layers: the drag draws directly (the fallback), and this times it.
+    """
+    drag = drag_all()
+
+    def run():
+        def select_every_other():
+            elems = [
+                e
+                for e in surface.root.get_all_children_recursive()
+                if isinstance(e, WorkPieceElement)
+            ]
+            surface.select_items([e.data for e in elems[::2]])
+            return len(elems[::2])
+
+        on_main(select_every_other)
+        settle_quietly()
+        return drag()
 
     return run
 
@@ -1942,6 +1999,8 @@ def main():
     action("nudge", nudge())
     restore(mark)
     action("nudge_repeat", nudge_repeat())
+    restore(mark)
+    action("drag_interleaved", drag_interleaved(), opt_in=True)
     restore(mark)
     action("pan_selected", frames_of(gesture_pan))
     fit()
