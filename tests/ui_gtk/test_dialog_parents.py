@@ -30,6 +30,7 @@ from gi.repository import Adw, GLib, Gtk
 
 from swiftcut.ui_gtk.doceditor import import_handler
 from swiftcut.ui_gtk.mainwindow import MainWindow
+from swiftcut.ui_gtk.settings.settings_dialog import SettingsWindow
 
 pytestmark = pytest.mark.ui
 
@@ -181,3 +182,26 @@ def test_dialog_parent_resolves_when_called_not_from_a_stale_widget(win):
         dialog_parent(orphan) is win
     )
     assert dialog_parent(None) is not None
+
+
+def test_dialog_windows_are_sized_to_fit_inside_a_small_parent(win):
+    """
+    A window made for a roomy desktop (Settings asks for 800 x 800)
+    opens inside a small main window or screen, not past its edges.
+    """
+    win.set_default_size(900, 600)
+    win.set_size_request(900, 600)
+    _iterate(0.6)
+    parent_w, parent_h = win.get_width(), win.get_height()
+    assert parent_h <= 700
+
+    dialog = SettingsWindow(transient_for=win)
+    dialog.present()
+    _iterate(0.5)
+    try:
+        width, height = dialog.get_default_size()
+        assert width <= parent_w
+        assert height <= parent_h
+    finally:
+        dialog.destroy()
+        _iterate()
