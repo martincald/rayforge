@@ -552,6 +552,103 @@ async def test_restore_opens_the_snapshot_unsaved_under_its_path(
     assert _session_files(directory) == []
 
 
+def _saved_elsewhere(plan: Path) -> None:
+    """Another instance (or a sync service) saves a newer plan."""
+    before = plan.stat()
+    other = Doc()
+    other.active_layer.add_child(WorkPiece(name="newer"))
+    plan.write_bytes(b"")
+    with zipfile.ZipFile(plan, "w") as zf:
+        zf.writestr("project.json", project_json(other))
+    os.utime(plan, ns=(before.st_atime_ns, before.st_mtime_ns + 10**9))
+
+
+def _restore_after_crash(doc_editor, store, autosaver, directory):
+    _crash(store, autosaver)
+    doc_editor.set_doc(Doc())
+    doc_editor.mark_as_saved()
+    second = recovery.RecoveryStore(directory)
+    candidate = second.claim_orphan()
+    assert candidate is not None and not candidate.damaged
+    assert recovery.restore(doc_editor, second, candidate)
+    return second
+
+
+@pytest.mark.asyncio
+async def test_restore_of_a_project_changed_since_has_no_path(
+    doc_editor, saver, directory, tmp_path
+):
+    """
+    Codex finding 1: the project was saved by someone else after the
+    snapshot. Restored under its path, a plain Save wrote over the
+    newer project. It is restored without a path (Save asks where),
+    named as recovered.
+    """
+    store, autosaver = saver
+    plan = tmp_path / "plan.ryp"
+    _add(doc_editor, "saved")
+    assert doc_editor.file.save_project_to_path(plan)
+    _add(doc_editor, "unsaved")
+    autosaver.snapshot_now()
+    autosaver.wait()
+    _saved_elsewhere(plan)
+    newer = plan.read_bytes()
+
+    second = _restore_after_crash(doc_editor, store, autosaver, directory)
+    assert _names(doc_editor) == {"saved", "unsaved"}
+    assert doc_editor.file_path is None
+    assert doc_editor.recovered_name == "plan.ryp"
+    assert not doc_editor.is_saved
+    assert plan.read_bytes() == newer
+    second.finish()
+
+
+@pytest.mark.asyncio
+async def test_a_snapshot_after_the_project_changed_has_no_path_either(
+    doc_editor, saver, directory, tmp_path, clock
+):
+    """
+    The file is compared with the one this document was opened or
+    saved as, not with the file when the snapshot was taken: a later
+    snapshot, taken after the other save, must not vouch for it.
+    """
+    store, autosaver = saver
+    plan = tmp_path / "plan.ryp"
+    _add(doc_editor, "saved")
+    assert doc_editor.file.save_project_to_path(plan)
+    _add(doc_editor, "first")
+    autosaver.snapshot_now()
+    autosaver.wait()
+    _saved_elsewhere(plan)
+    _add(doc_editor, "second")
+    autosaver.snapshot_now()
+    autosaver.wait()
+
+    second = _restore_after_crash(doc_editor, store, autosaver, directory)
+    assert _names(doc_editor) == {"saved", "first", "second"}
+    assert doc_editor.file_path is None
+    second.finish()
+
+
+def test_a_snapshot_without_a_file_stamp_is_restored_without_a_path(
+    doc_editor, directory, tmp_path
+):
+    """One written before the stamp existed: readable, no path kept."""
+    plan = tmp_path / "plan.ryp"
+    plan.write_bytes(b"")
+    store = recovery.RecoveryStore(directory)
+    meta = {"file_path": str(plan), "saved_at": 1.0, "version": "t"}
+    store.write(recovery.freeze(Doc().to_dict()), meta, store.epoch)
+    _crash(store)
+    second = recovery.RecoveryStore(directory)
+    candidate = second.claim_orphan()
+    assert candidate is not None and not candidate.damaged
+    assert candidate.file_path == str(plan)
+    assert recovery.restore(doc_editor, second, candidate)
+    assert doc_editor.file_path is None
+    second.finish()
+
+
 @pytest.mark.asyncio
 async def test_restore_of_an_untitled_document(doc_editor, saver, directory):
     store, autosaver = saver

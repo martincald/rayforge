@@ -385,7 +385,13 @@ class ProjectCmd:
         file_path = self._editor.file_path
         is_saved = self._editor.is_saved
 
-        doc_title = file_path.name if file_path else _("Untitled")
+        recovered = self._editor.recovered_name
+        if file_path:
+            doc_title = file_path.name
+        elif recovered:
+            doc_title = _("{name} (recovered)").format(name=recovered)
+        else:
+            doc_title = _("Untitled")
         if is_saved:
             title = f"{doc_title} - {const.APP_NAME}"
         else:

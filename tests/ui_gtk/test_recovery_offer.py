@@ -75,8 +75,15 @@ def _dead_session_with(directory: Path, file_path: Path | None) -> None:
     wp.pos = (20, 20)
     doc.active_layer.add_child(wp)
     store = recovery.RecoveryStore(directory)
+    stamp = None
+    if file_path is not None:
+        # The project as the session had it open, unchanged since.
+        file_path.write_bytes(b"saved project")
+        stat = file_path.stat()
+        stamp = [stat.st_size, stat.st_mtime_ns]
     meta = {
         "file_path": str(file_path) if file_path else None,
+        "file_stamp": stamp,
         "saved_at": time.time(),
         "version": "test",
     }
@@ -141,6 +148,34 @@ def test_restore_opens_the_snapshot_unsaved_under_its_name(win, tmp_path):
     assert not win.doc_editor.is_saved
     assert _title(win) == "Lab Sign.ryp* - SwiftCut"
     assert store.snapshot_path.exists()
+    store.finish()
+
+
+def test_a_project_changed_since_is_restored_as_recovered(win, tmp_path):
+    """
+    Codex finding 1: the project was saved again after the snapshot
+    (another instance, a sync service). Restored under its path, Save
+    wrote over the newer project; restored without one, Save asks
+    where, and the title says the document is recovered.
+    """
+    directory = tmp_path / "recovery"
+    plan = tmp_path / "Lab Sign.ryp"
+    _dead_session_with(directory, plan)
+    plan.write_bytes(b"a newer project, saved elsewhere")
+    store, candidate = _claim(directory)
+
+    dialog = offer_recovery(win, store, candidate)
+    _iterate(0.3)
+    assert dialog is not None
+    assert '"Lab Sign.ryp"' in dialog.get_body()
+    dialog.emit("response", "restore")
+    dialog.force_close()
+    _iterate(0.5)
+    assert _names(win) == {"rescued"}
+    assert win.doc_editor.file_path is None
+    assert not win.doc_editor.is_saved
+    assert _title(win) == "Lab Sign.ryp (recovered)* - SwiftCut"
+    assert plan.read_bytes() == b"a newer project, saved elsewhere"
     store.finish()
 
 
