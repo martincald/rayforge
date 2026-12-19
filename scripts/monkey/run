@@ -55,6 +55,9 @@ IGNORED = [
         r"Gdk-WARNING.*XSetInputFocus",
         r"Gtk-WARNING.*Failed to connect to proxy",
         r"dconf|a11y|accessibility|AT-SPI",
+        # An import that fails says so to the user (tests/image/
+        # test_hostile_inputs.py); the task manager still logs it.
+        r"Unhandled exception in managed task 'import-",
     )
 ]
 
