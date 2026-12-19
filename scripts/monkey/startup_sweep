@@ -50,6 +50,19 @@ def case(args, rel, kind, seed):
         result = json.loads(p.stdout.strip().splitlines()[-1])
     except (IndexError, ValueError):
         result = {"status": "no result", "findings": -1}
+    # A machine file the app skipped says so in the log (an ERROR with the
+    # traceback): that is the recovery working, not a finding.
+    if result["status"] == "done" and result["findings"]:
+        try:
+            detail = json.loads(
+                (Path(result["out"]) / "result.json").read_text()
+            )["findings"]
+        except (OSError, ValueError, KeyError):
+            detail = []
+        if detail and all(
+            "Failed to load machine from" in f["text"] for f in detail
+        ):
+            result["findings"] = 0
     return rel, kind, result
 
 
