@@ -273,7 +273,7 @@ def test_an_import_placed_as_a_project_opens_goes_into_it(win, tmp_path):
     assert editor.doc is not old_doc
     assert len(editor.doc.all_workpieces) == MANY + 1
     assert win.get_sensitive()
-    assert not editor.is_processing
+    _settle_editor(editor)  # nothing left counted busy
 
 
 def test_a_missing_project_asked_for_meanwhile_keeps_the_window_still(
@@ -309,3 +309,60 @@ def test_a_missing_project_asked_for_meanwhile_keeps_the_window_still(
             GLib.main_context_default().iteration(False)
 
     assert win.get_sensitive()
+
+
+def test_the_canvas_keeps_the_keyboard_after_a_load(win, tmp_path):
+    """
+    The window takes no input while a project builds; once it is in,
+    the widget that had the keyboard has it again (shortcuts work
+    without a click first).
+    """
+    editor = win.doc_editor
+    editor.doc.active_layer.add_children(_pieces(3))
+    path = tmp_path / "few.ryp"
+    assert editor.file.save_project_to_path(path)
+    _settle_editor(editor)
+    win.surface.grab_focus()
+    _iterate()
+    focus = win.get_focus()
+    assert focus is not None
+
+    with patch.object(win.project_cmd, "add_to_recent_manager"):
+        win.load_project(path)
+        deadline = time.monotonic() + 30
+        while editor.file.loading:
+            assert time.monotonic() < deadline
+            GLib.main_context_default().iteration(False)
+    _iterate()
+
+    assert win.get_sensitive()
+    assert win.get_focus() is focus
+
+
+def test_a_long_batch_shows_its_progress(win, monkeypatch):
+    """
+    Elements made for longer than VIEW_PROGRESS_DELAY_MS show their
+    progress as a task, which ends with them.
+    """
+    from swiftcut.shared.tasker import task_mgr
+    from swiftcut.shared.util.idle_scheduler import idle_scheduler
+
+    monkeypatch.setattr(MainWindow, "VIEW_PROGRESS_DELAY_MS", 1)
+    monkeypatch.setattr(idle_scheduler, "budget_s", 0.0)  # one per slice
+    _settle_editor(win.doc_editor)
+    win.doc_editor.doc.active_layer.add_children(_pieces(MANY))
+    seen = []
+    ctx = GLib.main_context_default()
+    deadline = time.monotonic() + 60
+    while idle_scheduler.busy:
+        assert time.monotonic() < deadline
+        seen.extend(t.get_progress() for t in task_mgr)
+        ctx.iteration(False)
+        time.sleep(0.002)  # a slow machine: the batch lasts
+    deadline = time.monotonic() + 10
+    while task_mgr.has_tasks():
+        assert time.monotonic() < deadline
+        ctx.iteration(False)
+
+    assert any(0.0 < p < 1.0 for p in seen), "progress shown"
+    assert not win._view_progress_shown

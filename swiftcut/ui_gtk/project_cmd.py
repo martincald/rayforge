@@ -24,6 +24,8 @@ class ProjectCmd:
     def __init__(self, win: "MainWindow", editor: "DocEditor"):
         self._win = win
         self._editor = editor
+        # What had the keyboard when a background load began.
+        self._focus_before_load: Gtk.Widget | None = None
 
     def _dialog_parent(self) -> Gtk.Window:
         """
@@ -223,9 +225,16 @@ class ProjectCmd:
 
         def loaded(success: bool):
             # Still insensitive while a later load builds.
-            self._win.set_sensitive(not self._editor.file.loading)
+            if not self._editor.file.loading:
+                self._win.set_sensitive(True)
+                # An insensitive window drops the keyboard focus.
+                focus, self._focus_before_load = self._focus_before_load, None
+                if focus is not None and focus.get_root() is self._win:
+                    focus.grab_focus()
             done(success)
 
+        if not self._editor.file.loading:
+            self._focus_before_load = self._win.get_focus()
         self._win.set_sensitive(False)
         self._editor.file.load_project_in_background(
             file_path, loaded, untitled=untitled

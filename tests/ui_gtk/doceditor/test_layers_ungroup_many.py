@@ -188,3 +188,38 @@ def test_a_small_command_leaves_the_editor_idle(
     assert seen == []
     assert len(editor.doc.item_groups) == 1
     editor.cleanup()
+
+
+def test_a_press_or_drop_on_a_card_completes_its_rows(
+    ui_context_initializer, ui_task_mgr
+):
+    """
+    Rows still coming when the user presses a card or drags onto it:
+    they are all there first, so the press or the drop's place is a
+    row of the layer as it is.
+    """
+    editor = DocEditor(
+        task_manager=ui_task_mgr, context=ui_context_initializer
+    )
+    tab = LayersTab(editor)
+    layer = editor.doc.active_layer
+    (column,) = [c for c in tab._columns if c.layer is layer]
+
+    def shown():
+        rows = []
+        row = column.listbox.get_first_child()
+        while row:
+            rows.append(column._row_items[row])
+            row = row.get_next_sibling()
+        return rows
+
+    layer.add_children([_shape(n) for n in range(200)])
+    assert len(shown()) < 200, "rows still coming"
+    column._on_drop_enter(None, 0, 0)
+    assert shown() == layer.get_content_items()
+
+    layer.add_children([_shape(n) for n in range(200, 400)])
+    assert len(shown()) < 400, "rows still coming"
+    column._on_column_clicked(None, 1, -1, -1)
+    assert shown() == layer.get_content_items()
+    editor.cleanup()
