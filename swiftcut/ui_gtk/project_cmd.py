@@ -222,7 +222,8 @@ class ProjectCmd:
         """
 
         def loaded(success: bool):
-            self._win.set_sensitive(True)
+            # Still insensitive while a later load builds.
+            self._win.set_sensitive(not self._editor.file.loading)
             done(success)
 
         self._win.set_sensitive(False)

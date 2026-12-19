@@ -773,6 +773,17 @@ class FileCmd:
         self._position_newly_imported_items(payload.items, position_mm)
         self._commit_import(payload, filename, vectorization_spec, split_paths)
 
+    def _commit_import_into(self, doc, *args) -> bool:
+        """
+        Commits an import (see _commit_import) placed among doc's
+        shapes, if doc is still the document and no project is opening;
+        else says to place it again.
+        """
+        if self._load_token is not None or self._editor.doc is not doc:
+            return False
+        self._commit_import(*args)
+        return True
+
     def _commit_import(
         self,
         payload: ImportPayload,
@@ -954,20 +965,28 @@ class FileCmd:
                 #    items are not in the document yet. Then they go in,
                 #    on the main thread, announced once (Doc.batch). A
                 #    project opening meanwhile is waited for: the items go
-                #    into it, not the document it replaces.
-                if not self._no_load.is_set():
-                    await asyncio.to_thread(self._no_load.wait)
-                await asyncio.to_thread(
-                    self._position_newly_imported_items, payload.items, pos_mm
-                )
-                await self._task_manager.run_on_main_thread(
-                    self._commit_import,
-                    payload,
-                    fn,
-                    vec_spec,
-                    split_paths,
-                    prepared,
-                )
+                #    into it, not the document it replaces, placed among
+                #    its shapes (again, if it opened while they were
+                #    placed).
+                while True:
+                    while not self._no_load.is_set():
+                        await asyncio.sleep(0.05)
+                    doc = self._editor.doc
+                    await asyncio.to_thread(
+                        self._position_newly_imported_items,
+                        payload.items,
+                        pos_mm,
+                    )
+                    if await self._task_manager.run_on_main_thread(
+                        self._commit_import_into,
+                        doc,
+                        payload,
+                        fn,
+                        vec_spec,
+                        split_paths,
+                        prepared,
+                    ):
+                        break
                 ctx.set_message(_("Import complete!"))
             except Exception as e:
                 # This will catch failures from the importer or the finalizer.
@@ -1482,16 +1501,21 @@ class FileCmd:
         if not file_path.exists():
             then(self._load_project(file_path, untitled, None))
             return
+        if self._load_token is None:
+            # The editor is busy until the document is in (scripts and
+            # --exit wait for it), however many loads replace this one.
+            self._editor.notify_task_started()
         token = self._load_token = object()
         self._no_load.clear()
 
         def when_done(task):
             if token is not self._load_token:
                 return  # Replaced by a later load.
+            success = False
             try:
-                if task.is_cancelled() or task.get_status() == "canceled":
-                    success = False
-                else:
+                if not (
+                    task.is_cancelled() or task.get_status() == "canceled"
+                ):
                     # task.result raises what reading and building
                     # raised.
                     success = self._load_project(
@@ -1500,14 +1524,23 @@ class FileCmd:
             finally:
                 self._load_token = None
                 self._no_load.set()
-            then(success)
+                try:
+                    then(success)
+                finally:
+                    self._editor.notify_task_ended()
 
-        self._task_manager.run_thread(
-            self._build_project_doc,
-            file_path,
-            key="load-project",
-            when_done=when_done,
-        )
+        try:
+            self._task_manager.run_thread(
+                self._build_project_doc,
+                file_path,
+                key="load-project",
+                when_done=when_done,
+            )
+        except Exception:
+            self._load_token = None
+            self._no_load.set()
+            self._editor.notify_task_ended()
+            raise
 
     def _build_project_doc(self, file_path: Path):
         """Reads a .ryp project file and builds its document."""

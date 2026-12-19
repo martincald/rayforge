@@ -64,6 +64,14 @@ def _pieces(n):
     return wps
 
 
+def _settle_editor(editor, timeout=60.0):
+    ctx = GLib.main_context_default()
+    deadline = time.monotonic() + timeout
+    while editor.is_processing:
+        assert time.monotonic() < deadline
+        ctx.iteration(False)
+
+
 def _element_count(win):
     return sum(
         isinstance(e, WorkPieceElement)
@@ -122,7 +130,7 @@ def test_a_project_is_built_in_the_background(win, tmp_path):
     editor.doc.active_layer.add_children(_pieces(MANY))
     path = tmp_path / "many.ryp"
     assert editor.file.save_project_to_path(path)
-    _iterate()
+    _settle_editor(editor)
     old_doc = editor.doc
 
     with patch.object(win.project_cmd, "add_to_recent_manager"):
@@ -130,6 +138,7 @@ def test_a_project_is_built_in_the_background(win, tmp_path):
         assert editor.doc is old_doc, "built in the background"
         assert task_mgr.has_tasks(), "shown as a task"
         assert not win.get_sensitive(), "no edit of the old document"
+        assert editor.is_processing, "scripts wait for the document"
         deadline = time.monotonic() + 30
         while editor.doc is old_doc or _element_count(win) < MANY:
             assert time.monotonic() < deadline
@@ -203,4 +212,100 @@ def test_a_load_while_elements_come_and_an_import_meanwhile(win, tmp_path):
     assert {e.data.uid for e in elements} == uids
     assert all(e.data.doc is editor.doc for e in elements)
     assert editor._busy_task_count == 0
+    assert win.get_sensitive()
+
+
+def test_an_import_placed_as_a_project_opens_goes_into_it(win, tmp_path):
+    """
+    A project opened while an import is being placed: the import goes
+    into the project, not into the document it replaces.
+    """
+    from swiftcut.shared.tasker import task_mgr
+    from swiftcut.shared.util.idle_scheduler import idle_scheduler
+
+    editor = win.doc_editor
+    editor.doc.active_layer.add_children(_pieces(MANY))
+    path = tmp_path / "many.ryp"
+    assert editor.file.save_project_to_path(path)
+    _iterate()
+    svg = tmp_path / "shape.svg"
+    svg.write_text(SVG)
+    file_cmd = type(editor.file)
+    build = file_cmd._build_project_doc
+    place = file_cmd._position_newly_imported_items
+    opened = []
+
+    def slow_build(self, file_path):
+        time.sleep(1.5)
+        return build(self, file_path)
+
+    def place_as_it_opens(self, items, pos):
+        if not opened:
+            # The user opens the project while the import is placed.
+            opened.append(True)
+            idle_scheduler.call_soon(win.load_project, path)
+            time.sleep(0.5)
+        return place(self, items, pos)
+
+    old_doc = editor.doc
+    with (
+        patch.object(win.project_cmd, "add_to_recent_manager"),
+        patch.object(file_cmd, "_build_project_doc", slow_build),
+        patch.object(
+            file_cmd, "_position_newly_imported_items", place_as_it_opens
+        ),
+    ):
+        editor.file.load_file_from_path(svg, "image/svg+xml", None)
+        ctx = GLib.main_context_default()
+        deadline = time.monotonic() + 60
+        while not editor.file.loading:
+            assert time.monotonic() < deadline
+            ctx.iteration(False)
+        while (
+            len(editor.doc.all_workpieces) < MANY + 1
+            or idle_scheduler.busy
+            or task_mgr.has_tasks()
+        ):
+            assert time.monotonic() < deadline
+            ctx.iteration(False)
+    _iterate()
+
+    assert editor.doc is not old_doc
+    assert len(editor.doc.all_workpieces) == MANY + 1
+    assert win.get_sensitive()
+    assert not editor.is_processing
+
+
+def test_a_missing_project_asked_for_meanwhile_keeps_the_window_still(
+    win, tmp_path
+):
+    """
+    A second project asked for while one builds, and missing: the
+    window takes no input until the first is in.
+    """
+    editor = win.doc_editor
+    editor.doc.active_layer.add_children(_pieces(3))
+    path = tmp_path / "few.ryp"
+    assert editor.file.save_project_to_path(path)
+    _settle_editor(editor)
+    build = type(editor.file)._build_project_doc
+
+    def slow_build(self, file_path):
+        time.sleep(1.0)
+        return build(self, file_path)
+
+    old_doc = editor.doc
+    with (
+        patch.object(win.project_cmd, "add_to_recent_manager"),
+        patch.object(type(editor.file), "_build_project_doc", slow_build),
+    ):
+        win.load_project(path)
+        win.load_project(tmp_path / "gone.ryp")
+        assert not win.get_sensitive(), "no input while it builds"
+        deadline = time.monotonic() + 30
+        while editor.doc is old_doc:
+            assert not win.get_sensitive(), "no input while it builds"
+            assert time.monotonic() < deadline
+            GLib.main_context_default().iteration(False)
+
     assert win.get_sensitive()
