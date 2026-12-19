@@ -92,3 +92,29 @@ def test_the_source_asset_cache_is_counted_and_dropped():
     assert source.get_cached_base_image(7, 40, 30) is image
     budget.drop_where(lambda k: k == key)
     assert source.get_cached_base_image(7, 40, 30) is None
+
+
+def test_a_base_image_dropped_by_another_thread_mid_cache_is_no_error():
+    """
+    Earlier Codex item (e): the budget drops an asset's cached render
+    from whichever thread evicts. Dropped between cache_base_image's
+    membership test and its move_to_end (another render cached the same
+    key meanwhile), the render failed with a KeyError.
+    """
+    from collections import OrderedDict
+
+    class DroppedAfterTheTest(OrderedDict):
+        def __contains__(self, key):
+            found = super().__contains__(key)
+            self.pop(key, None)  # the other thread's drop
+            return found
+
+    source = SourceAsset(
+        Path("a.svg"), original_data=SVG, renderer=SVG_RENDERER
+    )
+    image = pyvips.Image.black(40, 30, bands=4)
+    source._base_image_cache = DroppedAfterTheTest()
+    source._base_image_cache[(7, 40, 30)] = image
+    source.cache_base_image(7, 40, 30, image)
+    assert source.get_cached_base_image(7, 40, 30) is image
+    assert budget.size_of(("asset", source.uid, 7, 40, 30)) > 0

@@ -88,10 +88,8 @@ class SourceAsset(IAsset):
         """
         key = (data_id, width, height)
         cache = self._base_image_cache
-        if key in cache:
-            cache.move_to_end(key)
-        else:
-            cache[key] = image
+        # One step: the budget may drop the key from another thread.
+        cache[key] = cache.pop(key, image)
         render_budget.put(
             ("asset", self._uid, *key),
             image.width * image.height * image.bands + VIPS_IMAGE_OVERHEAD,
