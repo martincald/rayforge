@@ -3,11 +3,12 @@ changing only the rows that differ, making many new rows in idle
 slices, in order."""
 
 import time
+import weakref
 
 import pytest
 from gi.repository import GLib, Gtk
 
-from swiftcut.shared.util.idle_scheduler import INLINE_UNITS
+from swiftcut.shared.util.idle_scheduler import INLINE_UNITS, idle_scheduler
 from swiftcut.ui_gtk.doceditor.row_sync import RowSync, _stable
 
 pytestmark = pytest.mark.ui
@@ -116,3 +117,29 @@ def test_removing_most_rows_keeps_the_rows_kept():
     assert card.made == []
     assert sorted(card.removed) == sorted(set(keys) - {3, 7, 30})
     assert all(card.sync.rows[k] is before[k] for k in (3, 7, 30))
+
+
+def test_many_rows_taken_out_are_let_go_of_in_slices():
+    card = _Card()
+    keys = list(range(INLINE_UNITS * 4))
+    card.sync.sync(keys)
+    _settle()
+    gone = weakref.ref(card.sync.rows[keys[-1]])
+
+    card.sync.sync([])
+
+    assert card.shown() == [] and card.removed == keys
+    assert gone() is not None  # not yet: in idle slices
+    assert idle_scheduler.busy
+    _settle()
+    assert gone() is None
+
+
+def test_few_rows_taken_out_are_let_go_of_at_once():
+    card = _Card()
+    card.sync.sync(list("abcde"))
+    gone = weakref.ref(card.sync.rows["c"])
+
+    card.sync.sync(list("abde"))
+
+    assert gone() is None
