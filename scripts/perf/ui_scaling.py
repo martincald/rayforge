@@ -1619,6 +1619,60 @@ def ruida_encode(box):
     return run
 
 
+def job_sha256():
+    """The send path's bytes of a job of the document as it is now."""
+    done = threading.Event()
+    box = {}
+
+    def when_done(handle, error):
+        box["handle"] = handle
+        box["error"] = error
+        done.set()
+
+    on_main(lambda: editor.pipeline.generate_job_artifact(when_done))
+    if not done.wait(TIMEOUT_S):
+        raise TimeoutError("the job never became ready")
+    if box["error"]:
+        raise RuntimeError(f"job: {box['error']}")
+    return ruida_encode(box)()["rd_sha256"]
+
+
+def undo_job_bytes():
+    """
+    The job after delete-all then undo, and after group, ungroup and two
+    undos, is byte for byte the job before: an undo puts every item back
+    where it was. Raises when it is not.
+    """
+
+    def run():
+        before = job_sha256()
+        mark = history_depth()
+        select_everything()
+        timed_main(act("remove"))
+        settle_quietly()
+        timed_main(act("undo"))
+        settle_quietly()
+        after_delete = job_sha256()
+        select_everything()
+        timed_main(act("group"))
+        settle_quietly()
+        timed_main(act("ungroup"))
+        settle_quietly()
+        restore(mark)
+        deselect()
+        after_group = job_sha256()
+        result = {
+            "rd_sha256_before": before,
+            "rd_sha256_after_undo_delete": after_delete,
+            "rd_sha256_after_undo_group": after_group,
+        }
+        if not before == after_delete == after_group:
+            raise AssertionError(f"job bytes changed by undo: {result}")
+        return result
+
+    return run
+
+
 def preview():
     """The Preview toggle on, until the model exists and plays."""
     bar = win._time_estimate_overlay.preview_bar
@@ -1907,6 +1961,7 @@ def main():
     action("redo_delete", action_call("redo"))
     restore(mark)
     deselect()
+    action("undo_job_bytes", undo_job_bytes(), opt_in=True)
 
     path = Path(tempfile.mkdtemp(prefix="scaling-")) / "scaling.ryp"
     action("save_ryp", save_project(path))

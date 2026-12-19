@@ -78,6 +78,7 @@ ACTIONS = (
     "delete_all",
     "undo_delete",
     "redo_delete",
+    "undo_job_bytes",
     "save_ryp",
     "load_ryp",
     "auto_layout",
