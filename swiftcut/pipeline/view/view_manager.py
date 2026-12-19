@@ -95,6 +95,7 @@ class ViewManager:
         )
         self._pending_render_queue: list[tuple[str, str]] = []
         self._pending_render_lock = threading.Lock()
+        self._draining = False
 
         # Keys are (workpiece_uid, step_uid)
         self._source_artifact_handles: dict[
@@ -678,7 +679,24 @@ class ViewManager:
         )
 
     def _drain_pending_render_queue(self):
-        """Process queued render requests now that a slot is available."""
+        """
+        Process queued render requests now that a slot is available.
+
+        A request whose view is still valid frees its slot and drains
+        again at once. That nested call used to recurse once per queued
+        view, so a few hundred up-to-date views (an undo of a big edit)
+        ended in a RecursionError. The nested call now returns and the
+        loop already running takes the next request.
+        """
+        if self._draining:
+            return
+        self._draining = True
+        try:
+            self._drain_loop()
+        finally:
+            self._draining = False
+
+    def _drain_loop(self):
         while True:
             with self._pending_render_lock:
                 if not self._pending_render_queue:

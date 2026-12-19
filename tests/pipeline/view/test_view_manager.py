@@ -17,7 +17,11 @@ from swiftcut.pipeline.pipeline import Pipeline
 from swiftcut.pipeline.view.view_compute import (
     render_workpiece_view_in_process,
 )
-from swiftcut.pipeline.view.view_manager import ViewEntry, ViewManager
+from swiftcut.pipeline.view.view_manager import (
+    MAX_CONCURRENT_VIEW_RENDERS,
+    ViewEntry,
+    ViewManager,
+)
 
 
 @pytest.fixture
@@ -1284,3 +1288,27 @@ def test_get_view_handle(view_manager):
 def test_get_view_handle_missing(view_manager):
     result = view_manager.get_view_handle("nonexistent", "step_uid")
     assert result is None
+
+
+def test_draining_many_valid_queued_views_does_not_recurse(
+    view_manager, source_handle, context
+):
+    """
+    Each queued view that is still valid used to drain the queue from
+    inside its own request, one stack level per view: a few hundred of
+    them (an undo of a big edit) raised RecursionError in the main loop.
+    """
+    count = 3000
+    for i in range(count):
+        key = (f"wp{i}", "step")
+        view_manager._source_artifact_handles[key] = source_handle
+        view_manager._pending_render_queue.append(key)
+    view_manager._current_view_context = context
+    with patch.object(view_manager, "_is_view_stale", return_value=False):
+        view_manager._drain_pending_render_queue()
+
+    assert view_manager._pending_render_queue == []
+    view_manager._task_manager.run_thread.assert_not_called()
+    # every slot taken for a valid view was given back
+    for _ in range(MAX_CONCURRENT_VIEW_RENDERS):
+        assert view_manager._render_semaphore.acquire(blocking=False)
