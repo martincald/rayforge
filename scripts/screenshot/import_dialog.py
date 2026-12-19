@@ -62,7 +62,7 @@ def main():
     time.sleep(1.0)
 
     logger.info("Taking screenshot: import-dialog.png")
-    take_screenshot(target_to_filename(target))
+    take_screenshot(target_to_filename(target), window=dialog)
 
     time.sleep(0.25)
 

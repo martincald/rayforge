@@ -23,21 +23,30 @@ class TestSetZoomAndRebuildViewTransform:
     ):
         """
         For a 200x150mm world surface in an 800x600px widget at
-        zoom=1.0, pan=(0,0), the content layout is
-        (x=25.0, y=10.75, w=762.0, h=571.5) (from AxisRenderer margins),
-        giving scale_x = scale_y = 3.81 px/mm. The resulting matrix is
-        pinned literally here so a refactor cannot silently change the
-        composition order.
+        zoom=1.0, pan=(0,0), the matrix is pinned element by element
+        from the content layout of the AxisRenderer: scale_x and
+        scale_y px/mm on the diagonal (y flipped), the layout's origin
+        and height in the translation. The layout itself is not
+        pinned: its margins follow the font's label sizes (x=25.0 with
+        one font, 24.5 with another), so a literal 3.81 failed on any
+        machine whose font differs.
         """
         s = world_surface_factory()
+        content_x, content_y, content_w, content_h = (
+            s._axis_renderer.get_content_layout(800, 600)
+        )
+        scale_x = content_w / s.width_mm
+        scale_y = content_h / s._axis_renderer.get_effective_height()
+        # The 200x150 mm bed in 800x600 px fits by its width here.
+        assert 3.5 < scale_x < 3.9
 
         m = s.view_transform
-        assert m.get(0, 0) == pytest.approx(3.81)
+        assert m.get(0, 0) == pytest.approx(scale_x)
         assert m.get(0, 1) == pytest.approx(0.0)
-        assert m.get(0, 2) == pytest.approx(25.0)
+        assert m.get(0, 2) == pytest.approx(content_x)
         assert m.get(1, 0) == pytest.approx(0.0)
-        assert m.get(1, 1) == pytest.approx(-3.81)
-        assert m.get(1, 2) == pytest.approx(582.25)
+        assert m.get(1, 1) == pytest.approx(-scale_y)
+        assert m.get(1, 2) == pytest.approx(content_y + content_h)
         assert m.get(2, 0) == pytest.approx(0.0)
         assert m.get(2, 1) == pytest.approx(0.0)
         assert m.get(2, 2) == pytest.approx(1.0)

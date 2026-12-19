@@ -752,6 +752,18 @@ class ActionManager:
         self._update_dynamic_shortcuts()
 
         action_registry.changed.connect(self._on_action_registry_changed)
+        # The registry is global: a window that is gone (unrealized)
+        # must leave it, or every window ever made rebuilds its
+        # shortcuts on each change and a test run of many windows slows
+        # to a crawl. GTK4 emits no "destroy" for Window.destroy().
+        self.win.connect("unrealize", self._on_window_unrealized)
+        self.win.connect("realize", self._on_window_realized)
+
+    def _on_window_unrealized(self, _window):
+        action_registry.changed.disconnect(self._on_action_registry_changed)
+
+    def _on_window_realized(self, _window):
+        action_registry.changed.connect(self._on_action_registry_changed)
 
     def _on_action_registry_changed(self, sender):
         """Handle action registry changes by refreshing shortcuts."""

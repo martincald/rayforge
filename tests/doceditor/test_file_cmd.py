@@ -1570,6 +1570,17 @@ class TestImporterForRealFiles:
         cls, _ = file_cmd.get_importer_info(path, mime_type)
         assert cls is expected
 
+    def test_unknown_suffix_is_not_the_ruida_importer(self, file_cmd):
+        """
+        application/octet-stream is what Linux and macOS report for any
+        unknown suffix; it must not select the Ruida importer.
+        """
+        cls, features = file_cmd.get_importer_info(
+            Path("notes.xyz"), "application/octet-stream"
+        )
+        assert cls is None
+        assert features == set()
+
     def test_mime_type_decides_without_extension(self, file_cmd):
         cls, _ = file_cmd.get_importer_info(Path("drawing"), "image/svg+xml")
         assert cls is SvgImporter

@@ -207,7 +207,11 @@ class FileCmd:
         if not importer_cls:
             if not mime_type:
                 mime_type, _ = mimetypes.guess_type(file_path)
-            if mime_type:
+            # application/octet-stream says nothing about the file: a
+            # suffix no importer knows must not reach the Ruida importer
+            # through it (Linux reports it for any unknown suffix too).
+            generic = mime_type == "application/octet-stream"
+            if mime_type and not (generic and file_path.suffix):
                 importer_cls = importer_registry.get_by_mime_type(mime_type)
 
         if importer_cls:

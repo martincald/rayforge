@@ -38,6 +38,9 @@ _TALL_HOLE = 0.4
 # The room the bubble's arrow keeps from the bubble's ends: about half
 # its base, so it never hangs off a corner.
 _ARROW_ROOM = SPACE_GROUP
+# Where nothing draws a shadow (no compositing) the popup's surface is
+# still a pixel wider than its measure on each side.
+_POPUP_EDGE = 1
 
 # The width the bubble's text wraps at, in characters.
 _TEXT_WIDTH = 36
@@ -380,7 +383,12 @@ class TourBubble(Gtk.Popover):
         top = tip - popup_height if above else tip - shadow
 
         def popup(offset: int) -> Rect:
-            return (left + offset, top, popup_width, popup_height + shadow)
+            return (
+                left + offset - _POPUP_EDGE,
+                top,
+                popup_width + 2 * _POPUP_EDGE,
+                popup_height + shadow,
+            )
 
         # The drawn bubble stays a control's space inside the window;
         # its shadow may hang out, as the popup is a window of its own.
@@ -397,9 +405,11 @@ class TourBubble(Gtk.Popover):
             # To the control's near side, the side the hole's middle
             # is on.
             if clear[0] + clear[2] / 2 > anchor:
-                offset = math.floor(clear[0]) - left - popup_width
+                offset = (
+                    math.floor(clear[0]) - left - popup_width - _POPUP_EDGE
+                )
             else:
-                offset = math.ceil(clear[0] + clear[2]) - left
+                offset = math.ceil(clear[0] + clear[2]) - left + _POPUP_EDGE
         start, end = start + offset, end + offset
         if (
             start < SPACE_CONTROL

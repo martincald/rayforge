@@ -19,9 +19,9 @@ PAGE = "materials"
 def main():
     target = get_target(f"app-settings:{PAGE}")
     time.sleep(0.25)
-    open_app_settings(win, PAGE)
+    dialog = open_app_settings(win, PAGE)
     time.sleep(0.25)
-    take_screenshot(target_to_filename(target))
+    take_screenshot(target_to_filename(target), window=dialog)
     time.sleep(0.25)
     app.quit_idle()
 

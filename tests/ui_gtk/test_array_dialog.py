@@ -97,13 +97,14 @@ def test_apply_creates_copies_and_cleans_up(array_dialog_env):
     assert after == before + 6
     # The preview overlay is removed after the dialog closes.
     assert not _has_preview(surface)
-    # The original selection is selected together with the new copies.
+    # Like paste and duplicate: only the new copies are selected.
     selected_uids = {
         e.data.uid
         for e in surface.root.get_all_children_recursive()
         if e.selected and e.data is not None
     }
-    assert all(item.uid in selected_uids for item in items)
+    assert not any(item.uid in selected_uids for item in items)
+    assert len(selected_uids) == 6
 
 
 @pytest.mark.ui
