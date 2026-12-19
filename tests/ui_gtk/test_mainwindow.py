@@ -1347,6 +1347,40 @@ def test_a_switch_to_the_smaller_bed_flags_the_pieces_off_it(
 
 
 @pytest.mark.ui
+def test_a_machine_notice_is_dismissed_when_the_machine_changes(
+    bundled_machines, app_and_window
+):
+    """ "Last run on ilab-614; this is ilab-626." must not outlive the
+    machine it was about."""
+    _app, win = app_and_window
+    ilab_614, ilab_626 = bundled_machines
+    context = get_context()
+    _wait_for(_settled)
+    win.activate_action(
+        "win.select-machine", GLib.Variant.new_string(ilab_626.id)
+    )
+    _wait_for(lambda: context.config.machine is ilab_626 and _settled())
+    win._on_editor_notification(
+        None, "Last run on ilab-614; this is ilab-626.", persistent=True
+    )
+    process_events_for_duration(0.3)
+    stale = [
+        t for t in win._active_toasts if t.get_title().startswith("Last run")
+    ]
+    assert stale
+
+    win.activate_action(
+        "win.select-machine", GLib.Variant.new_string(ilab_614.id)
+    )
+    _wait_for(lambda: context.config.machine is ilab_614 and _settled())
+    process_events_for_duration(0.3)
+
+    assert not [
+        t for t in win._active_toasts if t.get_title().startswith("Last run")
+    ]
+
+
+@pytest.mark.ui
 def test_a_wide_project_opened_on_ilab_626_is_flagged(
     bundled_machines, app_and_window, tmp_path
 ):

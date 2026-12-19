@@ -1545,6 +1545,10 @@ class MainWindow(Adw.ApplicationWindow):
         machine_changed = config.machine is not previous_machine
 
         if machine_changed:
+            # Notices on screen were about the machine just left: the
+            # ones that still apply are sent again below.
+            for toast in list(self._active_toasts):
+                toast.dismiss()
             self._exit_job_preview()
             self._on_machine_signals_changed(config)
 
