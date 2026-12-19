@@ -30,6 +30,7 @@ file, fsync, rename. The snapshot is removed once the document is saved
 
 from __future__ import annotations
 
+import gc
 import json
 import logging
 import marshal
@@ -62,6 +63,9 @@ TICK_S = 5
 META_NAME = "recovery.json"
 #: Where a declined snapshot is kept, replacing the last declined one.
 DECLINED_NAME = "declined.ryp"
+#: Seconds the writer waits before it starts, so the main loop runs
+#: first (the writer competes with it for the interpreter lock).
+WRITER_DELAY_S = 0.02
 
 if sys.platform == "win32":
     import msvcrt
@@ -160,11 +164,15 @@ def encode(frozen: Any) -> str:
     return "".join(out)
 
 
-def capture(editor: DocEditor) -> tuple[Any, dict[str, Any], dict]:
+def capture(editor: DocEditor) -> tuple[Any, dict[str, Any]]:
     """
-    The main-thread step: the frozen document, what the offer shows,
-    and the document's dict, for the worker to drop (freeing it is
-    another 3 to 6 ms at 3000 shapes).
+    The main-thread step: the frozen document and what the offer shows.
+
+    The collector is off meanwhile and the document's dict is freed
+    before it is on again: the dict is a few hundred thousand young
+    objects at 3000 shapes, and a collection inside the step (15 ms
+    measured in the app) or right after it, with the dict still alive,
+    would stall the main thread on top of the step itself.
     """
     path = editor.file_path
     meta = {
@@ -172,8 +180,16 @@ def capture(editor: DocEditor) -> tuple[Any, dict[str, Any], dict]:
         "saved_at": time.time(),
         "version": __version__,
     }
-    data = editor.doc.to_dict()
-    return freeze(data), meta, data
+    enabled = gc.isenabled()
+    gc.disable()
+    try:
+        data = editor.doc.to_dict()
+        frozen = freeze(data)
+        del data
+    finally:
+        if enabled:
+            gc.enable()
+    return frozen, meta
 
 
 def _fsync_path(path: Path, directory: bool = False) -> None:
@@ -403,6 +419,7 @@ class Autosaver:
         self._jobs: queue.SimpleQueue = queue.SimpleQueue()
         self._idle = threading.Event()
         self._idle.set()
+        self._failed = False
         self._worker: threading.Thread | None = None
         self._history = editor.history_manager
         self._history.changed.connect(self._on_change)
@@ -429,6 +446,9 @@ class Autosaver:
 
     def tick(self) -> bool:
         """Takes a snapshot if one is due; True if it did."""
+        if self._failed and self._idle.is_set():
+            self._failed = False
+            self._on_change()
         if self._pending_since is None or self._editor.is_saved:
             return False
         if self._clock() - self._pending_since < self._interval:
@@ -440,7 +460,7 @@ class Autosaver:
 
     def snapshot_now(self) -> None:
         """Freezes the document here and writes it on the worker thread."""
-        frozen, meta, data = capture(self._editor)
+        frozen, meta = capture(self._editor)
         self._pending_since = None
         self._idle.clear()
         if self._worker is None or not self._worker.is_alive():
@@ -448,23 +468,24 @@ class Autosaver:
                 target=self._run, name="recovery-snapshot", daemon=True
             )
             self._worker.start()
-        self._jobs.put((frozen, meta, self._store.epoch, data))
+        self._jobs.put((frozen, meta, self._store.epoch))
 
     def _run(self) -> None:
         while True:
             job = self._jobs.get()
             if job is None:
                 return
-            frozen, meta, epoch, _data = job
-            del job, _data
+            time.sleep(WRITER_DELAY_S)
             try:
-                self._store.write(frozen, meta, epoch)
+                self._store.write(*job)
             except OSError as e:
+                self._failed = True
                 logger.warning(f"Could not write the recovery snapshot: {e}")
             except Exception:
+                self._failed = True
                 logger.exception("Recovery snapshot failed")
             finally:
-                del frozen
+                del job
                 self._idle.set()
 
     def wait(self, timeout: float = 10.0) -> None:

@@ -96,7 +96,7 @@ async def test_snapshot_main_thread_step_at_3000_shapes(big_editor):
         start = time.perf_counter()
         captured = recovery.capture(big_editor)
         times.append((time.perf_counter() - start) * 1000)
-        del captured  # the app drops it on the worker thread
+        del captured
     median = statistics.median(times)
     print(
         f"\ncapture at N={N}: median {median:.1f} ms, "
@@ -112,7 +112,7 @@ async def test_snapshot_write_does_not_hold_the_main_thread(
     store = recovery.RecoveryStore(tmp_path / "recovery")
     gaps = []
     for _ in range(3):
-        frozen, meta, _data = recovery.capture(big_editor)
+        frozen, meta = recovery.capture(big_editor)
         gaps.append(
             _longest_main_thread_gap(
                 lambda f=frozen, m=meta: store.write(f, m, store.epoch)

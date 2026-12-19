@@ -171,6 +171,36 @@ async def test_no_snapshot_while_the_document_is_saved(
     assert not store.snapshot_path.exists()
 
 
+@pytest.mark.asyncio
+async def test_a_failed_write_is_tried_again_after_the_interval(
+    doc_editor, saver, clock, monkeypatch
+):
+    store, autosaver = saver
+    real = store.write
+    calls = []
+
+    def fail_once(*args):
+        calls.append(clock[0])
+        if len(calls) == 1:
+            raise OSError("disk full")
+        return real(*args)
+
+    monkeypatch.setattr(store, "write", fail_once)
+    _add(doc_editor, "a")
+    clock[0] = 60.0
+    assert autosaver.tick()
+    autosaver.wait()
+    assert not store.snapshot_path.exists()
+
+    clock[0] = 61.0
+    assert not autosaver.tick()
+    clock[0] = 121.0
+    assert autosaver.tick()
+    autosaver.wait()
+    assert calls == [60.0, 121.0]
+    assert store.snapshot_path.exists()
+
+
 # --- atomic writes ----------------------------------------------------------
 
 
@@ -462,6 +492,19 @@ def test_a_dead_session_without_snapshot_is_cleaned_up(directory):
 
 
 # --- the snapshot's JSON ----------------------------------------------------
+
+ASSETS = sorted((ROOT / "tests" / "assets").glob("*.ryp"))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("ryp", ASSETS, ids=[p.name for p in ASSETS])
+async def test_the_snapshot_of_a_saved_project_is_the_same_project(
+    doc_editor, ryp
+):
+    assert doc_editor.file.load_project_from_path(ryp)
+    doc = doc_editor.doc
+    frozen, _meta = recovery.capture(doc_editor)
+    assert json.loads(recovery.encode(frozen)) == json.loads(project_json(doc))
 
 
 @pytest.mark.asyncio
