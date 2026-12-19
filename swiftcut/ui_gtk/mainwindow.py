@@ -100,7 +100,6 @@ from .tour.runner import TourRunner
 
 logger = logging.getLogger(__name__)
 
-
 # Canvas width, in px, at and below which the right sidebar collapses:
 # the sidebar would leave the canvas barely two thirds. Not
 # sp: libadwaita scales sp by dpi/96, which is 0.75 on macOS.
