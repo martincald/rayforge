@@ -1,6 +1,7 @@
 import logging
+from collections.abc import Callable
 from gettext import gettext as _
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING
 
 from gi.repository import Adw, Gdk, GLib, Gtk, Pango
 
@@ -78,6 +79,13 @@ class LayerChooser:
     def update(self, layers: list[Layer], current: set[str]):
         raise NotImplementedError
 
+    def has_focus(self, root: Gtk.Root) -> bool:
+        focus = root.get_focus()
+        return focus is not None and focus.is_ancestor(self.widget)
+
+    def focus(self, uid: str):
+        raise NotImplementedError
+
 
 def _layer_label(layer: Layer) -> Gtk.Label:
     label = Gtk.Label(label=layer.name)
@@ -146,6 +154,10 @@ class ChipChooser(LayerChooser):
             self.widget.append(button)
             self._buttons[layer.uid] = button
         self._layers = {la.uid: la for la in layers}
+
+    def focus(self, uid):
+        if button := self._buttons.get(uid):
+            button.grab_focus()
 
     def _on_clicked(self, button, uid):
         layer = self._layers.get(uid)
@@ -222,12 +234,17 @@ class LayerPropertyProvider(PropertyProvider):
         """One undo step, through the action the context menu uses."""
         if not self.items:
             return
+        # The move reselects, which empties and refills the panel and
+        # drops the focus: give it back to the chip, for the keyboard.
+        root = self.box.get_root()
+        had_focus = root is not None and self.chooser.has_focus(root)
         variant = GLib.Variant.new_string(layer.uid)
-        if self.box.activate_action("win.move-to-layer", variant):
-            return
-        self.editor.layer.move_items_to_layer(
-            self.items, layer, propagate=self.propagate
-        )
+        if not self.box.activate_action("win.move-to-layer", variant):
+            self.editor.layer.move_items_to_layer(
+                self.items, layer, propagate=self.propagate
+            )
+        if had_focus:
+            self.chooser.focus(layer.uid)
 
     # A rename, a colour, a new or removed layer, or the items moving by
     # other means: the chooser follows.
