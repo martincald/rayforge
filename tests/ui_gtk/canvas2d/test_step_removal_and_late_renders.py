@@ -166,9 +166,7 @@ def test_a_removed_step_lets_go_of_its_artifacts(scene):
     _iterate()
     for elem in elems:
         assert step.uid not in elem._artifact_cache
-        assert step.uid not in elem.data._view_cache.get(
-            "artifact_cache", {}
-        )
+        assert step.uid not in elem.data._view_cache.get("artifact_cache", {})
     gc.collect()
     assert [ref() for ref in refs] == [None, None, None]
 
@@ -236,3 +234,100 @@ def test_a_render_finishing_after_its_element_left_writes_nothing(scene):
         mine.get_stride() * mine.get_height()
     )
     _frame(s)
+
+
+def test_an_artifact_landing_after_its_step_left_is_not_kept(scene):
+    """
+    The artifact of a step is queued for the main loop; the step is
+    removed before it lands: it must not come back into the element's
+    and the model's caches (Codex review of these fixes).
+    """
+    layer, made, elems = _grouped_scene(scene, 1)
+    step = made[0]
+    layer.workflow.remove_step(step)
+    _iterate()
+    elem = elems[1]
+    late = _Artifact()
+    elem._on_source_artifact_ready_main_thread(step, elem.data, late)
+    assert step.uid not in elem._artifact_cache
+    assert step.uid not in elem.data._view_cache.get("artifact_cache", {})
+
+
+def test_an_artifact_landing_after_its_element_left_writes_nothing(scene):
+    """Queued before its element was replaced (regroup, undo): the old
+    element must not write the model's cache, which the new one owns."""
+    editor, s, make, context = scene
+    layer = editor.doc.active_layer
+    step = step_registry.get("ContourStep").create(context)
+    layer.workflow.add_step(step)
+    wp = make((20, 20))
+    layer.add_child(wp)
+    s.update_from_doc()
+    _iterate()
+    old = s.find_by_data(wp)
+    layer.remove_child(wp)
+    layer.add_child(wp)
+    s.update_from_doc()
+    new = s.find_by_data(wp)
+    mine = _surface(40)
+    new._apply_surface(mine)
+    old._on_source_artifact_ready_main_thread(step, wp, _Artifact())
+    assert wp._view_cache.get("surface") is mine
+    assert step.uid not in wp._view_cache.get("artifact_cache", {})
+
+
+def test_a_failed_view_render_is_asked_for_again_when_next_drawn(
+    scene, monkeypatch
+):
+    """
+    After a failed view render the element asks for its views again on
+    its next draw (its own request key held it back until the zoom or
+    the artifact changed); the failure itself queues no redraw.
+    """
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from swiftcut.pipeline.artifact import (
+        RenderContext,
+        WorkPieceArtifactHandle,
+    )
+
+    editor, s, make, _context = scene
+    wp = make((20, 20))
+    editor.doc.active_layer.add_child(wp)
+    s.update_from_doc()
+    _iterate()
+    elem = s.find_by_data(wp)
+    vm = elem.view_manager
+    vm._source_artifact_handles[(wp.uid, "st")] = WorkPieceArtifactHandle(
+        key="src",
+        handle_class_name="WorkPieceArtifactHandle",
+        artifact_type_name="WorkPieceArtifact",
+        is_scalable=True,
+        source_dimensions=(10, 10),
+        generation_size=(10, 10),
+        generation_id=0,
+    )
+    vm._current_view_context = RenderContext(
+        pixels_per_mm=(10.0, 10.0),
+        show_travel_moves=False,
+        margin_px=0,
+        color_set_dict={},
+    )
+    monkeypatch.setattr(vm, "_store", MagicMock())
+    run_thread = MagicMock()
+    monkeypatch.setattr(vm._task_manager, "run_thread", run_thread)
+    workflow = SimpleNamespace(steps=[SimpleNamespace(uid="st")])
+    elem._views_key = None
+    elem._ensure_views(workflow)
+    assert run_thread.call_count == 1
+    failed = MagicMock()
+    failed.get_status.return_value = "failed"
+    failed.result.side_effect = MemoryError("bitmap allocation failed")
+    draws = []
+    monkeypatch.setattr(s, "queue_draw_coalesced", lambda: draws.append(1))
+    run_thread.call_args.kwargs["when_done"](failed)
+    assert draws == [], "a failure queues no redraw (no loop)"
+    elem._ensure_views(workflow)
+    assert run_thread.call_count == 2
+    vm._source_artifact_handles.pop((wp.uid, "st"), None)

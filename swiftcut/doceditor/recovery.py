@@ -943,6 +943,7 @@ def restore(editor: DocEditor, store: RecoveryStore, cand: Candidate) -> bool:
         editor.set_file_path(None, recovered_name=path.name)
     else:
         editor.set_file_path(path)
+        editor.file_stamp = cand.file_stamp  # the one compared
     editor.mark_as_unsaved()
     store.adopt(cand)
     return True

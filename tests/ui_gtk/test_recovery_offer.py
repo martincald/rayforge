@@ -327,6 +327,43 @@ def test_the_offer_comes_back_when_save_as_is_dismissed(
     store.finish()
 
 
+def test_the_offer_comes_back_when_save_as_cannot_open(
+    win, tmp_path, monkeypatch
+):
+    """The Save As chooser fails to open (it will never answer): the
+    offer is made again, the restore is not left hanging."""
+    from swiftcut.ui_gtk.doceditor import file_dialogs
+
+    def cannot_open(*args, **kwargs):
+        raise RuntimeError("no file chooser")
+
+    monkeypatch.setattr(file_dialogs, "show_save_project_dialog", cannot_open)
+    directory = tmp_path / "recovery"
+    _dead_session_with(directory, None)
+    store, candidate = _claim(directory)
+    fresh = WorkPiece(name="fresh")
+    fresh.set_size(10, 10)
+    win.doc_editor.edit.add_items([fresh])
+    dialog = offer_recovery(win, store, candidate)
+    _iterate(0.3)
+    assert dialog is not None
+    dialog.emit("response", "restore")
+    dialog.force_close()
+    _iterate(0.4)
+    question = win.get_visible_dialog()
+    assert isinstance(question, Adw.AlertDialog)
+    question.emit("response", "save")
+    question.force_close()
+    _iterate(0.4)
+    again = win.get_visible_dialog()
+    assert isinstance(again, Adw.AlertDialog)
+    assert again.get_heading() == "Restore Unsaved Changes?"
+    again.emit("response", "discard")
+    again.force_close()
+    _iterate(0.3)
+    store.finish()
+
+
 def test_a_damaged_snapshot_does_not_block_startup(win, tmp_path):
     directory = tmp_path / "recovery"
     directory.mkdir()

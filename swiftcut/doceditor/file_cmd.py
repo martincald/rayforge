@@ -1543,12 +1543,19 @@ class FileCmd:
             raise
 
     def _build_project_doc(self, file_path: Path):
-        """Reads a .ryp project file and builds its document."""
+        """
+        Reads a .ryp project file and builds its document: (document,
+        the file's stamp as read, None if it changed while read).
+        """
         from ..core.doc import Doc
+        from .recovery import file_stamp
 
+        stamp = file_stamp(file_path)
         file_content = self._read_project_content(file_path)
+        if file_stamp(file_path) != stamp:
+            stamp = None
         doc_dict = json.loads(file_content)
-        return Doc.from_dict(doc_dict)
+        return Doc.from_dict(doc_dict), stamp
 
     def _load_project(self, file_path: Path, untitled, build):
         """
@@ -1564,10 +1571,13 @@ class FileCmd:
 
             from ..core.asset import UnknownAsset
 
-            new_doc = build()
+            new_doc, stamp = build()
 
             self._editor.set_doc(new_doc)
             self._editor.set_file_path(None if untitled else file_path)
+            if not untitled:
+                # The file as read: a save elsewhere since is not it.
+                self._editor.file_stamp = stamp
             self._editor.mark_as_saved()
             self._editor.doc.updated.send(self._editor.doc)
 

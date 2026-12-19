@@ -400,6 +400,10 @@ class Pipeline:
             # Queued before its workpiece (or step) left the document:
             # nothing would ever release a handle kept for it.
             return
+        layer = workpiece.layer
+        if layer is None or step.parent is not layer.workflow:
+            # Queued before its group moved to another layer: the same.
+            return
         source_dims = output.source_dimensions
         gen_size = workpiece.size if workpiece else (0.0, 0.0)
         artifact = WorkPieceArtifact(

@@ -630,6 +630,34 @@ async def test_a_snapshot_after_the_project_changed_has_no_path_either(
     second.finish()
 
 
+@pytest.mark.asyncio
+async def test_the_stamp_is_of_the_file_as_read(
+    doc_editor, tmp_path, monkeypatch
+):
+    """
+    A save elsewhere while the opened project's document builds (it
+    builds in the background, seconds at 3000 shapes): the stamp must
+    be the file read, not the newer one, or a restore would keep a path
+    whose file is not the document's.
+    """
+    plan = tmp_path / "plan.ryp"
+    _add(doc_editor, "saved")
+    assert doc_editor.file.save_project_to_path(plan)
+    read = recovery.file_stamp(plan)
+    real = Doc.from_dict
+
+    def built_while_saved_elsewhere(data):
+        doc = real(data)
+        _saved_elsewhere(plan)
+        return doc
+
+    monkeypatch.setattr(Doc, "from_dict", built_while_saved_elsewhere)
+    assert doc_editor.file.load_project_from_path(plan)
+    assert doc_editor.file_path == plan
+    assert recovery.file_stamp(plan) != read
+    assert doc_editor.file_stamp == read
+
+
 def test_a_snapshot_without_a_file_stamp_is_restored_without_a_path(
     doc_editor, directory, tmp_path
 ):

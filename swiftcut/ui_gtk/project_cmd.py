@@ -186,11 +186,17 @@ class ProjectCmd:
         if self._editor.file_path:
             initial_name = self._editor.file_path.name
 
-        file_dialogs.show_save_project_dialog(
-            self._win,
-            lambda d, r, u: self._on_save_project_response(d, r, u, then),
-            initial_name,
-        )
+        try:
+            file_dialogs.show_save_project_dialog(
+                self._win,
+                lambda d, r, u: self._on_save_project_response(d, r, u, then),
+                initial_name,
+            )
+        except Exception:
+            # It will never answer.
+            if then:
+                then(False)
+            raise
 
     def _on_save_project_response(self, dialog, result, user_data, then):
         """Callback for the save project dialog."""

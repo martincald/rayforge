@@ -346,6 +346,13 @@ async def test_a_group_moved_to_another_layer_gives_up_the_old_steps(
     store = context_initializer.artifact_store
     pipeline = Pipeline(doc, task_mgr, store, context_initializer.machine)
     views = ViewManager(pipeline, store, context_initializer.machine)
+    ctl = pipeline._intent_ctl
+    delivered = {}
+
+    def remember(sender, *, step, workpiece, output, generation_id):
+        delivered[(workpiece.uid, step.uid)] = (step, workpiece, output)
+
+    ctl.workpiece_artifact_ready.connect(remember)
     await _settle(pipeline, task_mgr)
     old = pipeline.get_artifact_handle(step_a.uid, wp.uid)
     assert old is not None
@@ -360,6 +367,12 @@ async def test_a_group_moved_to_another_layer_gives_up_the_old_steps(
     assert pipeline.get_artifact_handle(step_a.uid, wp.uid) is None
     assert (wp.uid, step_a.uid) not in views._source_artifact_handles
     assert old.key not in store._handles, "nobody holds the old artifact"
+    # The old layer's output, queued for the main thread before the
+    # move, lands after it: not kept by either.
+    st, w, output = delivered[(wp.uid, step_a.uid)]
+    ctl._reattach(f"workpiece:{w.uid}:{st.uid}", w, output)
+    assert pipeline.get_artifact_handle(step_a.uid, wp.uid) is None
+    assert (wp.uid, step_a.uid) not in views._source_artifact_handles
 
     doc.history_manager.undo()
     await _settle(pipeline, task_mgr)

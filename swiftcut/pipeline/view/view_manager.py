@@ -140,6 +140,10 @@ class ViewManager:
         # pixels per mm, source key). Asked again only when it changes or
         # the bitmap was dropped.
         self._view_wanted: dict[tuple[str, str], tuple] = {}
+        #: View renders that failed so far: the canvas asks for its
+        #: views again when it changes (a failed one renders again when
+        #: next drawn).
+        self.view_failures = 0
 
         # Throttling state keyed by the composite key (workpiece_uid, step_uid)
         self._pending_updates: dict[tuple[str, str], bool] = {}
@@ -545,17 +549,24 @@ class ViewManager:
 
         # Fast path: a workpiece still attached to this doc is in it
         # (O(depth)); only a detached one needs the full scan.
-        workpiece_exists = workpiece.doc is doc or any(
-            wp.uid == workpiece.uid for wp in doc.all_workpieces
+        live = (
+            workpiece
+            if workpiece.doc is doc
+            else next(
+                (wp for wp in doc.all_workpieces if wp.uid == workpiece.uid),
+                None,
+            )
         )
-        if not workpiece_exists:
+        if live is None:
             return
 
-        step_exists = any(
-            s.uid == step.uid
-            for layer in doc.layers
-            if layer.workflow
-            for s in layer.workflow.steps
+        # A step of the workpiece's own layer: an artifact queued before
+        # its group moved to another layer is not kept.
+        layer = live.layer
+        step_exists = (
+            layer is not None
+            and layer.workflow is not None
+            and any(s.uid == step.uid for s in layer.workflow.steps)
         )
         if not step_exists:
             return
@@ -787,6 +798,7 @@ class ViewManager:
                     logger.debug(f"[{key}] View render failed.")
                     entry.render_context = None
                     self._view_wanted.pop(composite_id, None)
+                    self.view_failures += 1
                 elif task.result() is not None:
                     bitmap, bbox_mm, workpiece_size_mm = task.result()
                     entry.bitmap = bitmap

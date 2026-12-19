@@ -1488,7 +1488,14 @@ class WorkPieceElement(CanvasElement):
             f"_on_source_artifact_ready_main_thread called for step "
             f"'{step.uid}'"
         )
-        if workpiece is not self.data:
+        layer = self.data.layer
+        if (
+            workpiece is not self.data
+            or self.canvas is None
+            or layer is None
+            or step.parent is not layer.workflow
+        ):
+            # Its element left the canvas, or the step its layer, meanwhile.
             return
 
         self._artifact_cache[step.uid] = artifact
@@ -1856,7 +1863,9 @@ class WorkPieceElement(CanvasElement):
         ones). Called when drawn: out of view, nothing is rendered.
         """
         ppm = self._views_ppm()
-        key = (self.view_manager.view_generation_id, self._artifact_epoch, ppm)
+        vm = self.view_manager
+        key = (vm.view_generation_id, self._artifact_epoch, ppm)
+        key += (vm.view_failures,)
         if self._views_key == key:
             return
         self._views_key = key
