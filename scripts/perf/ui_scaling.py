@@ -40,10 +40,12 @@ $PERF_STACKS=<file>: `kill -USR1 <app pid>` appends every thread's stack
 to it (faulthandler), to see where a frozen run stands.
 """
 
+import collections
 import faulthandler
 import hashlib
 import itertools
 import json
+import logging
 import mimetypes
 import os
 import signal
@@ -247,6 +249,16 @@ def _experiments():
 
             # e.g. switch0.0005: the interpreter's thread switch interval.
             sys.setswitchinterval(float(name[len("switch") :]))
+        if name.startswith("pool"):
+            # e.g. pool4: the canvas elements' render threads.
+            from concurrent.futures import ThreadPoolExecutor
+
+            from swiftcut.ui_gtk.canvas.element import CanvasElement
+
+            CanvasElement._executor = ThreadPoolExecutor(
+                max_workers=int(name[len("pool") :]),
+                thread_name_prefix="CanvasElementWorker",
+            )
     if "no_ops" in ex:
         from swiftcut.ui_gtk.canvas2d.elements.workpiece import (
             WorkPieceElement,
@@ -265,7 +277,36 @@ def _experiments():
         from swiftcut.shared.gcodeedit.highlighter import GcodeHighlighter
 
         GcodeHighlighter.highlight = lambda self, a, b: None
+    if "no_debug_file" in ex:
+        # The session log file without its DEBUG records.
+        for handler in logging.getLogger().handlers:
+            if isinstance(handler, logging.FileHandler):
+                handler.setLevel(logging.INFO)
 
+
+class LogCensus(logging.Handler):
+    """
+    $PERF_LOG_CENSUS=1: the log records of each action, by call site and
+    thread ("log_records" and "log_sites" in its record). The session
+    log writes and flushes every DEBUG record under one lock that the
+    render workers and the main thread share. A diagnosis aid.
+    """
+
+    def __init__(self):
+        super().__init__(logging.DEBUG)
+        self.sites = collections.Counter()
+
+    def emit(self, record):
+        thread = record.threadName.rstrip("0123456789_")
+        self.sites[
+            f"{Path(record.pathname).name}:{record.lineno} {thread}"
+        ] += 1
+
+
+log_census = None
+if os.environ.get("PERF_LOG_CENSUS") == "1":
+    log_census = LogCensus()
+    logging.getLogger().addHandler(log_census)
 
 _install_counters()
 _experiments()
@@ -324,12 +365,15 @@ class Sampler:
     every 10 ms (sys._current_frames) and appends JSON lines
     {t, action, stack: [outermost ... innermost "file:line func"]} to the
     file. The outermost frames are the GLib callback that was running.
+    The other threads' stacks ("others", innermost first) keep
+    $PERF_SAMPLER_DEPTH frames (default 4).
     """
 
     def __init__(self, path):
         self.f = open(path, "a", encoding="utf-8")  # noqa: SIM115
         self.current = None
         self.main_id = threading.main_thread().ident
+        self.depth = int(os.environ.get("PERF_SAMPLER_DEPTH", "4"))
         threading.Thread(target=self._run, daemon=True).start()
 
     def _run(self):
@@ -344,7 +388,7 @@ class Sampler:
                 if tid in (self.main_id, me):
                     continue
                 st = []
-                while f is not None and len(st) < 4:
+                while f is not None and len(st) < self.depth:
                     st.append(
                         f"{Path(f.f_code.co_filename).name}:{f.f_lineno} "
                         f"{f.f_code.co_name}"
@@ -903,6 +947,7 @@ def action(name, fn, always=False, opt_in=False):
     flush()
     depth0 = history_depth()
     counts0 = dict(_counts)
+    sites0 = dict(log_census.sites) if log_census else {}
     t0 = time.perf_counter()
     record = {}
     prof = None
@@ -970,6 +1015,12 @@ def action(name, fn, always=False, opt_in=False):
         for k, v in sorted(_counts.items())
         if v - counts0.get(k, 0)
     }
+    if log_census:
+        sites = collections.Counter(
+            {k: v - sites0.get(k, 0) for k, v in log_census.sites.items()}
+        )
+        record["log_records"] = sum(sites.values())
+        record["log_sites"] = sites.most_common(40)
     record["undo_delta"] = history_depth() - depth0
     record["undo_top"] = history_top()
     record["rss_peak_mb"] = read_status("VmHWM:")
