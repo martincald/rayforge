@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 import tracemalloc
 import weakref
 import zipfile
@@ -798,6 +799,28 @@ async def test_a_sliced_capture_is_the_whole_document(doc_editor):
     assert recovery.encode(frozen) == recovery.encode(
         recovery.freeze(doc.to_dict())
     )
+
+
+@pytest.mark.asyncio
+async def test_starting_over_counts_in_its_slice(doc_editor, monkeypatch):
+    """Letting go of the parts frozen before a change takes main-thread
+    time too: the slice that starts over includes it."""
+    doc = rich_document(50)
+    doc_editor.set_doc(doc)
+    sliced = recovery.SlicedCapture(doc_editor, budget_s=0.0)
+    assert not sliced.step()
+    real = sliced._start
+
+    def slow_start():
+        time.sleep(0.03)
+        real()
+
+    monkeypatch.setattr(sliced, "_start", slow_start)
+    _first_group(doc.layers[0]).children[0].name = "renamed"
+    assert not sliced.step()
+    assert sliced.restarts == 1
+    assert sliced.longest_slice_s >= 0.03
+    sliced.close()
 
 
 def _first_group(layer) -> Group:

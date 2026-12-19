@@ -118,12 +118,24 @@ async def test_snapshot_capture_slices(big_editor):
         assert sliced.restarts == 0
         longest.append(sliced.longest_slice_s * 1000)
         counts.append(sliced.slices)
+    # A change just before the last slice: the next one lets go of
+    # nearly all of it and starts over.
+    sliced = recovery.SlicedCapture(big_editor)
+    while sliced.slices < min(counts) - 1:
+        assert not sliced.step()
+    big_editor.doc.all_workpieces[0].name = "renamed"
+    while not sliced.step():
+        pass
+    assert sliced.restarts == 1 and sliced.complete
+    restarted = sliced.longest_slice_s * 1000
     print(
         f"\ncapture at N={n}: longest slice {[round(t, 1) for t in longest]}"
-        f" ms, slices {counts}; all at once {whole:.1f} ms"
+        f" ms, slices {counts}; all at once {whole:.1f} ms; starting over"
+        f" before the last slice: longest {restarted:.1f} ms"
     )
     assert statistics.median(longest) < 2 * recovery.SLICE_S * 1000
     assert max(longest) < LIMIT_MS
+    assert restarted < LIMIT_MS
 
 
 @pytest.mark.asyncio

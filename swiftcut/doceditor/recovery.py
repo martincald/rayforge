@@ -405,18 +405,19 @@ class SlicedCapture:
         """One slice; True once done (``result`` set) or given up."""
         if self.done:
             return True
-        if self._stale:
-            self.restarts += 1
-            if self.restarts > self._max_restarts:
-                self.abandoned = True
-                self.close()
-                return True
-            self._start()
         start = self._clock()
         deadline = start + self._budget
         enabled = gc.isenabled()
         gc.disable()
         try:
+            if self._stale:
+                # What was frozen before the change goes, in this slice.
+                self.restarts += 1
+                if self.restarts > self._max_restarts:
+                    self.abandoned = True
+                    self.close()
+                    return True
+                self._start()
             with reused_dicts(self._memo):
                 for _unit in self._units:
                     if self._clock() >= deadline:
