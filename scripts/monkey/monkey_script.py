@@ -894,11 +894,14 @@ def main():
         current.update(step=n, name="quit")
         log_file.write(json.dumps({"step": n, "action": "quit"}) + "\n")
         r = random.Random(SEED)
-        on_main(lambda: gio_action("quit"))
-        for _ in range(40):
-            time.sleep(0.25)
+        # The random answer may be Cancel: then quit again, as a person
+        # would, a few times.
+        for _round in range(6):
             try:
-                on_main(answer_dialogs, r)
+                on_main(lambda: gio_action("quit"))
+                for _ in range(20):
+                    time.sleep(0.25)
+                    on_main(answer_dialogs, r)
             except BaseException:  # noqa: BLE001
                 break
         # still here: the runner's timeout reports it
