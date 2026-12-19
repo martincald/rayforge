@@ -20,12 +20,15 @@ offer it.
 
 A snapshot is taken while the document has unsaved changes, at most
 every ``INTERVAL_S`` seconds. The main thread takes a frozen copy
-(``freeze``: the document's dict with every item marshalled to bytes;
-the dict alone is not a copy, it shares containers with the live
-document). A worker thread turns it into JSON item by item, so it never
-holds the interpreter lock for long, and writes it atomically: temp
-file, fsync, rename. The snapshot is removed once the document is saved
-(or replaced by a saved one) and at a clean exit.
+(``freeze``: the document's dict with every item that is not a plain
+str or number pickled; the dict alone is not a copy, it shares
+containers with the live document). A worker thread turns it into
+JSON item by item, so it never holds the interpreter lock for long,
+and writes it atomically: temp file, fsync, rename. The snapshot is
+removed once the document is saved (or replaced by a saved one) and
+at a clean exit. Starting a session and looking for dead ones happen
+under ``sessions.mutex``, so a session that has created its lock file
+but not locked it yet is never taken for a dead one.
 """
 
 from __future__ import annotations
@@ -33,7 +36,7 @@ from __future__ import annotations
 import gc
 import json
 import logging
-import marshal
+import math
 import os
 import pickle
 import queue
@@ -42,12 +45,14 @@ import threading
 import time
 import uuid
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .. import __version__
+from ..core.undo.command import Command
 from .file_cmd import write_project
 
 if TYPE_CHECKING:
@@ -66,6 +71,16 @@ DECLINED_NAME = "declined.ryp"
 #: Seconds the writer waits before it starts, so the main loop runs
 #: first (the writer competes with it for the interpreter lock).
 WRITER_DELAY_S = 0.02
+#: Held while a session starts or looks for dead ones, so a session
+#: between creating its lock file and locking it is never taken for
+#: a dead one. Not a ``.lock``: it belongs to no session.
+MUTEX_NAME = "sessions.mutex"
+#: Seconds to wait for that mutex before giving up.
+MUTEX_WAIT_S = 5.0
+#: Values that are kept as they are in a frozen copy (immutable).
+_PLAIN = frozenset({str, int, float, bool, type(None)})
+#: Longer strings are encoded in pieces of this many characters.
+_PIECE = 1 << 18
 
 if sys.platform == "win32":
     import msvcrt
@@ -88,6 +103,20 @@ else:
         return True
 
 
+@contextmanager
+def _mutex(directory: Path) -> Iterator[None]:
+    fd = os.open(directory / MUTEX_NAME, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        deadline = time.monotonic() + MUTEX_WAIT_S
+        while not _try_lock(fd):
+            if time.monotonic() > deadline:
+                raise OSError(f"{directory / MUTEX_NAME} stays locked")
+            time.sleep(0.01)
+        yield
+    finally:
+        os.close(fd)
+
+
 def recovery_dir() -> Path:
     """The recovery folder of this config directory (read at call time)."""
     from .. import config
@@ -104,36 +133,87 @@ def _is_branch(value: Any) -> bool:
     )
 
 
-class _Pickled(bytes):
-    """A frozen leaf marshal could not take (a type of its own)."""
-
-
 def freeze(value: Any) -> Any:
     """
-    A copy of a document dict that shares nothing with the document:
-    the same lists and node dicts, every other value marshalled to
-    bytes (pickled if marshal cannot). A document dict holds no bytes
-    (JSON has none), so bytes mark a frozen leaf.
+    A copy of a document dict that shares nothing mutable with the
+    document: the same lists and node dicts, plain strs and numbers as
+    they are, every other value pickled (numpy numbers stay numpy
+    numbers). A document dict holds no bytes (JSON has none), so bytes
+    mark a pickled value.
     """
+    if type(value) in _PLAIN:
+        return value
     if isinstance(value, list):
         return [freeze(v) for v in value]
     if _is_branch(value):
-        return {k: freeze(v) for k, v in value.items()}
-    try:
-        return marshal.dumps(value)
-    except ValueError:
-        return _Pickled(pickle.dumps(value, pickle.HIGHEST_PROTOCOL))
+        return {
+            k: _freeze_assets(v) if k == "assets" else freeze(v)
+            for k, v in value.items()
+        }
+    return pickle.dumps(value, pickle.HIGHEST_PROTOCOL)
 
 
-def _thaw(leaf: bytes) -> Any:
-    if isinstance(leaf, _Pickled):
-        return pickle.loads(leaf)
-    return marshal.loads(leaf)
+def _freeze_assets(assets: Any) -> Any:
+    """
+    The document's few assets one level deep, so an imported image's
+    base64 text is kept as it is, not copied by pickle.
+    """
+    if not isinstance(assets, list):
+        return freeze(assets)
+    return [
+        {k: freeze(v) for k, v in asset.items()}
+        if isinstance(asset, dict) and all(isinstance(k, str) for k in asset)
+        else freeze(asset)
+        for asset in assets
+    ]
+
+
+def _encode_str(text: str, out: list[str]) -> None:
+    if len(text) <= _PIECE:
+        out.append(json.dumps(text))
+        return
+    # An embedded image's text: one json.dumps would hold the
+    # interpreter lock for all of it.
+    out.append('"')
+    for start in range(0, len(text), _PIECE):
+        out.append(json.dumps(text[start : start + _PIECE])[1:-1])
+    out.append('"')
+
+
+def _encode_value(value: Any, out: list[str]) -> None:
+    """A pickled value, unpickled: as json.dumps, long strs in pieces."""
+    if isinstance(value, str):
+        _encode_str(value, out)
+    elif isinstance(value, list | tuple):
+        out.append("[")
+        for i, item in enumerate(value):
+            if i:
+                out.append(", ")
+            _encode_value(item, out)
+        out.append("]")
+    elif isinstance(value, dict) and all(type(k) is str for k in value):
+        out.append("{")
+        for i, (key, item) in enumerate(value.items()):
+            if i:
+                out.append(", ")
+            out.append(json.dumps(key))
+            out.append(": ")
+            _encode_value(item, out)
+        out.append("}")
+    else:
+        out.append(json.dumps(value))
 
 
 def _encode_into(node: Any, out: list[str]) -> None:
-    if isinstance(node, bytes):
-        out.append(json.dumps(_thaw(node)))
+    if isinstance(node, str):
+        _encode_str(node, out)
+    elif isinstance(node, bytes):
+        if len(node) <= _PIECE:  # so it holds no long str
+            out.append(json.dumps(pickle.loads(node)))
+        else:
+            _encode_value(pickle.loads(node), out)
+    elif type(node) in _PLAIN:
+        out.append(json.dumps(node))
     elif isinstance(node, list):
         out.append("[")
         for i, item in enumerate(node):
@@ -176,7 +256,7 @@ def capture(editor: DocEditor) -> tuple[Any, dict[str, Any]]:
     """
     path = editor.file_path
     meta = {
-        "file_path": str(path) if path else None,
+        "file_path": str(Path(path).absolute()) if path else None,
         "saved_at": time.time(),
         "version": __version__,
     }
@@ -225,8 +305,12 @@ def _read_meta(candidate: Candidate) -> None:
         file_path = meta["file_path"]
         if file_path is not None and not isinstance(file_path, str):
             raise TypeError("file_path")
+        saved_at = float(meta["saved_at"])
+        if not math.isfinite(saved_at):
+            raise ValueError(f"saved_at {saved_at}")
+        time.localtime(saved_at)  # the offer shows it
         candidate.file_path = file_path
-        candidate.saved_at = float(meta["saved_at"])
+        candidate.saved_at = saved_at
     except Exception as e:  # noqa: BLE001 - any damage is reported
         logger.warning(
             "Recovery snapshot %s is unreadable: %s", candidate.snapshot, e
@@ -247,16 +331,18 @@ class RecoveryStore:
         self._closed = False
         self._claimed: list[Candidate] = []
         directory.mkdir(parents=True, exist_ok=True)
-        fd = os.open(
-            self._lock_path, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600
-        )
-        if not _try_lock(fd):
-            os.close(fd)
-            raise OSError(f"Could not lock {self._lock_path}")
-        os.write(
-            fd,
-            json.dumps({"pid": os.getpid(), "started": time.time()}).encode(),
-        )
+        with _mutex(directory):
+            fd = os.open(
+                self._lock_path, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600
+            )
+            try:
+                if not _try_lock(fd):
+                    raise OSError(f"Could not lock {self._lock_path}")
+                started = {"pid": os.getpid(), "started": time.time()}
+                os.write(fd, json.dumps(started).encode())
+            except BaseException:
+                self._drop_lock(self.session, fd)
+                raise
         self._fd = fd
 
     @property
@@ -271,59 +357,63 @@ class RecoveryStore:
         without a snapshot are cleaned up; other dead sessions' snapshots
         wait for a later start.
         """
-        found: list[Candidate] = []
-        for lock_path in sorted(self.directory.glob("*.lock")):
-            session = lock_path.stem
-            if session == self.session:
-                continue
-            try:
-                fd = os.open(lock_path, os.O_RDWR)
-            except OSError:
-                continue
-            if not _try_lock(fd):
-                os.close(fd)
-                continue
-            self._remove_temps(session)
-            snapshot = self.directory / f"{session}.ryp"
-            if snapshot.exists():
-                found.append(Candidate(session, snapshot, fd))
-            else:
-                self._drop_lock(session, fd)
+        found: list[tuple[float, Candidate]] = []
+        with _mutex(self.directory):
+            for lock_path in sorted(self.directory.glob("*.lock")):
+                session = lock_path.stem
+                if session == self.session:
+                    continue
+                try:
+                    fd = os.open(lock_path, os.O_RDWR)
+                except OSError:
+                    continue
+                if not _try_lock(fd):
+                    os.close(fd)
+                    continue
+                self._remove_temps(session)
+                snapshot = self.directory / f"{session}.ryp"
+                try:
+                    mtime = snapshot.stat().st_mtime
+                except FileNotFoundError:
+                    self._drop_lock(session, fd)
+                    continue
+                except OSError:
+                    os.close(fd)  # for a later start
+                    continue
+                found.append((mtime, Candidate(session, snapshot, fd)))
+            self._remove_stray_temps()
         if not found:
             return None
-        found.sort(key=lambda c: c.snapshot.stat().st_mtime)
-        newest = found.pop()
-        for other in found:
+        found.sort(key=lambda item: item[0])
+        newest = found.pop()[1]
+        for _mtime, other in found:
             os.close(other.fd)
         _read_meta(newest)
         self._claimed.append(newest)
         return newest
 
+    # If one of these three cannot move the snapshot, the claim stays
+    # and is let go at exit: the next start finds the snapshot again.
+
     def adopt(self, candidate: Candidate) -> None:
         """A restored snapshot becomes this session's, until the next."""
-        try:
-            with self._lock:
-                self._epoch += 1
-                os.replace(candidate.snapshot, self.snapshot_path)
-        finally:
-            self._release(candidate)
+        with self._lock:
+            self._epoch += 1
+            os.replace(candidate.snapshot, self.snapshot_path)
+        self._release(candidate)
 
     def decline(self, candidate: Candidate) -> None:
         """Not offered again; the last declined snapshot is kept aside."""
-        try:
-            os.replace(candidate.snapshot, self.directory / DECLINED_NAME)
-        finally:
-            self._release(candidate)
+        os.replace(candidate.snapshot, self.directory / DECLINED_NAME)
+        self._release(candidate)
 
     def set_aside(self, candidate: Candidate) -> Path:
         """A snapshot that cannot be read is kept as .corrupt."""
         kept = candidate.snapshot.with_name(
             candidate.snapshot.name + ".corrupt"
         )
-        try:
-            os.replace(candidate.snapshot, kept)
-        finally:
-            self._release(candidate)
+        os.replace(candidate.snapshot, kept)
+        self._release(candidate)
         return kept
 
     def write(self, frozen: Any, meta: dict[str, Any], epoch: int) -> bool:
@@ -332,6 +422,8 @@ class RecoveryStore:
         the snapshot was removed since ``epoch`` was read: the document
         was saved, so this write is obsolete.
         """
+        if self._closed:
+            return False
         text = encode(frozen)
         tmp = (
             self.directory
@@ -357,6 +449,11 @@ class RecoveryStore:
             pass
         return True
 
+    def invalidate(self) -> None:
+        """A write started before this is dropped."""
+        with self._lock:
+            self._epoch += 1
+
     def discard(self) -> None:
         """The document was saved: the snapshot is obsolete."""
         with self._lock:
@@ -365,15 +462,17 @@ class RecoveryStore:
 
     def finish(self) -> None:
         """A clean exit: this session's files go; a claim is let go."""
-        with self._lock:
-            self._closed = True
-            self._epoch += 1
-            self.snapshot_path.unlink(missing_ok=True)
-        self._remove_temps(self.session)
-        for candidate in list(self._claimed):
-            os.close(candidate.fd)
-        self._claimed.clear()
-        self._drop_lock(self.session, self._fd)
+        try:
+            with self._lock:
+                self._closed = True
+                self._epoch += 1
+                self.snapshot_path.unlink(missing_ok=True)
+        finally:
+            self._remove_temps(self.session)
+            for candidate in self._claimed:
+                os.close(candidate.fd)
+            self._claimed.clear()
+            self._drop_lock(self.session, self._fd)
 
     def _release(self, candidate: Candidate) -> None:
         if candidate in self._claimed:
@@ -393,6 +492,29 @@ class RecoveryStore:
                 tmp.unlink()
             except OSError:
                 pass
+
+    def _remove_stray_temps(self) -> None:
+        """Temp files of sessions that are gone (a writer cut off at exit)."""
+        for tmp in self.directory.glob("*.ryp.*.tmp"):
+            session = tmp.name.split(".ryp.", 1)[0]
+            if not (self.directory / f"{session}.lock").exists():
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
+
+
+class _NeverSaved(Command):
+    """
+    A checkpoint no undo or redo reaches: a restored document was never
+    saved as it is now, nor as it was before any change since.
+    """
+
+    def execute(self) -> None:
+        pass
+
+    def undo(self) -> None:
+        pass
 
 
 class Autosaver:
@@ -420,6 +542,7 @@ class Autosaver:
         self._idle = threading.Event()
         self._idle.set()
         self._failed = False
+        self._discard_failed = False
         self._worker: threading.Thread | None = None
         self._history = editor.history_manager
         self._history.changed.connect(self._on_change)
@@ -434,18 +557,33 @@ class Autosaver:
     def _on_saved_state(self, sender) -> None:
         if self._editor.is_saved:
             self._pending_since = None
-            self._store.discard()
+            self._discard()
         else:
             self._on_change()
 
+    def _discard(self) -> None:
+        # Called from the save: a file that cannot go must not fail it.
+        try:
+            self._store.discard()
+            self._discard_failed = False
+        except OSError as e:
+            self._discard_failed = True
+            logger.warning(f"Could not remove the recovery snapshot: {e}")
+
     def _on_document_changed(self, sender) -> None:
+        self._store.invalidate()
         self._history.changed.disconnect(self._on_change)
         self._history = self._editor.history_manager
         self._history.changed.connect(self._on_change)
         self._on_change()
 
     def tick(self) -> bool:
-        """Takes a snapshot if one is due; True if it did."""
+        """
+        Takes a snapshot if one is due; True if it did. Raises nothing
+        (it runs in a GLib timer, which an exception would remove).
+        """
+        if self._discard_failed and self._editor.is_saved:
+            self._discard()
         if self._failed and self._idle.is_set():
             self._failed = False
             self._on_change()
@@ -455,7 +593,13 @@ class Autosaver:
             return False
         if not self._idle.is_set():
             return False
-        self.snapshot_now()
+        try:
+            self.snapshot_now()
+        except Exception:
+            logger.exception("Could not take the recovery snapshot")
+            self._pending_since = self._clock()
+            self._idle.set()
+            return False
         return True
 
     def snapshot_now(self) -> None:
@@ -514,5 +658,9 @@ def restore(editor: DocEditor, store: RecoveryStore, cand: Candidate) -> bool:
         return False
     editor.set_file_path(Path(cand.file_path) if cand.file_path else None)
     editor.mark_as_unsaved()
+    # mark_as_unsaved takes the current state as the checkpoint, so an
+    # edit and its undo would mark the restored work saved; the history
+    # has no public way to say "never saved".
+    editor.history_manager._checkpoint = _NeverSaved()
     store.adopt(cand)
     return True
