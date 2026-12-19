@@ -103,6 +103,43 @@ class TestPipelineArtifacts:
         await asyncio.to_thread(task_mgr.wait_until_settled, 5000)
 
     @pytest.mark.asyncio
+    async def test_a_removed_workpiece_gives_up_its_artifact(
+        self,
+        doc,
+        real_workpiece,
+        task_mgr,
+        context_initializer,
+        contour_step_class,
+    ):
+        """
+        Deleting a part used to leave its artifact in the store for the
+        rest of the session; import, delete, import grew the process by
+        every part ever imported (monkey batch A, 66-83 GB).
+        """
+        layer = self._setup_doc_with_workpiece(doc, real_workpiece)
+        step = contour_step_class.create(context_initializer)
+        layer.workflow.add_step(step)
+        store = context_initializer.artifact_store
+        pipeline = Pipeline(doc, task_mgr, store, context_initializer.machine)
+        deadline = asyncio.get_running_loop().time() + 10.0
+        while (
+            pipeline.is_busy and asyncio.get_running_loop().time() < deadline
+        ):
+            await asyncio.sleep(0.05)
+        handle = pipeline.get_artifact_handle(step.uid, real_workpiece.uid)
+        assert handle is not None
+        assert handle.key in store._handles
+
+        layer.remove_child(real_workpiece)
+        await asyncio.sleep(0.2)
+
+        assert (
+            pipeline.get_artifact_handle(step.uid, real_workpiece.uid) is None
+        )
+        assert handle.key not in store._handles
+        await asyncio.to_thread(task_mgr.wait_until_settled, 5000)
+
+    @pytest.mark.asyncio
     async def test_get_artifact(
         self,
         doc,
