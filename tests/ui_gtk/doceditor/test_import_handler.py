@@ -299,6 +299,8 @@ def test_oversize_dialog_answers_scale_or_cancel(response, scale):
     """The dialog offers Scale to fit and Cancel; closing it cancels.
     It returns at once and answers on the response."""
     answers = []
+    # Dialogs other tests left open are not this one.
+    before = _message_dialogs()
     import_handler.ask_scale_to_fit(
         None,
         Path("big.svg"),
@@ -306,7 +308,7 @@ def test_oversize_dialog_answers_scale_or_cancel(response, scale):
         (1400.0, 900.0),
         answers.append,
     )
-    (dialog,) = _message_dialogs()
+    (dialog,) = [d for d in _message_dialogs() if d not in before]
     try:
         assert answers == []
         assert dialog.has_response("scale")
