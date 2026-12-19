@@ -105,6 +105,16 @@ class DocItemPropertiesWidget(Gtk.Box):
         config = get_context().config
         config.changed.connect(self._on_config_changed)
         self._connect_machine_signals()
+        self.editor.document_changed.connect(self._on_document_changed)
+
+    def _on_document_changed(self, sender=None, **kwargs):
+        """
+        File > New and Open: no provider keeps the old document's items
+        (a hidden provider kept the last ones, and the old document
+        with them, alive).
+        """
+        for provider in self.providers:
+            provider.items = []
 
     def _connect_machine_signals(self):
         """Connect to machine signals to update UI when WCS changes."""

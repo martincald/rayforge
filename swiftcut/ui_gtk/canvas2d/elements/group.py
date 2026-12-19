@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Iterator
 from typing import TYPE_CHECKING, Optional, cast
 
 from gi.repository import GLib
@@ -6,6 +7,7 @@ from raygeo.geo import Matrix
 
 from ....core.group import Group
 from ....core.workpiece import WorkPiece
+from ....shared.util.memory import defer
 from ...canvas import ShrinkWrapGroup
 from .workpiece import WorkPieceElement
 
@@ -15,6 +17,58 @@ if TYPE_CHECKING:
 
 
 logger = logging.getLogger(__name__)
+
+
+def remove_children(element: "CanvasElement", late: bool = False) -> None:
+    """
+    Tears down the children of an element that leaves the canvas for
+    good. Each child holds signal connections of its own, and a
+    WorkPieceElement an ops-cache registry entry: left in place, they
+    kept the shapes of a removed layer or group, their models and
+    their buffers alive for the rest of the session.
+
+    late (of_another_document, asked before the element leaves the
+    canvas): its document is gone (File > New, Open), and the children
+    are torn down in idle slices: thousands of them held the swap for
+    a quarter of a second, and nothing of an old document comes back.
+    A layer or group removed from the document on screen can come back
+    by undo, with new elements registered under the same workpiece
+    uids, which a late teardown would unregister: those go now.
+    """
+    children = element.children[:]
+    element.children.clear()
+    if late:
+        defer(_remove_each(children))
+        return
+    for child in children:
+        child.remove()
+
+
+def of_another_document(element: "CanvasElement") -> bool:
+    """
+    Whether the element's model is in a document other than the one its
+    canvas shows (the canvas after a document swap), with no workpiece
+    of the new one: a project opened again brings its workpiece uids
+    back, and a late teardown would unregister the new copy's ops-cache
+    entries (keyed by uid). Those go now.
+    """
+    model = getattr(element, "data", None)
+    doc = getattr(model, "doc", None)
+    canvas = element.canvas
+    new_doc = getattr(canvas, "doc", None)
+    if doc is None or canvas is None or doc is new_doc:
+        return False
+    if new_doc is None or not hasattr(model, "all_workpieces"):
+        return True
+    mine = {wp.uid for wp in model.all_workpieces}
+    return not any(wp.uid in mine for wp in new_doc.all_workpieces)
+
+
+def _remove_each(children: list) -> Iterator[None]:
+    while children:
+        children.pop().remove()
+        if len(children) % 100 == 0:
+            yield
 
 
 class GroupElement(ShrinkWrapGroup):
@@ -66,7 +120,9 @@ class GroupElement(ShrinkWrapGroup):
         self.data.transform_changed.disconnect(self._on_transform_changed)
         self.data.descendant_added.disconnect(self.sync_with_model)
         self.data.descendant_removed.disconnect(self.sync_with_model)
+        late = of_another_document(self)
         super().remove()
+        remove_children(self, late)
 
     def set_ops_visibility(self, step_uid: str, visible: bool):
         """

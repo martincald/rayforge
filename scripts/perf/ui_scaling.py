@@ -1376,6 +1376,14 @@ def zoom_sweep():
     return run
 
 
+def _memory_module():
+    try:
+        from swiftcut.shared.util import memory
+    except ImportError:  # a tree without it
+        return None
+    return memory
+
+
 def file_new():
     """
     File > New (the unsaved work dropped, as "Don't Save" does), then
@@ -1394,6 +1402,8 @@ def file_new():
             "rss_tree_mb_after_new": rss_tree_mb(),
             "fresh_rss_mb": fresh,
             "after_over_fresh": after / fresh if fresh else None,
+            # What the app's release after the swap found and took.
+            "release": dict(getattr(_memory_module(), "last_release", {})),
         }
 
     return run

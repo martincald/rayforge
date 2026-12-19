@@ -39,6 +39,7 @@ from ..pipeline.encoder import MachineCodeOpMap
 from ..pipeline.job_preview import JobPreviewModel
 from ..pipeline.pipeline import NoVisibleStepsError
 from ..shared.tasker import task_mgr
+from ..shared.util.memory import release_document
 from ..shared.util.time_format import format_hours_to_hm
 from . import window_geometry
 from .about import AboutDialog
@@ -1316,6 +1317,7 @@ class MainWindow(Adw.ApplicationWindow):
         Handles when a new document is set on the DocEditor.
         Reconnects signal handlers to the new document and updates the UI.
         """
+        old_doc = self._old_doc
         self._exit_job_preview()
         # The old document's estimate; the new one sends its own.
         self._time_estimate_overlay.set_estimated_time(None)
@@ -1353,8 +1355,10 @@ class MainWindow(Adw.ApplicationWindow):
         # Update child views to point to the new document
         self.bottom_panel.set_doc(new_doc)
 
-        # Initialize new document
-        self._initialize_document()
+        # No default step here: the step commands used to hold the
+        # first document, so this added nothing to a new or opened one;
+        # now that they follow the editor it would change what Open
+        # cuts. Startup still adds it.
 
         # Check for missing step types and show dialog if needed
         missing_types = new_doc.missing_step_types
@@ -1376,6 +1380,10 @@ class MainWindow(Adw.ApplicationWindow):
                 elements=self.surface.get_selected_elements(),
                 active_element=None,
             )
+
+        # Nothing holds the old document now: taken apart, freed and
+        # its pages handed back, once the new one is on screen.
+        release_document(old_doc if old_doc is not new_doc else None)
 
     def _on_editor_notification(
         self,

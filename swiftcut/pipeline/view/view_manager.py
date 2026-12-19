@@ -8,9 +8,9 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, cast
 
 import numpy as np
-from blinker import Signal
 
 from ...shared.util.render_budget import budget
+from ...shared.util.signals import SenderSignal
 from ..artifact import (
     BaseArtifactHandle,
     WorkPieceArtifact,
@@ -146,10 +146,11 @@ class ViewManager:
         self._last_update_time: dict[tuple[str, str], float] = {}
         self._throttle_timers: dict[tuple[str, str], threading.Timer] = {}
 
-        self.view_artifact_created = Signal()
-        self.view_artifact_updated = Signal()
-        self.generation_finished = Signal()
-        self.source_artifact_ready = Signal()
+        # One receiver per shape, connected for its shape alone.
+        self.view_artifact_created = SenderSignal()
+        self.view_artifact_updated = SenderSignal()
+        self.generation_finished = SenderSignal()
+        self.source_artifact_ready = SenderSignal()
 
         self._connect_pipeline_signals()
 

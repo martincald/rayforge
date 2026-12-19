@@ -1,4 +1,5 @@
 import logging
+import weakref
 from collections.abc import Callable
 from gettext import gettext as _
 from typing import TYPE_CHECKING
@@ -153,7 +154,10 @@ class ChipChooser(LayerChooser):
             button.connect("clicked", self._on_clicked, layer.uid)
             self.widget.append(button)
             self._buttons[layer.uid] = button
-        self._layers = {la.uid: la for la in layers}
+        # Weakly: the chips outlive File > New, the old layers must not.
+        self._layers = weakref.WeakValueDictionary(
+            (la.uid, la) for la in layers
+        )
 
     def focus(self, uid):
         if button := self._buttons.get(uid):
@@ -249,9 +253,10 @@ class LayerPropertyProvider(PropertyProvider):
     # A rename, a colour, a new or removed layer, or the items moving by
     # other means: the chooser follows.
     def _watch(self, doc):
-        if doc is self._doc:
+        if self._doc is not None and doc is self._doc():
             return
-        self._doc = doc
+        # Weakly: the panel outlives File > New, the document must not.
+        self._doc = weakref.ref(doc)
         doc.descendant_added.connect(self._on_doc_changed)
         doc.descendant_removed.connect(self._on_doc_changed)
         doc.descendant_updated.connect(self._on_doc_changed)

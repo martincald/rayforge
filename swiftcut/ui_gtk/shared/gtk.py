@@ -1,8 +1,9 @@
 import logging
+from collections.abc import Iterator
 from gettext import gettext as _
 from typing import cast
 
-from gi.repository import Gdk, Gtk
+from gi.repository import Gdk, GObject, Gtk
 
 from ...image.registry import FileFilter
 from ...shared.util.once import once_per_object
@@ -91,6 +92,48 @@ def _forward_scroll_to_ancestor(
         lower = adj.get_lower()
         upper = adj.get_upper() - adj.get_page_size()
         adj.set_value(max(lower, min(adj.get_value() + delta * step, upper)))
+
+
+def release_tree_steps(widget: Gtk.Widget) -> Iterator[None]:
+    """
+    Lets go of a widget subtree dropped for good, as GTK 3's destroy
+    did: every widget of it loses its event controllers and its signal
+    handlers. Yields every few widgets (memory.defer runs it in idle
+    slices: a layer column of thousands of rows is tens of thousands
+    of widgets).
+
+    A handler that is a method of a widget of the subtree, connected
+    on a child or on a controller, is a cycle through C that Python's
+    collector cannot see: left alone, the subtree and everything its
+    widgets refer to (rows, their document) live on for the session.
+    Unlike disposing, this leaves the widgets parented and whole.
+    """
+    stack = [widget]
+    del widget
+    n = 0
+    while stack:
+        w = stack.pop()
+        controllers = w.observe_controllers()
+        for i in reversed(range(controllers.get_n_items())):
+            controller = controllers.get_item(i)
+            if isinstance(controller, Gtk.EventController):
+                w.remove_controller(controller)
+                GObject.signal_handlers_destroy(controller)
+        GObject.signal_handlers_destroy(w)
+        child = w.get_first_child()
+        while child is not None:
+            stack.append(child)
+            child = child.get_next_sibling()
+        del w, controllers, child
+        n += 1
+        if n % 200 == 0:
+            yield
+
+
+def release_tree(widget: Gtk.Widget) -> None:
+    """release_tree_steps, at once."""
+    for _step in release_tree_steps(widget):
+        pass
 
 
 def get_active_monitor() -> Gdk.Monitor | None:

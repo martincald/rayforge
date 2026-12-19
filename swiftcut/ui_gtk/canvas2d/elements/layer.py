@@ -9,7 +9,7 @@ from ....core.stock import StockItem
 from ....core.workpiece import WorkPiece
 from ...canvas.element import CanvasElement
 from ...canvas.hittest import STROKE_HIT_DISTANCE
-from .group import GroupElement
+from .group import GroupElement, of_another_document, remove_children
 from .step import StepElement
 from .stock import StockElement
 from .workpiece import WorkPieceElement
@@ -50,11 +50,13 @@ class LayerElement(CanvasElement):
         self.sync_with_model(self.data)
 
     def remove(self):
-        """Disconnects signals before removing the element."""
+        """Disconnects signals and tears down the children."""
         self.data.updated.disconnect(self.sync_with_model)
         self.data.descendant_added.disconnect(self.sync_with_model)
         self.data.descendant_removed.disconnect(self.sync_with_model)
+        late = of_another_document(self)
         super().remove()
+        remove_children(self, late)
 
     def set_size(self, width: float, height: float):
         """Sets the size and propagates it to child StepElements."""

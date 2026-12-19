@@ -137,6 +137,53 @@ def scan_log(text: str):
     return findings
 
 
+def read_scope(out: Path):
+    """memory.peak (MB) and memory.events of the seed's scope, as the
+    wrapper left them, or None without --memory-max."""
+    path = out / "scope-memory.txt"
+    if not path.exists():
+        return None
+    fields = {}
+    for line in path.read_text().splitlines():
+        k, _, v = line.partition(" ")
+        if v.strip().isdigit():
+            fields[k] = int(v)
+    peak = fields.get("peak")
+    return {
+        "memory_max": fields.get("limit"),
+        "memory_peak_mb": round(peak / 2**20) if peak is not None else None,
+        "oom": fields.get("oom", 0),
+        "oom_kill": fields.get("oom_kill", 0),
+    }
+
+
+# Runs in the scope, around the app: when it ends, for any reason (an
+# OOM kill too, with OOMPolicy=continue; the runner's SIGTERM to the
+# process group at the end of a run, which the wrapper outlives), writes
+# the scope's memory.peak and memory.events before the scope is gone.
+SCOPE_WRAPPER = r"""
+"$@" & pid=$!
+trap 'kill -TERM $pid 2>/dev/null' TERM INT
+wait $pid; rc=$?
+while kill -0 $pid 2>/dev/null; do wait $pid; rc=$?; done
+cg=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)
+{ echo "limit $(cat "$cg/memory.max")"; echo "peak $(cat "$cg/memory.peak")"
+  cat "$cg/memory.events"; } > "$MONKEY_OUT/scope-memory.txt"
+exit $rc
+"""
+
+
+def scope_cmd(seed, limit):
+    """systemd-run --user --scope with MemoryMax=limit and no swap."""
+    unit = f"monkey-seed{seed}-{os.getpid()}-{time.monotonic_ns()}"
+    props = [f"MemoryMax={limit}", "MemorySwapMax=0", "OOMPolicy=continue"]
+    return [
+        *("systemd-run", "--user", "--scope", "-q", f"--unit={unit}"),
+        *(arg for prop in props for arg in ("-p", prop)),
+        *("sh", "-c", SCOPE_WRAPPER, "sh"),
+    ]
+
+
 def run_seed(seed, args):
     stamp = time.strftime("%H%M%S")
     out = Path(args.out) / f"seed{seed}-{stamp}"
@@ -169,6 +216,10 @@ def run_seed(seed, args):
         env["MONKEY_ONLY"] = args.only
     if args.replay:
         env["MONKEY_REPLAY"] = str(args.replay)
+    if args.profile:
+        env["MONKEY_PROFILE"] = args.profile
+    if args.memory_max:
+        env["MONKEY_SCOPE"] = "1"
     sim = None
     if args.sim:
         sim = subprocess.Popen(
@@ -195,7 +246,9 @@ def run_seed(seed, args):
             args.gdb, "-batch", "-ex", "handle SIGUSR1 nostop noprint",
             "-ex", "run", "-ex", "thread apply all bt 25", "--args",
         ]
+    scope = scope_cmd(seed, args.memory_max) if args.memory_max else []
     cmd = [
+        *scope,
         str(ROOT / "scripts" / "with_xvfb.sh"),
         *gdb,
         PYTHON,
@@ -252,6 +305,16 @@ def run_seed(seed, args):
     if crash.exists() and crash.stat().st_size:
         findings.append({"kind": "crash",
                          "text": crash.read_text()[:6000]})
+    scope = read_scope(out)
+    if scope and scope["oom_kill"]:
+        findings.append(
+            {
+                "kind": "oom-kill",
+                "text": f"killed by the memory scope (MemoryMax="
+                f"{args.memory_max}): peak {scope['memory_peak_mb']} MB, "
+                f"{scope['oom_kill']} OOM kill(s)",
+            }
+        )
     if not completed:
         findings.append(
             {"kind": "no-done", "text": f"the run did not finish: {status}"}
@@ -275,6 +338,7 @@ def run_seed(seed, args):
                 "steps": steps_done,
                 "hours": hours,
                 "status": status,
+                "scope": scope,
                 "options": {
                     "steps": args.steps,
                     "sim": bool(args.sim),
@@ -282,6 +346,8 @@ def run_seed(seed, args):
                     "threads": bool(getattr(args, "threads", True)),
                     "only": args.only,
                     "corrupt": args.corrupt,
+                    "profile": args.profile,
+                    "memory_max": args.memory_max,
                 },
                 "findings": findings,
             },
@@ -294,6 +360,8 @@ def run_seed(seed, args):
         "hours": round(hours, 3),
         "status": status,
         "findings": len(findings),
+        "memory_peak_mb": scope["memory_peak_mb"] if scope else None,
+        "oom_kill": scope["oom_kill"] if scope else None,
         "out": str(out),
     }
 
@@ -343,6 +411,20 @@ def main():
         help="damage a config file first, e.g. config.yaml:garbage "
         "(kinds: delete empty truncated garbage list scalar wrongtypes "
         "unreadable directory)",
+    )
+    ap.add_argument(
+        "--memory-max",
+        metavar="SIZE",
+        help="run each seed in a systemd user scope with this MemoryMax "
+        "(e.g. 4G) and no swap: an OOM kill is a finding; result.json has "
+        "the scope's memory.peak and oom_kill count",
+    )
+    ap.add_argument(
+        "--profile",
+        choices=("zoom",),
+        help="zoom: zoom-heavy (deepest zoom and pans, imports of up to "
+        "3000 shapes, big groups ungrouped) on documents of up to 3000 "
+        "shapes",
     )
     ap.add_argument("--only", help="comma list: restrict the actions")
     ap.add_argument("--replay", help="actions.jsonl to replay")

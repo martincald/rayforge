@@ -55,6 +55,10 @@ def main():
         cmd += ["--corrupt", spec]
     if options.get("threads") is False:
         cmd.append("--no-threads")
+    if options.get("profile"):
+        cmd += ["--profile", options["profile"]]
+    if options.get("memory_max"):
+        cmd += ["--memory-max", options["memory_max"]]
     print(" ".join(cmd), flush=True)
     return subprocess.call(cmd)
 

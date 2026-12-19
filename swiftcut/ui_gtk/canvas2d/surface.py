@@ -500,6 +500,12 @@ class WorkSurface(WorldSurface):
 
     def _on_document_changed(self, sender, **kwargs):
         """Reconnect all doc signals when a new doc is loaded."""
+        # The old document's shapes leave with it: a selection of them
+        # (the multi-selection group, the active element) kept them,
+        # and the whole old document, alive.
+        self.unselect_all()
+        self._active_elem = None
+        self._selection_group = None
         self._editing_group = None
         self._disconnect_doc_signals()
         self._connect_doc_signals()

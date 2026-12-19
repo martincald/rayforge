@@ -7,7 +7,9 @@ from gi.repository import Gdk, Gtk
 
 from ...core.doc import Doc
 from ...core.layer import Layer
+from ...shared.util.memory import defer
 from ..layout import COMPACT_SPACE_CONTROL, COMPACT_SPACE_GROUP, icon_button
+from ..shared.gtk import release_tree_steps
 from .groups_column import GroupsColumn
 from .layer_column import _LAYER_UID_PREFIX, LayerColumn
 
@@ -99,6 +101,7 @@ class LayersTab(Gtk.Box):
             return
         self._disconnect_signals()
         self.doc = doc
+        self._selected_items = []
         self._connect_signals()
         self.groups_column.set_doc(doc)
         self._rebuild()
@@ -135,6 +138,11 @@ class LayersTab(Gtk.Box):
             # GTK 4 never calls do_destroy, and a column left connected
             # to its layer stays alive and keeps rebuilding its rows.
             col.do_destroy()
+            # Its handlers are its own methods (a cycle through C):
+            # the column, its rows and its document lived on. Released
+            # in idle slices: thousands of rows are tens of thousands
+            # of widgets.
+            defer(release_tree_steps(col))
         self._columns.clear()
 
         can_delete = len(list(self.doc.layers)) > 1

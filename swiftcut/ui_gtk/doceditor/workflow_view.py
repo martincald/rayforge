@@ -10,6 +10,7 @@ from ...core.workflow import Workflow
 from ..layout import ROW_MIN_HEIGHT_COMPACT
 from ..shared.draglist import DragListBox
 from ..shared.expander import ExpanderWithButton
+from ..shared.gtk import release_tree
 from ..shared.popover_menu import PopoverMenu
 from .step_box import StepBox
 from .step_settings.dialog import StepSettingsDialog
@@ -130,7 +131,12 @@ class WorkflowView(ExpanderWithButton):
             return
 
         # If the list structure has changed, rebuild it completely.
+        old_rows = list(self.draglist)
         self.draglist.remove_all()
+        # A step box's handlers are its own methods (a cycle
+        # through C): the old rows and their document lived on.
+        for old_row in old_rows:
+            release_tree(old_row)
         for seq, step in enumerate(self.workflow, start=1):
             row = Gtk.ListBoxRow()
             row.data = step  # type: ignore # Store model for reordering
