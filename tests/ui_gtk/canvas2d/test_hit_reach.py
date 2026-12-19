@@ -48,6 +48,7 @@ def grid(ui_context_initializer, ui_task_mgr):
         editor.doc.active_layer.add_child(wp)
         pieces.append(wp)
     s.update_from_doc()
+    s.finish_elements()  # a hundred elements are made in idle slices
     yield s, pieces
     editor.cleanup()
 

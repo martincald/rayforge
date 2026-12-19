@@ -1,6 +1,7 @@
 import logging
 import math
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, cast
 
 import cairo
@@ -23,6 +24,7 @@ from ...machine.models.machine import Machine, StartCorner
 from ...machine.models.machine_panel import MachinePanel
 from ...pipeline.artifact import RenderContext
 from ...shared.units.formatter import get_preferred_unit_factor
+from ...shared.util.idle_scheduler import idle_scheduler
 from ..canvas import CanvasElement, WorldSurface
 from ..canvas.multiselect import MultiSelectionGroup
 from ..canvas.overlays import render_selection_frame
@@ -36,7 +38,7 @@ from .elements.axis_extent_frame import (
 from .elements.dot import DotElement
 from .elements.group import GroupElement
 from .elements.job_preview import JobPreviewElement
-from .elements.layer import LayerElement
+from .elements.layer import CANVAS_TAG, LayerElement
 from .elements.nogo_zone import NogoZoneElement
 from .elements.start_corner import StartCornerElement
 from .elements.stock import StockElement
@@ -105,6 +107,12 @@ class WorkSurface(WorldSurface):
         # The group edited inside, in edit-in-group mode (see
         # enter_group_edit).
         self._editing_group: ItemGroup | None = None
+        # While layers make elements in idle slices: the uids selected
+        # as their elements come (see select_items), and the redraws
+        # asked for inside a slice (see coalesced_draws).
+        self._pending_selection: set[str] | None = None
+        self._draws_coalesced = 0
+        self._draw_wanted = False
 
         # Click-to-zero mode state
         self._click_to_zero_mode = False
@@ -390,6 +398,7 @@ class WorkSurface(WorldSurface):
         """
         Handles right-clicks. Shows the standard WorkSurface context menu.
         """
+        self.finish_elements()
         if self._click_to_zero_mode and n_press == 1:
             self.click_to_zero_cancelled.send(self)
             return
@@ -501,6 +510,7 @@ class WorkSurface(WorldSurface):
     def _on_document_changed(self, sender, **kwargs):
         """Reconnect all doc signals when a new doc is loaded."""
         self._editing_group = None
+        self._pending_selection = None
         self._disconnect_doc_signals()
         self._connect_doc_signals()
         self._update_pipeline_view_context()
@@ -691,6 +701,7 @@ class WorkSurface(WorldSurface):
         and handle double-click editing.
         """
         logger.debug("WorkSurface.on_button_press fired")
+        self.finish_elements()
 
         # Handle click-to-zero mode
         if (
@@ -1622,6 +1633,7 @@ class WorkSurface(WorldSurface):
         state: Gdk.ModifierType,
     ) -> bool:
         """Handles key press events for the work surface."""
+        self.finish_selection()
         if self._test_cut_pick_mode and keyval == Gdk.KEY_Escape:
             self.test_cut_pick_cancelled.send(self)
             return True
@@ -1824,6 +1836,7 @@ class WorkSurface(WorldSurface):
         """
         if self.edit_context and self.edit_context.handle_edit_select_all():
             return
+        self.finish_elements()
         self.leave_group_edit()
         for elem in self.root.get_all_children_recursive():
             if isinstance(elem.data, DocItem) and elem.selectable:
@@ -1857,7 +1870,94 @@ class WorkSurface(WorldSurface):
         for elem in self._selection_units(chosen):
             elem.selected = True
 
+        if idle_scheduler.pending(CANVAS_TAG):
+            # Some elements are still being made: each is selected as it
+            # comes, and the selection is reported once they all are.
+            self._pending_selection = uids_to_select
+            return
         self._finalize_selection_state()
+
+    def unselect_all(self):
+        """Deselects everything, also what was to be selected later."""
+        self._pending_selection = None
+        super().unselect_all()
+
+    def adopt_pending_selection(self, elem: CanvasElement):
+        """
+        A layer made elem in an idle slice: it and its children are
+        selected if select_items asked for their items meanwhile.
+        """
+        uids = self._pending_selection
+        if not uids:
+            return
+        for e in (elem, *elem.get_all_children_recursive()):
+            if (
+                e.selectable
+                and isinstance(e.data, DocItem)
+                and e.data.uid in uids
+            ):
+                e.selected = True
+
+    def layer_commit_ended(self, layer_elem: LayerElement):
+        """
+        A layer has made all its elements (or stopped): once no layer
+        is making any, the selection asked for meanwhile is complete.
+        """
+        if self._pending_selection is None:
+            return
+        if idle_scheduler.pending(CANVAS_TAG, ignore=layer_elem):
+            return
+        self._apply_pending_selection()
+
+    def _apply_pending_selection(self):
+        self._pending_selection = None
+        selected = set(self.get_selected_elements())
+        for elem in self._selection_units(selected):
+            elem.selected = True
+        self._finalize_selection_state()
+
+    def finish_elements(self):
+        """
+        Makes every element still to be made, now: for what needs them
+        all (a hit test, select all). Then the selection is complete.
+        """
+        idle_scheduler.flush(CANVAS_TAG)
+        if self._pending_selection is not None:
+            self._apply_pending_selection()
+
+    def finish_selection(self):
+        """
+        Completes a selection still waiting for its elements, now: for
+        a user action on the selection (a key, a menu action).
+        """
+        if self._pending_selection is not None:
+            self.finish_elements()
+
+    def queue_draw(self):
+        """
+        Redraws the canvas. Inside coalesced_draws the redraws asked for
+        are served by one coalesced draw at its end.
+        """
+        if self._draws_coalesced:
+            self._draw_wanted = True
+            return
+        super().queue_draw()
+
+    @contextmanager
+    def coalesced_draws(self) -> Iterator[None]:
+        """
+        For a layer's idle slice that adds elements: every frame draws
+        all elements, so the slice's redraws (one per element added)
+        are one coalesced draw, like background results.
+        """
+        self._draws_coalesced += 1
+        try:
+            yield
+        finally:
+            self._draws_coalesced -= 1
+            if not self._draws_coalesced and self._draw_wanted:
+                self._draw_wanted = False
+                self.queue_draw_coalesced()
 
     @property
     def editing_group(self) -> ItemGroup | None:

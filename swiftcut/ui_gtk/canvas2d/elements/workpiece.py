@@ -205,6 +205,25 @@ class WorkPieceElement(CanvasElement):
 
         self._update_editable_state()
 
+        # Pull-on-create: an element made after the pipeline delivered
+        # (the canvas makes many in idle slices) takes the source
+        # artifacts the view manager holds, as _on_source_artifact_ready
+        # stores them. Views need nothing: a new element's composite is
+        # dirty and draw() loads each step's bitmap from the manager.
+        layer = self.data.layer
+        if layer and layer.workflow:
+            handles = self.view_manager._source_artifact_handles
+            pulled = False
+            for step in layer.workflow.steps:
+                handle = handles.get((self.data.uid, step.uid))
+                if handle is not None:
+                    self._artifact_cache[step.uid] = cast(
+                        WorkPieceArtifact, self.view_manager.store.get(handle)
+                    )
+                    pulled = True
+            if pulled:
+                self._update_model_view_cache()
+
     def _hydrate_from_cache(self) -> bool:
         """
         Restores visual state from the persistent model cache if available.
