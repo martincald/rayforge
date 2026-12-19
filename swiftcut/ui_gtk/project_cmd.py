@@ -163,29 +163,38 @@ class ProjectCmd:
             file_dialogs.log_dialog_error(e, "Error opening file")
             return
 
-    def on_save_project(self, action, param):
-        """Action handler for saving the current project."""
+    def on_save_project(self, action, param, then=None):
+        """
+        Action handler for saving the current project. then(success),
+        if given, runs once the save is done or given up (untitled:
+        after the Save As dialog).
+        """
         file_path = self._editor.file_path
         if file_path:
             success = self._editor.file.save_project_to_path(file_path)
             if success:
                 self._win.on_doc_changed(self._editor.doc)
                 self.add_to_recent_manager(file_path)
+            if then:
+                then(success)
         else:
-            self.on_save_project_as(action, param)
+            self.on_save_project_as(action, param, then)
 
-    def on_save_project_as(self, action, param):
+    def on_save_project_as(self, action, param, then=None):
         """Action handler for saving the project with a new name."""
         initial_name = None
         if self._editor.file_path:
             initial_name = self._editor.file_path.name
 
         file_dialogs.show_save_project_dialog(
-            self._win, self._on_save_project_response, initial_name
+            self._win,
+            lambda d, r, u: self._on_save_project_response(d, r, u, then),
+            initial_name,
         )
 
-    def _on_save_project_response(self, dialog, result, user_data):
+    def _on_save_project_response(self, dialog, result, user_data, then):
         """Callback for the save project dialog."""
+        success = False
         try:
             file = dialog.save_finish(result)
             if not file:
@@ -199,6 +208,9 @@ class ProjectCmd:
         except GLib.Error as e:
             file_dialogs.log_dialog_error(e, "Error saving file")
             return
+        finally:
+            if then:
+                then(success)
 
     def load_project(self, file_path: Path):
         """

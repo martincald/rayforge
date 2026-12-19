@@ -229,6 +229,104 @@ def test_restore_over_unsaved_work_asks_about_it_first(win, tmp_path):
     store.finish()
 
 
+class _SaveAs:
+    """Stands in for the Save As dialog: answers when told to."""
+
+    def __init__(self, monkeypatch):
+        from swiftcut.ui_gtk.doceditor import file_dialogs
+
+        self.answer = None
+        monkeypatch.setattr(
+            file_dialogs, "show_save_project_dialog", self._show
+        )
+
+    def _show(self, win, callback, initial_name=None):
+        self.answer = callback
+
+    def save_to(self, path: Path):
+        from gi.repository import Gio
+
+        class Dialog:
+            def save_finish(self, _result):
+                return Gio.File.new_for_path(str(path))
+
+        assert self.answer is not None, "Save As was not asked"
+        self.answer(Dialog(), None, None)
+
+    def dismiss(self):
+        class Dialog:
+            def save_finish(self, _result):
+                raise GLib.Error.new_literal(
+                    Gtk.dialog_error_quark(),
+                    "Dismissed by user",
+                    int(Gtk.DialogError.DISMISSED),
+                )
+
+        assert self.answer is not None, "Save As was not asked"
+        self.answer(Dialog(), None, None)
+
+
+def _restore_over_untitled_work(win, tmp_path, monkeypatch):
+    directory = tmp_path / "recovery"
+    _dead_session_with(directory, None)
+    store, candidate = _claim(directory)
+    fresh = WorkPiece(name="fresh")
+    fresh.set_size(10, 10)
+    win.doc_editor.edit.add_items([fresh])
+    save_as = _SaveAs(monkeypatch)
+    dialog = offer_recovery(win, store, candidate)
+    _iterate(0.3)
+    assert dialog is not None
+    dialog.emit("response", "restore")
+    dialog.force_close()
+    _iterate(0.4)
+    question = win.get_visible_dialog()
+    assert isinstance(question, Adw.AlertDialog)
+    assert question.get_heading() == "Unsaved Changes"
+    question.emit("response", "save")
+    question.force_close()
+    _iterate(0.4)
+    return store, save_as
+
+
+def test_restore_goes_on_once_save_as_saved_the_untitled_work(
+    win, tmp_path, monkeypatch
+):
+    """
+    Codex finding 7: Restore, then Save in the unsaved-changes question,
+    on an untitled document: the save waits for the Save As dialog, and
+    the restore asked for was dropped. It goes on once the work is
+    saved.
+    """
+    store, save_as = _restore_over_untitled_work(win, tmp_path, monkeypatch)
+    assert _names(win) == {"fresh"}, "nothing replaced before the save"
+    kept = tmp_path / "kept.ryp"
+    save_as.save_to(kept)
+    _iterate(0.5)
+    assert kept.exists()
+    assert _names(win) == {"rescued"}
+    assert not win.doc_editor.is_saved
+    assert store.snapshot_path.exists(), "adopted as this session's"
+    store.finish()
+
+
+def test_the_offer_comes_back_when_save_as_is_dismissed(
+    win, tmp_path, monkeypatch
+):
+    """Save As dismissed: nothing is lost, the offer is made again."""
+    store, save_as = _restore_over_untitled_work(win, tmp_path, monkeypatch)
+    save_as.dismiss()
+    _iterate(0.5)
+    assert _names(win) == {"fresh"}
+    again = win.get_visible_dialog()
+    assert isinstance(again, Adw.AlertDialog)
+    assert again.get_heading() == "Restore Unsaved Changes?"
+    again.emit("response", "discard")
+    again.force_close()
+    _iterate(0.3)
+    store.finish()
+
+
 def test_a_damaged_snapshot_does_not_block_startup(win, tmp_path):
     directory = tmp_path / "recovery"
     directory.mkdir()
