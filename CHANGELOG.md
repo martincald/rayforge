@@ -5,6 +5,52 @@ All notable changes to Rayforge will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.4.0
+
+### Added
+
+- Opens Illustrator `.ai` files saved with "Create PDF Compatible File",
+  at their real size and with their layers. Also new: SVGZ, HPGL `.plt`,
+  GIF, TIFF and WebP files, and SVG files that start with a DOCTYPE.
+- Copies keep their groups: paste, duplicate and Array give each copy of
+  a group its own group.
+- Layer chips in Item Properties: click a layer's chip to move the
+  selected shapes there; one undo puts them back.
+- Crash recovery: after a crash, SwiftCut offers once to bring back the
+  unsaved work.
+
+### Changed
+
+- Much faster with many shapes. With 3000 shapes, nudging, hiding a
+  layer and importing take seconds instead of a minute or more, and
+  group, ungroup and delete no longer freeze the window.
+- Far less memory with big drawings, also at maximum zoom.
+- Faster USB reconnect: SwiftCut looks for the laser's USB cable every
+  second instead of every five seconds.
+
+### Fixed
+
+- Sturdier with damaged files: a broken, missing or unknown file now
+  gets a message instead of failing silently, and a damaged settings
+  file no longer stops SwiftCut from starting (it is kept as a
+  `.corrupt` copy).
+
+### Known issues
+
+- Holding an arrow key to move thousands of shapes is still slow.
+- Memory is not fully given back after File > New, and it can creep up
+  in long sessions.
+- Hidden layers are still cut. To leave a layer out, switch off its
+  steps.
+- A job bigger than the bed only gets a warning; it is still sent.
+- `.eps`, `.ps` and older `.ai` files without the PDF option cannot be
+  opened: save them as PDF-compatible `.ai` or as SVG.
+- Nothing in 0.4.0 has been tried on a Mac yet: the speed and memory
+  numbers come from Linux. Illustrator import was tested with made-up
+  sample files only, not yet with a file from the lab's Illustrator.
+- The installer and the app are not signed: Santa has to allow them,
+  as before.
+
 ## 0.2.0
 
 ### Added
