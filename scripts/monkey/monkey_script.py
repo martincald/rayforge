@@ -760,8 +760,26 @@ def run_step(step, name):
         on_main(fn, r)
     except BaseException:  # noqa: BLE001
         finding("exception", traceback.format_exc())
+    try:
+        counts = on_main(
+            lambda: (
+                len(editor.pipeline.artifact_store._artifacts),
+                len(editor.doc.all_workpieces),
+            )
+        )
+    except BaseException:  # noqa: BLE001
+        counts = (-1, -1)
     log_file.write(
-        json.dumps({"step": step, "after": name, "rss_mb": rss_mb()}) + "\n"
+        json.dumps(
+            {
+                "step": step,
+                "after": name,
+                "rss_mb": rss_mb(),
+                "store": counts[0],
+                "workpieces": counts[1],
+            }
+        )
+        + "\n"
     )
     try:
         on_main(lambda: memory_diagnosis(step, name))

@@ -140,6 +140,36 @@ class TestPipelineArtifacts:
         await asyncio.to_thread(task_mgr.wait_until_settled, 5000)
 
     @pytest.mark.asyncio
+    async def test_replacing_the_document_gives_up_the_artifacts(
+        self,
+        doc,
+        real_workpiece,
+        task_mgr,
+        context_initializer,
+        contour_step_class,
+    ):
+        """File > New or Open swaps the document: its parts' artifacts
+        went on filling the store (monkey seeds 11-13)."""
+        layer = self._setup_doc_with_workpiece(doc, real_workpiece)
+        step = contour_step_class.create(context_initializer)
+        layer.workflow.add_step(step)
+        store = context_initializer.artifact_store
+        pipeline = Pipeline(doc, task_mgr, store, context_initializer.machine)
+        deadline = asyncio.get_running_loop().time() + 10.0
+        while (
+            pipeline.is_busy and asyncio.get_running_loop().time() < deadline
+        ):
+            await asyncio.sleep(0.05)
+        handle = pipeline.get_artifact_handle(step.uid, real_workpiece.uid)
+        assert handle is not None and handle.key in store._handles
+
+        pipeline.doc = Doc()
+        await asyncio.sleep(0.2)
+
+        assert handle.key not in store._handles
+        await asyncio.to_thread(task_mgr.wait_until_settled, 5000)
+
+    @pytest.mark.asyncio
     async def test_get_artifact(
         self,
         doc,

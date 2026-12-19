@@ -176,7 +176,7 @@ class Pipeline:
         self._doc = new_doc
         if new_doc is not None:
             new_doc.descendant_removed.connect(self._on_descendant_removed)
-        self._wp_handles.clear()
+        self._release_all_handles()
         self._last_job_handle = None
         self._last_aggregate_output = None
         self._intent_ctl.set_doc(new_doc)
@@ -300,6 +300,11 @@ class Pipeline:
             k for k in self._wp_handles if k[0] in gone_wp or k[1] in gone_step
         ]:
             self._store.release(self._wp_handles.pop(key))
+
+    def _release_all_handles(self) -> None:
+        for handle in list(self._wp_handles.values()):
+            self._store.release(handle)
+        self._wp_handles.clear()
 
     def _release_handles_not_in_doc(self) -> None:
         doc = self._doc
