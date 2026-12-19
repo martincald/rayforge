@@ -51,13 +51,17 @@ class TabHandleElement(CanvasElement):
 
     def on_attached(self):
         """Lifecycle hook called when added to the canvas."""
-        assert self.canvas
+        if self.canvas is None:
+            # Added under an element that is not on a canvas (yet): the
+            # parent's own attach calls this again once it is.
+            return
         self.canvas.move_begin.connect(self._on_drag_begin)
         self.canvas.move_end.connect(self._on_drag_end)
 
     def on_detached(self):
         """Lifecycle hook called before being removed from the canvas."""
-        assert self.canvas
+        if self.canvas is None:
+            return
         self.canvas.move_begin.disconnect(self._on_drag_begin)
         self.canvas.move_end.disconnect(self._on_drag_end)
 
