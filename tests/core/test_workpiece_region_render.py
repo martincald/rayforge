@@ -288,4 +288,5 @@ def test_the_measure_sees_a_whole_render():
         check=False,
     )
     assert proc.returncode == 0, proc.stderr[-2000:]
-    assert int(proc.stdout.strip().splitlines()[-1]) > 150
+    added_mb = int(proc.stdout.strip().splitlines()[-1])
+    assert added_mb > 150, f"a whole render measured {added_mb} MB"

@@ -473,8 +473,10 @@ async def test_a_reconnect_storm_leaves_no_leaked_sockets_or_tasks(
 
     await asyncio.sleep(0.5)
     assert not driver.is_connected
-    assert fds() - base_fds <= 4, "sockets leaked across reconnects"
-    assert len(asyncio.all_tasks()) - base_tasks <= 4, "tasks leaked"
+    leaked_fds = fds() - base_fds
+    assert leaked_fds <= 4, f"{leaked_fds} sockets leaked across reconnects"
+    leaked_tasks = len(asyncio.all_tasks()) - base_tasks
+    assert leaked_tasks <= 4, f"{leaked_tasks} tasks leaked"
 
 
 @pytest.mark.asyncio

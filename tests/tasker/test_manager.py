@@ -772,7 +772,7 @@ class TestWaitUntilSettled:
         result = manager.wait_until_settled(500)  # 0.5 second timeout
         elapsed = time.time() - start_time
 
-        assert result is False
+        assert result is False, f"settled after {elapsed:.2f} s"
         # Should have waited at least the timeout duration (allowing a
         # tiny margin for floating point errors)
         assert elapsed >= 0.49
@@ -801,7 +801,7 @@ class TestWaitUntilSettled:
         result = manager.wait_until_settled(500)
         elapsed = time.monotonic() - start_time
 
-        assert result is False
+        assert result is False, f"settled after {elapsed:.2f} s"
         assert elapsed < 1.5
         manager.cancel_task("slow_polls")
 
