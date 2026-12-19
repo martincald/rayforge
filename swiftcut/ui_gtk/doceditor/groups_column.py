@@ -227,7 +227,7 @@ class GroupsColumn(Gtk.Box):
         history says so, or at the next idle call for a batch outside
         the history.
         """
-        if self.doc._batch_depth:
+        if self.doc.in_batch:
             if not self._sync_due:
                 self._sync_due = True
                 idle_scheduler.call_soon(self._sync_due_rows)
@@ -238,7 +238,7 @@ class GroupsColumn(Gtk.Box):
     def _sync_due_rows(self):
         if not self._sync_due:
             return
-        if self.doc._batch_depth:
+        if self.doc.in_batch:
             idle_scheduler.call_soon(self._sync_due_rows)
             return
         self._sync_due = False
@@ -255,7 +255,7 @@ class GroupsColumn(Gtk.Box):
     def _on_history_changed(self, sender, **kwargs):
         # A command, an undo or a redo is over: its rows now, not an
         # idle call later.
-        if self._sync_due and not self.doc._batch_depth:
+        if self._sync_due and not self.doc.in_batch:
             self._sync_due = False
             self._rebuild()
 

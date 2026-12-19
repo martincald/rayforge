@@ -128,3 +128,38 @@ def test_updates_are_not_batched(doc, heard):
         wp.name = "one"
         wp.name = "two"
         assert _names(heard, doc) == ["descendant_updated"] * 2
+
+
+def test_a_batch_is_still_in_progress_while_it_announces(doc):
+    # What follows the document once per batch (a panel's rows) asks
+    # in_batch: the announcement at the end of the batch is part of it,
+    # so each announced signal does not trigger a sync of its own.
+    seen = []
+
+    def record(sender, **kwargs):
+        seen.append(doc.in_batch)
+
+    doc.descendant_added.connect(record, weak=False)
+    assert not doc.in_batch
+    with doc.batch():
+        assert doc.in_batch
+        doc.active_layer.add_child(WorkPiece(name="a"))
+        doc.active_layer.add_child(WorkPiece(name="b"))
+    assert seen == [True]
+    assert not doc.in_batch
+
+
+def test_a_batch_opened_while_announcing_leaves_it_announcing(doc):
+    seen = []
+
+    def nested(sender, **kwargs):
+        doc.descendant_added.disconnect(nested)
+        with doc.batch():
+            pass
+        seen.append(doc.in_batch)
+
+    doc.descendant_added.connect(nested, weak=False)
+    with doc.batch():
+        doc.active_layer.add_child(WorkPiece(name="a"))
+    assert seen == [True]
+    assert not doc.in_batch

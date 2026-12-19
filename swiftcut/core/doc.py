@@ -42,6 +42,8 @@ class Doc(DocItem):
         # signals here, one entry per signal: (sender, latest kwargs,
         # every origin in order).
         self._batch_depth = 0
+        # True while the outermost batch announces its changes.
+        self._announcing = False
         self._batched: dict[Signal, tuple[DocItem, dict, list]] = {}
         self.history_manager = HistoryManager()
         self.history_manager.batch = self.batch
@@ -318,9 +320,22 @@ class Doc(DocItem):
             self._batch_depth -= 1
             if not self._batch_depth:
                 batched, self._batched = self._batched, {}
-                for signal, (sender, kwargs, origins) in batched.items():
-                    signal.send(sender, **kwargs, origins=tuple(origins))
-                self.item_groups.flush_changed()
+                was, self._announcing = self._announcing, True
+                try:
+                    for signal, (sender, kwargs, origins) in batched.items():
+                        signal.send(sender, **kwargs, origins=tuple(origins))
+                    self.item_groups.flush_changed()
+                finally:
+                    self._announcing = was
+
+    @property
+    def in_batch(self) -> bool:
+        """
+        Whether a batch is open or announcing its changes: what follows
+        the document (a panel's rows) and wants it once per batch waits
+        until this is False.
+        """
+        return bool(self._batch_depth) or self._announcing
 
     def send_bubbled(self, sender: DocItem, signal: Signal, kwargs: dict):
         """
