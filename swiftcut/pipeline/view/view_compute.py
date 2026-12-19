@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import math
+from dataclasses import replace
 
 import numpy as np
 from raygeo.geo.types import Rect
@@ -214,3 +215,34 @@ def render_workpiece_view_in_process(
         bbox,
         artifact.generation_size,
     )
+
+
+def render_workpiece_view_region(
+    artifact: WorkPieceArtifact,
+    render_context: RenderContext,
+    region_mm: tuple[float, float, float, float],
+    pixels_per_mm: tuple[float, float],
+    laser_uid: str | None = None,
+    layer_uid: str | None = None,
+) -> np.ndarray | None:
+    """
+    The view of the artifact in region_mm (min_x, min_y, max_x, max_y,
+    in the artifact's mm) at pixels_per_mm, and nothing else: one tile
+    of a view zoomed in too far to render whole.
+
+    Returns the bitmap (as render_workpiece_view_in_process's), or None
+    when the region holds nothing.
+    """
+    min_x, min_y, max_x, max_y = region_mm
+    if max_x - min_x <= 1e-12 or max_y - min_y <= 1e-12:
+        return None
+    color_set = _resolve_color_set(render_context, laser_uid, layer_uid)
+    spec = _make_view_spec(
+        replace(render_context, pixels_per_mm=pixels_per_mm),
+        color_set,
+        region_mm,
+    )
+    result = raygeo_render_ops(artifact.ops, spec)
+    if result is None:
+        return None
+    return np.asarray(result.bitmap, dtype=np.uint8)

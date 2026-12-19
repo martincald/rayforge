@@ -21,12 +21,17 @@ set_limit), outside the lock; they must only let go of references.
 import logging
 import threading
 from collections import OrderedDict
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Iterable
 
 logger = logging.getLogger(__name__)
 
 #: The default limit for all render caches together.
 DEFAULT_LIMIT_BYTES = 256 * 1024 * 1024
+
+#: What a cached vips image holds besides its pixels: the operations it
+#: was made by (measured: some 73 KB for an outline render of a few
+#: pixels). Counted with each cached vips image.
+VIPS_IMAGE_OVERHEAD = 64 * 1024
 
 Drop = Callable[[], None]
 
@@ -81,6 +86,14 @@ class RenderBudget:
             if key in self._entries:
                 self._entries.move_to_end(key)
 
+    def touch_many(self, keys: Iterable[Hashable]) -> None:
+        """Marks the entries of keys as just used, in that order."""
+        with self._lock:
+            entries = self._entries
+            for key in keys:
+                if key in entries:
+                    entries.move_to_end(key)
+
     def discard(self, key: Hashable) -> None:
         """The owner let go of key's entry itself: stop counting it."""
         with self._lock:
@@ -93,6 +106,17 @@ class RenderBudget:
         with self._lock:
             for key in [k for k in self._entries if predicate(k)]:
                 self._total -= self._entries.pop(key)[0]
+
+    def drop_where(self, predicate: Callable[[Hashable], bool]) -> None:
+        """Drops every entry whose key matches (its drop is called)."""
+        with self._lock:
+            victims = [
+                (key, self._entries.pop(key))
+                for key in [k for k in self._entries if predicate(k)]
+            ]
+            for _key, (nbytes, _drop) in victims:
+                self._total -= nbytes
+        self._run(victims)
 
     def set_limit(self, limit_bytes: int) -> None:
         """A new limit; entries are dropped at once to fit it."""

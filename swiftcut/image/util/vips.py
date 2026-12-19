@@ -276,3 +276,35 @@ def apply_mask_to_vips_image(
     final_alpha = (mask_vips > 128).ifthenelse(original_alpha, 0)
 
     return rgba_image[0:3].bandjoin(final_alpha)
+
+
+def apply_mask_to_vips_region(
+    part: pyvips.Image,
+    mask_geo: Geometry,
+    full_size: tuple[int, int],
+    offset: tuple[int, int],
+) -> pyvips.Image | None:
+    """
+    As apply_mask_to_vips_image for the part at offset (x, y) of an
+    image of full_size, with a mask only the part's size.
+    """
+    if mask_geo.is_empty():
+        return part
+
+    rgba_image = normalize_to_rgba(part)
+    if not rgba_image:
+        return None
+
+    scaled_mask = mask_geo.copy()
+    scaled_mask.transform(
+        Matrix.translation(-offset[0], -offset[1])
+        @ Matrix.scale(full_size[0], full_size[1])
+    )
+    mask_vips = _render_geometry_to_vips_mask(
+        scaled_mask, rgba_image.width, rgba_image.height
+    )
+
+    original_alpha = rgba_image[3]
+    final_alpha = (mask_vips > 128).ifthenelse(original_alpha, 0)
+
+    return rgba_image[0:3].bandjoin(final_alpha)

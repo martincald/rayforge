@@ -82,6 +82,25 @@ class Renderer(ABC):
         """
         raise NotImplementedError
 
+    def render_base_region(
+        self,
+        data: bytes,
+        width: int,
+        height: int,
+        region: tuple[int, int, int, int],
+        **kwargs,
+    ) -> pyvips.Image | None:
+        """
+        The part region (x, y, w, h) of the image render_base_image
+        renders at width x height, drawn on its own: a tile of a zoom
+        far too large to render whole. None when the renderer has no
+        such drawing; the workpiece then crops render_base_image's
+        image, which the vips loaders (SVG, PDF, raster) render only
+        where it is read. A renderer that draws the whole size at once
+        (cairo) must override this.
+        """
+        return None
+
     def render_preview_image(
         self,
         import_result: ImportResult,

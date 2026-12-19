@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Optional
 from xml.etree import ElementTree as ET
 
 from ..base_renderer import Renderer, RenderSpecification
-from ..ops_renderer import OPS_RENDERER
+from ..ops_renderer import OPS_RENDERER, surface_to_vips
 from ..svg.svg_fallback import (
     cairo_surface_to_vips,
     render_svg_to_cairo,
@@ -91,6 +91,25 @@ class LightBurnRenderer(Renderer):
             vips_image[3],
         )
         return r.bandjoin([g, b, a])
+
+    def render_base_region(
+        self,
+        data: bytes,
+        width: int,
+        height: int,
+        region: tuple[int, int, int, int],
+        **kwargs,
+    ) -> pyvips.Image | None:
+        if data and data.startswith(b"<svg"):
+            # svgload renders only the part read (see Renderer).
+            return None
+        boundaries = kwargs.get("boundaries")
+        if not boundaries or boundaries.is_empty():
+            return None
+        surface = OPS_RENDERER._render_to_cairo_surface(
+            boundaries, width, height, region
+        )
+        return surface_to_vips(surface) if surface else None
 
     def _render_svg_image(
         self, svg_data: bytes, width: int, height: int

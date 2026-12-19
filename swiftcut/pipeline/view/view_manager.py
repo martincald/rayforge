@@ -3,14 +3,17 @@ from __future__ import annotations
 import logging
 import threading
 import uuid
-from dataclasses import dataclass
+from collections.abc import Collection
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, cast
 
 import numpy as np
 from blinker import Signal
 
+from ...shared.util.render_budget import budget
 from ..artifact import (
     BaseArtifactHandle,
+    WorkPieceArtifact,
     WorkPieceArtifactHandle,
 )
 from ..artifact.workpiece_view import (
@@ -35,6 +38,31 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 MAX_CONCURRENT_VIEW_RENDERS = 3
+
+#: The kinds of render budget entries that belong to one workpiece: their
+#: keys are (kind, workpiece_uid, ...).
+WORKPIECE_RENDER_KINDS = frozenset({"base", "comp", "view", "vips", "tile"})
+
+
+def drop_workpiece_renders(
+    workpiece_uids: str | Collection[str] | None = None,
+) -> None:
+    """
+    Drops the render budget entries of a workpiece or of several (all
+    workpieces' and source assets' when None), in one pass: pixels
+    nobody can show any more.
+    """
+    if isinstance(workpiece_uids, str):
+        workpiece_uids = {workpiece_uids}
+
+    def match(key) -> bool:
+        if not isinstance(key, tuple) or len(key) < 2:
+            return False
+        if workpiece_uids is None:
+            return key[0] in WORKPIECE_RENDER_KINDS or key[0] == "asset"
+        return key[0] in WORKPIECE_RENDER_KINDS and key[1] in workpiece_uids
+
+    budget.drop_where(match)
 
 
 @dataclass
@@ -93,7 +121,10 @@ class ViewManager:
         self._render_semaphore = threading.Semaphore(
             MAX_CONCURRENT_VIEW_RENDERS
         )
-        self._pending_render_queue: list[tuple[str, str]] = []
+        # (workpiece uid, step uid, pixels per mm or None, generation)
+        self._pending_render_queue: list[
+            tuple[str, str, tuple[float, float] | None, int]
+        ] = []
         self._pending_render_lock = threading.Lock()
         self._draining = False
 
@@ -105,6 +136,10 @@ class ViewManager:
 
         # Stable task keys for view computation (deduplication/cancellation).
         self._view_task_keys: dict[tuple[str, str], str] = {}
+        # What ensure_view last asked for, per view: (context generation,
+        # pixels per mm, source key). Asked again only when it changes or
+        # the bitmap was dropped.
+        self._view_wanted: dict[tuple[str, str], tuple] = {}
 
         # Throttling state keyed by the composite key (workpiece_uid, step_uid)
         self._pending_updates: dict[tuple[str, str], bool] = {}
@@ -166,6 +201,7 @@ class ViewManager:
             set(self._view_entries) | set(self._source_artifact_handles)
         ):
             self._remove_view_entry(composite_id)
+        drop_workpiece_renders()
 
     def _on_doc_item_removed(
         self, sender, *, origin, parent_of_origin, origins=None, **kwargs
@@ -240,6 +276,8 @@ class ViewManager:
     def _remove_view_entry(self, composite_id: tuple):
         """Remove a view entry and release its resources."""
         self._view_entries.pop(composite_id, None)
+        self._view_wanted.pop(composite_id, None)
+        budget.discard(("view", *composite_id))
 
         source_handle = self._source_artifact_handles.pop(composite_id, None)
         if source_handle:
@@ -354,19 +392,21 @@ class ViewManager:
     def update_render_context(
         self,
         context: RenderContext,
-    ) -> None:
+    ) -> bool:
         """
-        Updates the view context and triggers re-rendering for tracked
-        workpieces if the context has changed significantly.
+        Makes context the one views are rendered with. Nothing renders
+        here: a view renders when the canvas, drawing its workpiece,
+        asks for it (ensure_view), so views out of sight cost nothing.
 
         Args:
             context: The new render context to apply.
+
+        Returns:
+            True if the context changed (the canvas should redraw).
         """
         if self._current_view_context == context:
             logger.debug("update_render_context: Context unchanged, skipping")
-            return
-
-        new_ppm = context.pixels_per_mm[0]
+            return False
 
         logger.debug(
             f"update_render_context called with context "
@@ -376,39 +416,57 @@ class ViewManager:
 
         self._current_view_context = context
         self._view_generation_id += 1
+        return True
 
-        # A source artifact that arrived before there was a context has
-        # no view entry yet. The pipeline delivers an artifact only once
-        # per change, so nothing else would ever render it.
-        for key in list(self._source_artifact_handles):
-            if key not in self._view_entries:
-                self.request_view_render(key[0], key[1])
+    def ensure_view(
+        self,
+        workpiece_uid: str,
+        step_uid: str,
+        pixels_per_mm: tuple[float, float] | None = None,
+    ) -> None:
+        """
+        Called by the canvas for a view it draws: renders it, unless it
+        was already asked for with this context, resolution (the
+        context's when None) and source artifact. Cheap when it was.
+        """
+        composite_id = (workpiece_uid, step_uid)
+        source_handle = self._source_artifact_handles.get(composite_id)
+        if source_handle is None or self._current_view_context is None:
+            return
+        wanted = (self._view_generation_id, pixels_per_mm, source_handle.key)
+        if self._view_wanted.get(composite_id) == wanted:
+            return
+        self._view_wanted[composite_id] = wanted
+        self.request_view_render(workpiece_uid, step_uid, pixels_per_mm)
 
-        # Re-render each view only if its rendered ppm differs from the
-        # requested ppm by more than 25%. This avoids frequent re-renders
-        # during small zoom adjustments.
-        for key, entry in self._view_entries.items():
-            old_ppm = 0.0
-            old_show_travel = False
-            if entry.render_context is not None:
-                old_ppm = entry.render_context.pixels_per_mm[0]
-                old_show_travel = entry.render_context.show_travel_moves
+    def view_source(
+        self, workpiece_uid: str, step_uid: str
+    ) -> tuple[str, WorkPieceArtifact, str | None, str | None] | None:
+        """
+        What the view of a workpiece's step is rendered from: (source
+        artifact key, artifact, laser uid, layer uid), for rendering a
+        region of it (render_workpiece_view_region); None without one.
+        """
+        handle = self._source_artifact_handles.get((workpiece_uid, step_uid))
+        if handle is None:
+            return None
+        try:
+            artifact = cast(WorkPieceArtifact, self._store.get(handle))
+        except RuntimeError:
+            return None
+        doc = self._pipeline.doc
+        laser_uid = doc.get_laser_uid_for_step(step_uid) if doc else None
+        layer_uid = doc.get_layer_uid_for_step(step_uid) if doc else None
+        return handle.key, artifact, laser_uid, layer_uid
 
-            ppm_changed = (
-                old_ppm <= 0 or abs(new_ppm - old_ppm) / old_ppm > 0.25
-            )
-            travel_changed = old_show_travel != context.show_travel_moves
-            logger.debug(
-                f"update_render_context: key={key}, old_ppm={old_ppm:.2f}, "
-                f"new_ppm={new_ppm:.2f}, ppm_changed={ppm_changed}, "
-                f"travel_changed={travel_changed}"
-            )
-            if (
-                ppm_changed
-                or travel_changed
-                or entry.render_context != context
-            ):
-                self.request_view_render(key[0], key[1])
+    def _effective_context(
+        self, pixels_per_mm: tuple[float, float] | None
+    ) -> RenderContext | None:
+        """The current context, at pixels_per_mm if given."""
+        context = self._current_view_context
+        if context is None or pixels_per_mm is None:
+            return context
+        return replace(context, pixels_per_mm=pixels_per_mm)
 
     def _handles_represent_same_artifact(
         self,
@@ -523,10 +581,10 @@ class ViewManager:
                 f"Retained new source artifact handle for {composite_id}"
             )
 
-            self.request_view_render(workpiece.uid, step_uid=step.uid)
-
-            # Sender is the workpiece uid: each canvas element connects
-            # with sender=its uid, so only that element is called.
+            # The view renders when the canvas draws the workpiece and
+            # asks for it (ensure_view). Sender is the workpiece uid:
+            # each canvas element connects with sender=its uid, so only
+            # that element is called.
             self.source_artifact_ready.send(
                 workpiece.uid,
                 step=step,
@@ -542,9 +600,15 @@ class ViewManager:
             ):
                 logger.debug(
                     f"Same artifact for {composite_id}, but "
-                    f"laser/layer uid changed -> requesting re-render"
+                    f"laser/layer uid changed -> asking for a re-render"
                 )
-                self.request_view_render(workpiece.uid, step_uid=step.uid)
+                self._view_wanted.pop(composite_id, None)
+                self.source_artifact_ready.send(
+                    workpiece.uid,
+                    step=step,
+                    workpiece=workpiece,
+                    handle=wp_handle,
+                )
             else:
                 logger.debug(
                     f"Same artifact already tracked for {composite_id}, "
@@ -555,6 +619,7 @@ class ViewManager:
         self,
         workpiece_uid: str,
         step_uid: str,
+        pixels_per_mm: tuple[float, float] | None = None,
     ) -> None:
         """
         Requests an asynchronous render of a workpiece view for a specific
@@ -563,6 +628,7 @@ class ViewManager:
         Args:
             workpiece_uid: The unique identifier of the workpiece.
             step_uid: The unique identifier of the step (optional).
+            pixels_per_mm: The resolution, the context's when None.
         """
         if self._current_view_context is None:
             logger.debug(
@@ -577,10 +643,18 @@ class ViewManager:
                 "queued: max concurrent renders reached."
             )
             with self._pending_render_lock:
-                self._pending_render_queue.append((workpiece_uid, step_uid))
+                self._pending_render_queue.append(
+                    (
+                        workpiece_uid,
+                        step_uid,
+                        pixels_per_mm,
+                        self._view_generation_id,
+                    )
+                )
             return
 
-        context = self._current_view_context
+        context = self._effective_context(pixels_per_mm)
+        assert context is not None
         view_id = self._view_generation_id
 
         task_key = self._get_task_key(workpiece_uid, step_uid)
@@ -647,8 +721,6 @@ class ViewManager:
             self._drain_pending_render_queue()
             return
 
-        self._current_view_context = context
-
         task = self._task_manager.get_task(key)
         if task and not task.is_final():
             logger.debug(
@@ -686,19 +758,33 @@ class ViewManager:
                     f"[{key}] Task was cancelled, skipping "
                     "_on_render_complete signal."
                 )
+            elif (
+                self._view_entries.get(composite_id) is not entry
+                or entry.source_handle is not task_source_handle
+                or entry.render_context is not context
+            ):
+                # The view was removed (deleted, File > New) or asked for
+                # again (newer artifact or zoom) meanwhile: stale.
+                logger.debug(f"[{key}] Stale view render, dropped.")
             elif task.result() is not None:
                 bitmap, bbox_mm, workpiece_size_mm = task.result()
                 entry.bitmap = bitmap
                 entry.bbox_mm = bbox_mm
                 entry.workpiece_size_mm = workpiece_size_mm
+                self._count_view_bitmap(composite_id, entry)
                 self._on_render_complete(
                     task, key, view_id, workpiece_uid, step_uid
                 )
             else:
-                # Task completed but returned nothing — clear stale view.
+                # Task completed but returned nothing — clear stale view,
+                # and say so: the canvas drops what it shows of the old.
                 entry.bitmap = None
                 entry.bbox_mm = None
                 entry.workpiece_size_mm = None
+                budget.discard(("view", *composite_id))
+                self._on_render_complete(
+                    task, key, view_id, workpiece_uid, step_uid
+                )
             self._store.release(task_source_handle)
 
         self._task_manager.run_thread(
@@ -710,6 +796,25 @@ class ViewManager:
             key=key,
             when_done=when_done_callback,
         )
+
+    def _count_view_bitmap(self, composite_id: tuple, entry: ViewEntry):
+        """
+        Counts a view's new bitmap in the render budget, which lets go
+        of it (the canvas asks again when it draws the view) when it is
+        the least recently used.
+        """
+        bitmap = entry.bitmap
+        assert bitmap is not None
+        wanted = self._view_wanted
+
+        def drop():
+            if entry.bitmap is bitmap:
+                entry.bitmap = None
+                entry.bbox_mm = None
+                entry.workpiece_size_mm = None
+                wanted.pop(composite_id, None)
+
+        budget.put(("view", *composite_id), bitmap.nbytes, drop)
 
     def _drain_pending_render_queue(self):
         """
@@ -734,16 +839,23 @@ class ViewManager:
             with self._pending_render_lock:
                 if not self._pending_render_queue:
                     return
-                workpiece_uid, step_uid = self._pending_render_queue.pop(0)
+                request = self._pending_render_queue.pop(0)
+            workpiece_uid, step_uid, pixels_per_mm, view_id = request
+            if view_id != self._view_generation_id:
+                # Asked for before the context changed (a zoom): the
+                # canvas asks again for what it still draws.
+                composite_id = (workpiece_uid, step_uid)
+                wanted = self._view_wanted.get(composite_id)
+                if wanted is not None and wanted[0] == view_id:
+                    del self._view_wanted[composite_id]
+                continue
 
             if not self._render_semaphore.acquire(blocking=False):
                 with self._pending_render_lock:
-                    self._pending_render_queue.insert(
-                        0, (workpiece_uid, step_uid)
-                    )
+                    self._pending_render_queue.insert(0, request)
                 return
 
-            context = self._current_view_context
+            context = self._effective_context(pixels_per_mm)
             if context is None:
                 self._render_semaphore.release()
                 return
@@ -794,6 +906,8 @@ class ViewManager:
         for handle in self._source_artifact_handles.values():
             self._store.release(handle)
         self._source_artifact_handles.clear()
+        self._view_wanted.clear()
+        budget.discard_where(lambda k: isinstance(k, tuple) and k[0] == "view")
 
     def _send_view_artifact_created_signals(
         self,
@@ -977,8 +1091,12 @@ class ViewManager:
         """
         composite_id = (workpiece_uid, step_uid)
         entry = self._view_entries.get(composite_id)
-        if entry is None or entry.bitmap is None:
+        if entry is None:
             return None
-        if entry.bbox_mm is None or entry.workpiece_size_mm is None:
+        # Read once: the render budget may let go of it from any thread.
+        bitmap = entry.bitmap
+        bbox_mm = entry.bbox_mm
+        workpiece_size_mm = entry.workpiece_size_mm
+        if bitmap is None or bbox_mm is None or workpiece_size_mm is None:
             return None
-        return entry.bitmap, entry.bbox_mm, entry.workpiece_size_mm
+        return bitmap, bbox_mm, workpiece_size_mm

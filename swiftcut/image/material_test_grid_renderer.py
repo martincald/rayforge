@@ -157,14 +157,39 @@ class MaterialTestRenderer(Renderer):
         height: int,
         **kwargs,
     ) -> pyvips.Image | None:
+        return self._render(data, width, height, None)
+
+    def render_base_region(
+        self,
+        data: bytes,
+        width: int,
+        height: int,
+        region: tuple[int, int, int, int],
+        **kwargs,
+    ) -> pyvips.Image | None:
+        return self._render(data, width, height, region)
+
+    def _render(
+        self,
+        data: bytes,
+        width: int,
+        height: int,
+        region: tuple[int, int, int, int] | None,
+    ) -> pyvips.Image | None:
+        """The grid at width x height, or only its part region."""
         params = self._get_params_from_data(data)
         if not params:
             return None
 
-        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, width, height)
+        surface = cairo.ImageSurface(
+            cairo.FORMAT_ARGB32,
+            *(region[2:] if region else (width, height)),
+        )
         ctx = cairo.Context(surface)
         ctx.set_source_rgb(1, 1, 1)
         ctx.paint()
+        if region is not None:
+            ctx.translate(-region[0], -region[1])
 
         cols, rows = (
             int(params["grid_dimensions"][0]),

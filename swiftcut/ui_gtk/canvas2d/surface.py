@@ -1087,8 +1087,9 @@ class WorkSurface(WorldSurface):
 
         This method collects all the current view context information
         (pixels per mm, show travel moves, theme colors) and calls
-        the view_manager's update_render_context method to trigger
-        re-rendering of all cached workpiece views.
+        the view_manager's update_render_context method; on a change the
+        canvas redraws, and the workpieces it draws ask for their views
+        again.
         """
         if not self.editor or not self.editor.view_manager:
             logger.debug(
@@ -1129,7 +1130,8 @@ class WorkSurface(WorldSurface):
             },
             ops_color_mode=get_context().config.ops_color_mode,
         )
-        self.editor.view_manager.update_render_context(context)
+        if self.editor.view_manager.update_render_context(context):
+            self.queue_draw()
 
     def _create_and_add_layer_element(self, layer: "Layer"):
         """Creates a new LayerElement and adds it to the canvas root."""

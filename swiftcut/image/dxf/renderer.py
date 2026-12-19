@@ -84,6 +84,26 @@ class DxfRenderer(Renderer):
         height: int,
         **kwargs,
     ) -> pyvips.Image | None:
+        return self._render(width, height, None, **kwargs)
+
+    def render_base_region(
+        self,
+        data: bytes,
+        width: int,
+        height: int,
+        region: tuple[int, int, int, int],
+        **kwargs,
+    ) -> pyvips.Image | None:
+        return self._render(width, height, region, **kwargs)
+
+    def _render(
+        self,
+        width: int,
+        height: int,
+        region: tuple[int, int, int, int] | None,
+        **kwargs,
+    ) -> pyvips.Image | None:
+        """The drawing at width x height, or only its part region."""
         boundaries = kwargs.get("boundaries")
         if not boundaries or boundaries.is_empty():
             logger.warning(
@@ -94,7 +114,7 @@ class DxfRenderer(Renderer):
         # 1. Render vector outlines using OpsRenderer
         logger.debug("DxfRenderer: Rendering vector outlines...")
         surface = OPS_RENDERER._render_to_cairo_surface(
-            boundaries, width, height
+            boundaries, width, height, region
         )
         if not surface:
             logger.error("DxfRenderer: Failed to render vector outlines.")
@@ -112,6 +132,8 @@ class DxfRenderer(Renderer):
                     f"DxfRenderer: Rendering {len(solids)} solid fills..."
                 )
                 ctx = cairo.Context(surface)
+                if region is not None:
+                    ctx.translate(-region[0], -region[1])
 
                 # Get the transformation info from the vector rendering step
                 geo_min_x, geo_min_y, geo_max_x, geo_max_y = boundaries.rect()

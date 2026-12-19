@@ -25,6 +25,20 @@ CAIRO_MAX_DIMENSION = 16384
 logger = logging.getLogger(__name__)
 
 
+def surface_to_vips(surface: cairo.ImageSurface) -> pyvips.Image:
+    """An ARGB32 cairo surface as an RGBA vips image (a copy)."""
+    surface.flush()
+    image = pyvips.Image.new_from_memory(
+        bytes(surface.get_data()),
+        surface.get_width(),
+        surface.get_height(),
+        4,
+        "uchar",
+    )
+    b, g, r, a = image[0], image[1], image[2], image[3]
+    return r.bandjoin([g, b, a]).copy(interpretation="srgb")
+
+
 class OpsRenderer(Renderer):
     """
     Renders vector geometry (Geometry) to an image.
@@ -50,9 +64,16 @@ class OpsRenderer(Renderer):
         )
 
     def _render_to_cairo_surface(
-        self, boundaries: Geometry, width: int, height: int
+        self,
+        boundaries: Geometry,
+        width: int,
+        height: int,
+        region: tuple[int, int, int, int] | None = None,
     ) -> cairo.ImageSurface | None:
-        """Internal helper for renderer reuse."""
+        """
+        Internal helper for renderer reuse. With a region (x, y, w, h)
+        only that part of the width x height drawing, on a w x h surface.
+        """
         render_width, render_height = width, height
         if render_width <= 0 or render_height <= 0:
             logger.warning(
@@ -67,7 +88,7 @@ class OpsRenderer(Renderer):
         )
 
         # Downscale if requested size exceeds Cairo's limit
-        if (
+        if region is None and (
             render_width > CAIRO_MAX_DIMENSION
             or render_height > CAIRO_MAX_DIMENSION
         ):
@@ -86,11 +107,14 @@ class OpsRenderer(Renderer):
             )
 
         surface = cairo.ImageSurface(
-            cairo.FORMAT_ARGB32, render_width, render_height
+            cairo.FORMAT_ARGB32,
+            *(region[2:] if region else (render_width, render_height)),
         )
         ctx = cairo.Context(surface)
         ctx.set_source_rgba(0, 0, 0, 0)  # Transparent background
         ctx.paint()
+        if region is not None:
+            ctx.translate(-region[0], -region[1])
 
         # Calculate scaling to fit the workpiece's local geometry into
         # the surface
@@ -173,6 +197,22 @@ class OpsRenderer(Renderer):
             vips_image[3],
         )
         return r.bandjoin([g, b, a]).copy(interpretation="srgb")
+
+    def render_base_region(
+        self,
+        data: bytes,
+        width: int,
+        height: int,
+        region: tuple[int, int, int, int],
+        **kwargs,
+    ) -> pyvips.Image | None:
+        boundaries = kwargs.get("boundaries")
+        if not boundaries or boundaries.is_empty():
+            return None
+        surface = self._render_to_cairo_surface(
+            boundaries, width, height, region
+        )
+        return surface_to_vips(surface) if surface else None
 
 
 OPS_RENDERER = OpsRenderer()

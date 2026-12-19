@@ -84,7 +84,7 @@ async def test_views_keep_unchanged_artifacts_and_get_changed_ones(
         await _settle(pipeline, task_mgr)
         first = vm._source_artifact_handles[cid].key
         # The artifact arrived before the view manager had a render
-        # context; the first context renders it.
+        # context; the canvas asks for the view once there is one.
         assert cid not in vm._view_entries
         vm.update_render_context(
             RenderContext(
@@ -94,6 +94,7 @@ async def test_views_keep_unchanged_artifacts_and_get_changed_ones(
                 color_set_dict={},
             )
         )
+        vm.ensure_view(*cid)
         await _settle(pipeline, task_mgr)
         assert cid in vm._view_entries
 
@@ -107,11 +108,14 @@ async def test_views_keep_unchanged_artifacts_and_get_changed_ones(
         assert vm._source_artifact_handles[cid].key == first
         assert vm._view_entries[cid].source_handle.key == first
 
-        # A speed edit: new artifact, new handle, the view re-rendered.
+        # A speed edit: new artifact, new handle, the view re-rendered
+        # when the canvas asks for it.
         step.set_cut_speed(step.cut_speed + 100)
         await _settle(pipeline, task_mgr)
         second = vm._source_artifact_handles[cid].key
         assert second != first
+        vm.ensure_view(*cid)
+        await _settle(pipeline, task_mgr)
         assert vm._view_entries[cid].source_handle.key == second
 
         # Delete, then undo (re-add): the views get it again.
@@ -122,6 +126,8 @@ async def test_views_keep_unchanged_artifacts_and_get_changed_ones(
         layer.add_child(wp)
         await _settle(pipeline, task_mgr)
         assert cid in vm._source_artifact_handles
+        vm.ensure_view(*cid)
+        await _settle(pipeline, task_mgr)
         assert vm._view_entries[cid].source_handle.key == (
             vm._source_artifact_handles[cid].key
         )

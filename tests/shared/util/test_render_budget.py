@@ -27,6 +27,16 @@ def test_touch_keeps_an_entry_that_is_drawn():
     assert dropped == ["b"]
 
 
+def test_touch_many_keeps_the_entries_drawn_and_skips_unknown_keys():
+    budget = RenderBudget(limit_bytes=100)
+    dropped = []
+    for key in "abc":
+        budget.put(key, 30, _dropper(dropped, key))
+    budget.touch_many(["a", "gone", "b"])
+    budget.put("d", 30, _dropper(dropped, "d"))
+    assert dropped == ["c"]
+
+
 def test_the_entry_put_is_never_dropped_by_its_own_put():
     budget = RenderBudget(limit_bytes=100)
     dropped = []
@@ -131,3 +141,13 @@ def test_concurrent_puts_keep_the_total_exact():
     expected = sum(budget.size_of(k) for k in list(budget._entries))
     assert budget.total_bytes == expected
     assert budget.total_bytes <= 10_000
+
+
+def test_drop_where_drops_the_matching_entries_and_calls_their_drops():
+    dropped = []
+    budget = RenderBudget(limit_bytes=1000)
+    for key in (("a", 1), ("a", 2), ("b", 1)):
+        budget.put(key, 10, _dropper(dropped, key))
+    budget.drop_where(lambda k: k[0] == "a")
+    assert sorted(dropped) == [("a", 1), ("a", 2)]
+    assert ("b", 1) in budget and budget.total_bytes == 10

@@ -1,5 +1,6 @@
 import logging
 import uuid
+from dataclasses import replace
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -22,6 +23,7 @@ from swiftcut.pipeline.view.view_manager import (
     ViewEntry,
     ViewManager,
 )
+from swiftcut.shared.util.render_budget import budget
 
 
 @pytest.fixture
@@ -179,6 +181,143 @@ def test_adoption_failure_does_not_crash(
     when_done_cb(mock_task)
 
 
+def _requested_render(view_manager, source_handle, context):
+    """A view render asked for; returns its ids and when_done."""
+    step_uid = str(uuid.uuid4())
+    wp_uid = str(uuid.uuid4())
+    setup_view_manager_with_source(
+        view_manager, wp_uid, source_handle, context, step_uid
+    )
+    view_manager.request_view_render(wp_uid, step_uid)
+    call_kwargs = view_manager._task_manager.run_thread.call_args.kwargs
+    return wp_uid, step_uid, call_kwargs["when_done"]
+
+
+def _done_task(result):
+    task = MagicMock()
+    task.get_status.return_value = "completed"
+    task.result.return_value = result
+    return task
+
+
+def test_an_empty_render_says_the_view_is_finished(
+    view_manager, mock_store, source_handle, context
+):
+    """A new artifact that renders nothing must take the old picture
+    off the canvas: the canvas hears the view is finished."""
+    wp_uid, step_uid, when_done = _requested_render(
+        view_manager, source_handle, context
+    )
+    finished = MagicMock()
+    view_manager.generation_finished.connect(finished)
+    when_done(_done_task(None))
+    finished.assert_called_once()
+    assert view_manager.get_view_bitmap(wp_uid, step_uid) is None
+
+
+def test_a_render_finishing_after_its_view_was_removed_is_dropped(
+    view_manager, mock_store, source_handle, context
+):
+    """Deleted, or File > New, while it rendered: the bitmap is not
+    kept, counted or announced."""
+    wp_uid, step_uid, when_done = _requested_render(
+        view_manager, source_handle, context
+    )
+    view_manager._remove_view_entry((wp_uid, step_uid))
+    finished = MagicMock()
+    view_manager.generation_finished.connect(finished)
+    bitmap = np.ones((20, 20, 4), dtype=np.uint8)
+    when_done(_done_task((bitmap, (0, 0, 10.0, 10.0), (10.0, 10.0))))
+    finished.assert_not_called()
+    assert ("view", wp_uid, step_uid) not in budget
+    assert view_manager.get_view_bitmap(wp_uid, step_uid) is None
+
+
+def test_a_render_finishing_after_a_newer_request_is_dropped(
+    view_manager, mock_store, source_handle, context
+):
+    """Asked for again at another zoom while it rendered: the older
+    bitmap must not be shown as the newer one."""
+    wp_uid, step_uid, old_done = _requested_render(
+        view_manager, source_handle, context
+    )
+    view_manager._current_view_context = replace(
+        context, pixels_per_mm=(20.0, 20.0)
+    )
+    view_manager.request_view_render(wp_uid, step_uid)
+    finished = MagicMock()
+    view_manager.generation_finished.connect(finished)
+    bitmap = np.ones((20, 20, 4), dtype=np.uint8)
+    old_done(_done_task((bitmap, (0, 0, 10.0, 10.0), (10.0, 10.0))))
+    finished.assert_not_called()
+    assert view_manager.get_view_bitmap(wp_uid, step_uid) is None
+
+
+def test_an_empty_view_is_not_rendered_again_for_the_same_artifact(
+    view_manager, mock_store, source_handle, context
+):
+    """The canvas draws once more after an empty view and asks for it
+    again: with the same artifact and context nothing is rendered."""
+    step_uid = str(uuid.uuid4())
+    wp_uid = str(uuid.uuid4())
+    setup_view_manager_with_source(
+        view_manager, wp_uid, source_handle, context, step_uid
+    )
+    run_thread = view_manager._task_manager.run_thread
+    view_manager.ensure_view(wp_uid, step_uid)
+    assert run_thread.call_count == 1
+    run_thread.call_args.kwargs["when_done"](_done_task(None))
+    view_manager.ensure_view(wp_uid, step_uid)
+    view_manager.ensure_view(wp_uid, step_uid)
+    assert run_thread.call_count == 1
+
+
+def test_a_replacement_queued_behind_others_renders_in_the_end(
+    view_manager, mock_store, source_handle, context
+):
+    """A newer artifact asked for while every render slot is taken,
+    behind another view: the older render finishing first is shown
+    until then (as it was before), and the newer one replaces it."""
+    wp_uid, step_uid, old_done = _requested_render(
+        view_manager, source_handle, context
+    )
+    sem = view_manager._render_semaphore
+    taken = 0
+    while sem.acquire(blocking=False):
+        taken += 1
+    other_wp, other_step = str(uuid.uuid4()), str(uuid.uuid4())
+    setup_view_manager_with_source(
+        view_manager, other_wp, source_handle, context, other_step
+    )
+    view_manager.request_view_render(other_wp, other_step)
+    newer = WorkPieceArtifactHandle(
+        key="newer_shm",
+        handle_class_name="WorkPieceArtifactHandle",
+        artifact_type_name="WorkPieceArtifact",
+        is_scalable=True,
+        source_dimensions=(10, 10),
+        generation_size=(10, 10),
+        generation_id=1,
+    )
+    view_manager._source_artifact_handles[(wp_uid, step_uid)] = newer
+    view_manager.request_view_render(wp_uid, step_uid)
+    assert len(view_manager._pending_render_queue) == 2
+
+    old = np.full((20, 20, 4), 1, dtype=np.uint8)
+    old_done(_done_task((old, (0, 0, 10.0, 10.0), (10.0, 10.0))))
+    shown = view_manager.get_view_bitmap(wp_uid, step_uid)
+    assert shown is not None and shown[0] is old
+    for _ in range(taken):
+        sem.release()
+    view_manager._drain_pending_render_queue()
+    calls = view_manager._task_manager.run_thread.call_args_list
+    newer_done = calls[-1].kwargs["when_done"]
+    new = np.full((20, 20, 4), 2, dtype=np.uint8)
+    newer_done(_done_task((new, (0, 0, 10.0, 10.0), (10.0, 10.0))))
+    result = view_manager.get_view_bitmap(wp_uid, step_uid)
+    assert result is not None and result[0] is new
+
+
 def test_multiple_view_artifact_updated_events(
     view_manager,
     mock_store,
@@ -302,17 +441,16 @@ def test_update_render_context_triggers_renders(view_manager, source_handle):
     assert view_manager._view_generation_id == 1
 
 
-def test_update_render_context_renders_handles_without_entry(
-    view_manager, source_handle
-):
-    """A source artifact delivered before there was a render context has
-    no view entry; the pipeline delivers it once, so the first context
-    must render it (and only it)."""
-    with_entry = ("a", "s")
-    without = ("b", "s")
-    view_manager._source_artifact_handles[with_entry] = source_handle
-    view_manager._source_artifact_handles[without] = source_handle
-    view_manager._view_entries[with_entry] = ViewEntry()
+def test_update_render_context_renders_nothing(view_manager, source_handle):
+    """
+    A new context (a zoom) rendered every view of the document at the
+    new resolution, in view or not: 3000 renders per zoom level at 3000
+    shapes, and gigabytes at the largest zoom. Views render when the
+    canvas draws their workpiece and asks (ensure_view).
+    """
+    for key in (("a", "s"), ("b", "s")):
+        view_manager._source_artifact_handles[key] = source_handle
+    view_manager._view_entries[("a", "s")] = ViewEntry()
     context = RenderContext(
         pixels_per_mm=(10.0, 10.0),
         show_travel_moves=False,
@@ -320,9 +458,58 @@ def test_update_render_context_renders_handles_without_entry(
         color_set_dict={},
     )
     with patch.object(view_manager, "request_view_render") as req:
-        view_manager.update_render_context(context)
-    requested = {c.args for c in req.call_args_list}
-    assert ("b", "s") in requested
+        assert view_manager.update_render_context(context) is True
+        assert view_manager.update_render_context(context) is False
+    req.assert_not_called()
+
+
+def test_ensure_view_renders_once_per_context_and_artifact(
+    view_manager, source_handle
+):
+    """
+    A view asked for by the canvas renders once for a context,
+    resolution and source artifact, also one delivered before there was
+    a context (the pipeline delivers an artifact only once).
+    """
+    key = ("b", "s")
+    view_manager._source_artifact_handles[key] = source_handle
+    view_manager.ensure_view(*key)  # no context yet: nothing to do
+    context = RenderContext(
+        pixels_per_mm=(10.0, 10.0),
+        show_travel_moves=False,
+        margin_px=0,
+        color_set_dict={},
+    )
+    view_manager.update_render_context(context)
+    with patch.object(view_manager, "request_view_render") as req:
+        view_manager.ensure_view(*key)
+        view_manager.ensure_view(*key)
+        view_manager.ensure_view(*key, (4.0, 4.0))
+    assert [c.args for c in req.call_args_list] == [
+        ("b", "s", None),
+        ("b", "s", (4.0, 4.0)),
+    ]
+
+
+def test_view_source_gives_what_the_view_renders_from(
+    view_manager, mock_pipeline, mock_store, source_handle
+):
+    """The canvas renders regions of a view (tiles) from the artifact,
+    laser and layer the view itself renders from."""
+    artifact = MagicMock()
+    mock_store.get.return_value = artifact
+    mock_pipeline.doc.get_laser_uid_for_step.return_value = "laser"
+    mock_pipeline.doc.get_layer_uid_for_step.return_value = "layer"
+    assert view_manager.view_source("b", "s") is None
+    view_manager._source_artifact_handles[("b", "s")] = source_handle
+    assert view_manager.view_source("b", "s") == (
+        "source_shm",
+        artifact,
+        "laser",
+        "layer",
+    )
+    mock_store.get.side_effect = RuntimeError("gone")
+    assert view_manager.view_source("b", "s") is None
 
 
 def test_on_workpiece_artifact_ready_manages_handles(
@@ -1302,7 +1489,7 @@ def test_draining_many_valid_queued_views_does_not_recurse(
     for i in range(count):
         key = (f"wp{i}", "step")
         view_manager._source_artifact_handles[key] = source_handle
-        view_manager._pending_render_queue.append(key)
+        view_manager._pending_render_queue.append((*key, None, 0))
     view_manager._current_view_context = context
     with patch.object(view_manager, "_is_view_stale", return_value=False):
         view_manager._drain_pending_render_queue()
@@ -1312,6 +1499,29 @@ def test_draining_many_valid_queued_views_does_not_recurse(
     # every slot taken for a valid view was given back
     for _ in range(MAX_CONCURRENT_VIEW_RENDERS):
         assert view_manager._render_semaphore.acquire(blocking=False)
+
+
+def test_a_queued_view_from_an_older_context_is_not_rendered(
+    view_manager, source_handle, context
+):
+    """
+    Views queued behind the render slots at one zoom level rendered
+    after the next zoom, for shapes no longer in view, at the new
+    resolution; the canvas asks again for the ones it still draws.
+    """
+    key = ("wp", "step")
+    view_manager._source_artifact_handles[key] = source_handle
+    view_manager._current_view_context = context
+    view_manager._view_wanted[key] = (0, None, source_handle.key)
+    view_manager._pending_render_queue.append((*key, None, 0))
+    view_manager._view_generation_id = 1
+    with patch.object(
+        view_manager, "_request_view_render_internal"
+    ) as internal:
+        view_manager._drain_pending_render_queue()
+    internal.assert_not_called()
+    assert key not in view_manager._view_wanted
+    assert view_manager._pending_render_queue == []
 
 
 def test_swapping_the_document_lets_go_of_the_old_views(
