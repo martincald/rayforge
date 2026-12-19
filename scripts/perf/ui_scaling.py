@@ -189,7 +189,6 @@ def _install_counters():
     _count_calls(WorkPieceElement, "_rebuild_composited_surface", "elem_comp")
 
 
-
 def _count_main_cb_sources(owner):
     """main_cb:<callback qualname> counters (which callbacks are posted)."""
     orig = owner.schedule_on_main_thread
@@ -614,17 +613,29 @@ def count_draw_callers():
 
 
 def save_canvas_png(path):
-    """The canvas as drawn now, as a PNG (the widget's own snapshot)."""
+    """
+    The canvas as drawn now, as a PNG (the widget's own snapshot), in
+    logical pixels, and as <name>_2x.png in device pixels at scale 2
+    (where a half-pixel shift shows).
+    """
 
     def run():
-        from gi.repository import Gtk
+        from gi.repository import Graphene, Gtk
 
-        paintable = Gtk.WidgetPaintable.new(surface)
-        snap = Gtk.Snapshot.new()
-        paintable.snapshot(snap, surface.get_width(), surface.get_height())
-        node = snap.to_node()
+        w, h = surface.get_width(), surface.get_height()
         renderer = surface.get_native().get_renderer()
-        renderer.render_texture(node, None).save_to_png(str(path))
+        paintable = Gtk.WidgetPaintable.new(surface)
+        for scale, out in (
+            (1, path),
+            (2, path.with_name(f"{path.stem}_2x.png")),
+        ):
+            snap = Gtk.Snapshot.new()
+            if scale != 1:
+                snap.scale(scale, scale)
+            paintable.snapshot(snap, w, h)
+            node = snap.to_node()
+            viewport = Graphene.Rect().init(0, 0, w * scale, h * scale)
+            renderer.render_texture(node, viewport).save_to_png(str(out))
 
     on_main(run)
 
