@@ -326,9 +326,11 @@ class SlicedCapture:
     The main-thread step, a slice at a time: every asset's and item's
     dict frozen bottom up (a group or layer takes its children's from
     the memo, through core.item.reused_dicts), the document's last, so
-    no slice grows with the document. A slice stops once ``budget_s``
-    is spent (it ends after the unit in hand, a group of 3000 being
-    about a ms), with the collector off.
+    no slice grows with the number of items. A slice stops once
+    ``budget_s`` is spent, with the collector off; it ends after the
+    unit in hand, and one item's own dict is one unit: a group of 3000
+    about a ms, but one workpiece of 300000 points 50 ms (its
+    geometry's to_dict, a single call, takes most of it).
 
     Any change to the document between two slices (the document's own
     and bubbled signals, its item groups, its history, the editor's
@@ -359,6 +361,9 @@ class SlicedCapture:
         self.restarts = 0
         self.slices = 0
         self.longest_slice_s = 0.0
+        #: Main-thread CPU time of the longest slice (less than its
+        #: wall time: the thread was kept waiting).
+        self.longest_slice_cpu_s = 0.0
         self._signals = [
             doc.updated,
             doc.transform_changed,
@@ -406,6 +411,7 @@ class SlicedCapture:
         if self.done:
             return True
         start = self._clock()
+        cpu_start = time.thread_time()
         deadline = start + self._budget
         enabled = gc.isenabled()
         gc.disable()
@@ -431,7 +437,9 @@ class SlicedCapture:
                 gc.enable()
             self.slices += 1
             elapsed = self._clock() - start
-            self.longest_slice_s = max(self.longest_slice_s, elapsed)
+            if elapsed > self.longest_slice_s:
+                self.longest_slice_s = elapsed
+                self.longest_slice_cpu_s = time.thread_time() - cpu_start
 
     def _meta(self) -> dict[str, Any]:
         path = self._editor.file_path

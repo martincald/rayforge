@@ -6,9 +6,11 @@ recovery Autosaver to the live editor (snapshots into a private
 folder, the capture's slices at idle priority, as the app runs it)
 and starts a snapshot RUNS times, 2 s apart with canvas work between
 (select all, unselect), so the collector's count is somewhere else
-each time. For each: the capture's slices (count, longest, restarts,
-wall time from start to the last), the longest gap of a 5 ms main-loop
-tick from the start until the write is done plus 250 ms, the collector
+each time. For each: the capture's slices (count, longest and its
+main-thread CPU time, which tells a slow slice from a kept-waiting
+one, restarts, wall time from start to the last), the longest gap of
+a 5 ms main-loop tick from the start until the write is done plus
+250 ms, the collector
 passes in that window (thread, ms), then the same window with no
 snapshot, as the baseline. ``worst`` is the largest of all runs;
 ``gate_passed``: every run written, its stall under GATE_MS.
@@ -151,6 +153,9 @@ def main():
             {
                 "slices": capture.slices,
                 "longest_slice_ms": round(capture.longest_slice_s * 1000, 1),
+                "longest_slice_cpu_ms": round(
+                    capture.longest_slice_cpu_s * 1000, 1
+                ),
                 "restarts": capture.restarts,
                 "written": capture.complete,
                 "capture_wall_ms": round((captured - start) * 1000, 1),
