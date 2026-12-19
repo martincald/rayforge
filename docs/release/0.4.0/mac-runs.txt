@@ -1,0 +1,120 @@
+# Mac runs of release-pkg.yml for 0.4.0 (macos-26, arm64), from the run logs
+
+## Attempt 1: dry run (workflow_dispatch) on bb729498e, run 50531380877: failure
+https://github.com/martincald/rayforge/actions/runs/50531380877
+FAILED tests/core/test_workpiece_region_render.py::test_a_region_of_a_huge_render_does_not_make_it_whole[pdf] - AssertionError: pdf: 66464 MB for one tile
+FAILED tests/core/test_workpiece_region_render.py::test_a_region_of_a_huge_render_does_not_make_it_whole[png] - AssertionError: png: 800 MB for one tile
+FAILED tests/core/test_workpiece_region_render.py::test_a_region_of_a_huge_render_does_not_make_it_whole[procedural] - AssertionError: procedural: 224 MB for one tile
+FAILED tests/core/test_workpiece_region_render.py::test_a_region_of_a_huge_render_does_not_make_it_whole[svg] - AssertionError: svg: 15808 MB for one tile
+FAILED tests/machine/test_link_failures.py::test_a_reconnect_storm_leaves_no_leaked_sockets_or_tasks - FileNotFoundError: [Errno 2] No such file or directory: '/proc/self/fd'
+FAILED tests/tasker/test_manager.py::TestWaitUntilSettled::test_wait_until_settled_timeout - assert True is False
+= 6 failed, 7888 passed, 11 skipped, 5 xfailed, 383 warnings in 565.00s (0:09:25) =
+
+## Attempt 2: dry run (workflow_dispatch) on 30ccfbf8b, run 50533913409: success
+https://github.com/martincald/rayforge/actions/runs/50533913409
+==== 7895 passed, 11 skipped, 5 xfailed, 383 warnings in 585.32s (0:09:45) =====
+CFBundleShortVersionString 0.4.0, CFBundleVersion 4609
+No test-only package in dist/SwiftCut.app or in build/SwiftCut.macos/PYZ-00.toc.
+cc19965690460e86e893229d8ddce6b397f222531242509c2698071cce6ea2d1  SwiftCut-0.4.0.pkg
+9649f7c4d00534fa2bd5c4d6d4a8caba8d6df34a0897a40932e79858362b2eac  SwiftCut-0.4.0.dmg
+All checks passed.
+
+## Attempt 3: tag v0.4.0 (push) on 30ccfbf8b, run 50535679014: success
+https://github.com/martincald/rayforge/actions/runs/50535679014
+
+### Run tests
+=========================== short test summary info ============================
+SKIPPED [2] tests/image/test_hostile_inputs.py:92: not a file: import_handler says so
+SKIPPED [7] tests/image/test_hostile_inputs.py:90: no importer: the handler says so
+SKIPPED [1] tests/doceditor/test_recovery.py:429: reads /proc
+SKIPPED [1] tests/shared/util/test_memory.py:122: glibc's malloc
+XFAIL tests/image/test_svg_tree.py::test_a_visible_child_of_a_hidden_group_is_imported - raygeo drops a visible child of a visibility:hidden group (NEEDS-OWNER)
+XFAIL tests/image/test_svg_tree.py::test_a_symbol_instance_fills_the_box_of_its_use - raygeo does not apply a symbol's viewBox to its <use> (NEEDS-OWNER)
+XFAIL tests/machine/driver/ruida/test_encoder_decoded_by_ruida_pa.py::test_fixture_has_no_unknown_commands[rdworks_reference.rd] - ruida-pa 0.24.0 has no entry for E7 3B, C6 65 and F2 08 and names E7 32 UNKNOWN_E732; the real RDWorks fixture contains them and wins. See docs/reference/ruida-pa-crosscheck.md
+XFAIL tests/machine/test_link_failures.py::test_connecting_to_a_dead_or_garbling_device_fails_cleanly[garbage] - PROPOSAL (protected driver/transport): a reply that is not a Ruida frame still counts as the device answering, so the driver reports Connected to whatever answers on the address. Needs the first reply validated (magic/checksum) before CONNECTED.
+XFAIL tests/machine/test_link_failures.py::test_a_job_past_the_bed_is_not_sent - PROPOSAL (PT-03, protected job path): MachineCmd only warns when a job would run past the bed, by design ('Toast, without blocking'), so the job is encoded, sent and recorded. If the owner wants an overrun refused, _execute_monitored_job must raise before driver.run; this test states that behaviour.
+==== 7895 passed, 11 skipped, 5 xfailed, 383 warnings in 571.31s (0:09:31) =====
+
+### Check the app bundle
+CFBundleShortVersionString 0.4.0, CFBundleVersion 4609
+No test-only package in dist/SwiftCut.app or in build/SwiftCut.macos/PYZ-00.toc.
+
+### Checksums (SHA256SUMS)
+7f29dcd69cb0377302222eef9abcd804f943ccf0ff0d453c35a1f03687de1911  SwiftCut-0.4.0.pkg
+a3dcc7dcfd39f0d1fd00432a5913e07b849917f3421dcd14907b5874c9bd6b75  SwiftCut-0.4.0.dmg
+
+### Install the PKG on the runner (scripts/test_pkg.sh, unsigned)
+== dist/SwiftCut-0.4.0.pkg (unsigned)
+== What the package is (SwiftCut 0.4.0)
+  ok    the bundle id is org.ilab.SwiftCut
+  ok    its receipt has identifier="org.ilab.SwiftCut"
+  ok    its receipt has version="0.4.0"
+  ok    its receipt has install-location="/Applications"
+  ok    its receipt has relocatable="false"
+  ok    Installer looks for no other copy to upgrade
+  ok    the only version gate is the distribution's
+  ok    every payload file is root:wheel
+  ok    it runs a preinstall script
+  ok    it runs a postinstall script
+  ok    it installs only on arm64 Macs
+  ok    it installs only on the boot volume
+  ok    it needs macOS 12.0, as the app does
+  ok    the gate lets it install where there is no SwiftCut
+  ok    the gate lets it replace SwiftCut 0.3.0
+  ok    the gate lets it reinstall over itself
+  ok    the gate refuses to replace SwiftCut 1.0.0
+== Signature (unsigned)
+  ok    the package has no signature
+  ok    Gatekeeper rejects the package
+  ok    the app is not signed with a Developer ID
+  ok    the app's signature verifies
+== Installing (as root)
+-- over SwiftCut 0.3.0
+  ok    the installer succeeds
+  ok    SwiftCut 0.4.0 is installed
+  ok    no file of the older bundle survived
+  ok    there is one SwiftCut in /Applications
+  ok    it is root:wheel
+  ok    only root can write to it
+  ok    it holds no AppleDouble files
+  ok    its signature verifies
+  ok    installed_version says 0.4.0
+  ok    the receipt says 0.4.0
+  ok    the user's SwiftCut data is untouched
+-- over itself
+  ok    the installer succeeds
+  ok    SwiftCut 0.4.0 is installed
+  ok    no file of the bundle it replaced survived
+  ok    there is one SwiftCut in /Applications
+  ok    it is root:wheel
+  ok    only root can write to it
+  ok    it holds no AppleDouble files
+  ok    its signature verifies
+  ok    installed_version says 0.4.0
+  ok    the receipt says 0.4.0
+  ok    the user's SwiftCut data is untouched
+-- under SwiftCut 1.0.0
+  ok    the installer refuses
+        installer: Error - SwiftCut 1.0.0 is installed, which is newer than this package (0.4.0).
+  ok    SwiftCut 1.0.0 is still there
+  ok    and untouched
+-- a rollback build under SwiftCut 1.0.0
+  ok    the rollback build installs
+  ok    SwiftCut 0.4.0 is installed
+  ok    no file of the newer bundle survived
+  ok    there is one SwiftCut in /Applications
+  ok    it is root:wheel
+  ok    only root can write to it
+  ok    it holds no AppleDouble files
+  ok    its signature verifies
+  ok    installed_version says 0.4.0
+  ok    the receipt says 0.4.0
+  ok    the user's SwiftCut data is untouched
+-- what Gatekeeper sees on the installed app
+  info  it is not quarantined: no Gatekeeper prompt at launch
+  info  spctl: /Applications/SwiftCut.app: rejected 
+All checks passed.
+
+### Artifacts (GitHub, expire 2027-03-19)
+SwiftCut-0.4.0-pkg: 163030420 bytes (zip)
+SwiftCut-0.4.0-dmg: 180977972 bytes (zip)

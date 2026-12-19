@@ -2,3 +2,9 @@
 baef989ad:            ==== 7895 passed, 12 skipped, 5 xfailed, 393 warnings in 234.80s (0:03:54) =====
 0.4.0 tree (pre-commit): ==== 7895 passed, 12 skipped, 5 xfailed, 393 warnings in 183.80s (0:03:03) =====
 c71cfa323:            ==== 7895 passed, 12 skipped, 5 xfailed, 393 warnings in 202.96s (0:03:22) =====
+30ccfbf8b (tagged): ==== 7896 passed, 12 skipped, 5 xfailed, 393 warnings in 199.54s (0:03:19) =====
+
+# On the Mac runner (macos-26 arm64), from the run logs (details: mac-runs.txt)
+dry run 1, bb729498e: = 6 failed, 7888 passed, 11 skipped, 5 xfailed, 383 warnings in 565.00s (0:09:25) =
+dry run 2, 30ccfbf8b: ==== 7895 passed, 11 skipped, 5 xfailed, 383 warnings in 585.32s (0:09:45) =====
+tag v0.4.0, 30ccfbf8b: ==== 7895 passed, 11 skipped, 5 xfailed, 383 warnings in 571.31s (0:09:31) =====

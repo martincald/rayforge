@@ -5,9 +5,10 @@ report (`SERVER_SETUP_REPORT.md`, `docs/PERF_AUDIT_SERVER.md`), GitHub
 Actions Mac build (E), faster tests (parallel by default, 281 s to 61 s)
 and faster bench (1824 s to 827 s; open points in the report).
 
-**Blocked:** the 0.4.0 build. GitHub has switched off workflows on the
-fork; only the owner can turn them back on (Actions tab). Then the steps
-in `RELEASE_0.4.0_REPORT.md`.
+**Waiting on the owner:** 0.4.0 is built (tag `v0.4.0`, unsigned). It
+still has to be installed on a lab Mac for the first five Mac checks
+before it goes to Tech; Santa must allow it. See
+`RELEASE_0.4.0_REPORT.md`.
 
 **Reviews:** a Codex adversarial review ran on the atomic saves, the
 Ruida USB retry and the bench scheduler; most findings are fixed, the rest
@@ -63,12 +64,15 @@ Astra and a fresh Fable agent ("Astra vs Fable" section). Final code head
 8d99cbfa4; nothing pushed. Nothing ran on a
 Mac: the Mac checks are listed in order at the end of the report.
 
-**Release 0.4.0: dry run under way**, see `RELEASE_0.4.0_REPORT.md`.
+**Release 0.4.0: built, green, unsigned**, see `RELEASE_0.4.0_REPORT.md`.
 `fix/ruida-driver` was fast-forwarded to the smooth-and-lean head and
 pushed with the five work branches; VERSION 0.4.0 and its CHANGELOG entry
 are `c71cfa323`. `release-pkg.yml` is the one tag-triggered Mac build
 (tests, PKG, bundle check, install check, artifacts); the other workflows
-skip `v*` tags. The owner re-enabled workflows; dry run 1 found six
-macOS-only test failures, fixed above `c71cfa323`. The tag `v0.4.0` is
-pushed only on the head whose dry run is green. Then: check the
-artifacts, the first five Mac checks on a lab Mac, then Tech.
+skip `v*` tags. Three of five build attempts: dry run 1 found six
+macOS-only test failures (two test-environment problems, one timing bug
+in `TaskManager.wait_until_settled`, which only tests call), all fixed;
+dry run 2 and the `v0.4.0` tag build (on `30ccfbf8b`) passed.
+`SwiftCut-0.4.0.pkg` (SHA-256 `7f29dcd6…1911`) and the DMG are the run's
+artifacts and are in `~/projects/swiftcut/dist-release/0.4.0/`. Next: the
+first five Mac checks on a lab Mac, then Tech (Santa must allow it).

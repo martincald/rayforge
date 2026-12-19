@@ -168,6 +168,8 @@ and `dpkg-buildpackage` and `dch` are not installed. Not fixed.
 the one tag-triggered Mac build (tests, PKG, bundle check, install check,
 artifacts, no GitHub Release); `build-mac.yml` below is manual only, and the
 other workflows skip `v*` tags. The overlap described below is resolved.
+It built 0.4.0 green on 2026-12-19 (run 50535679014); a "Run workflow"
+dry run on a branch also builds and installs after a test failure.
 
 `.github/workflows/build-mac.yml`: job `test` (`pixi run test` on
 `macos-26`, arm64), then job `pkg` (`pixi run build-pkg`), which needs

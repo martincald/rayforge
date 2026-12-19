@@ -1,0 +1,65 @@
+# The v0.4.0 tag build's PKG, unpacked on Linux with 7z and cpio (scratchpad verify_pkg.sh);
+# modules listed with PyInstaller 6.22.3's archive_viewer on Contents/MacOS/SwiftCut.
+# SHA-256 7f29dcd69cb0377302222eef9abcd804f943ccf0ff0d453c35a1f03687de1911
+== top level
+Distribution
+SwiftCut-component.pkg
+[TOC].xml
+== component: SwiftCut-component.pkg
+Bom
+PackageInfo
+Payload
+Scripts
+== PackageInfo
+identifier="org.ilab.SwiftCut"
+install-location="/Applications"
+relocatable="false"
+version="0.4.0"
+version="1.0"
+version="2"
+version="InstallCmds-864.12 (25G342)"
+== Distribution gates
+hostArchitectures="arm64"
+<os-version min="12.0"/>
+var ALLOW_DOWNGRADE = false;
+== app: SwiftCut.app (401M, 2762 files)
+  CFBundleIdentifier = org.ilab.SwiftCut
+  CFBundleShortVersionString = 0.4.0
+  CFBundleVersion = 4609
+  LSMinimumSystemVersion = 12.0
+  CFBundleExecutable = SwiftCut
+== executable
+SwiftCut.app/Contents/MacOS/SwiftCut: Mach-O 64-bit arm64 executable, flags:<NOUNDEFS|DYLDLINK|TWOLEVEL|PIE>
+== test-only files in the .app:
+  none
+== modules in the executable's PYZ:
+  listed: 1985 entries; swiftcut entries: 571
+  test-only modules:
+  (end)
+== imaging libraries:
+Contents/Frameworks/cv2/__dot__dylibs/libtiff.6.dylib
+Contents/Frameworks/cv2/__dot__dylibs/libwebp.7.1.10.dylib
+Contents/Frameworks/cv2/__dot__dylibs/libwebpmux.3.1.1.dylib
+Contents/Frameworks/lib/gdk-pixbuf/loaders/libpixbufloader-tiff.so
+Contents/Frameworks/libtiff.6.dylib
+Contents/Frameworks/libvips.42.dylib
+Contents/Frameworks/libwebp.7.1.10.dylib
+Contents/Frameworks/libwebp.7.dylib
+Contents/Frameworks/libwebpdemux.2.dylib
+Contents/Frameworks/libwebpmux.3.1.1.dylib
+Contents/Frameworks/libwebpmux.3.dylib
+Contents/Frameworks/PIL/__dot__dylibs/libtiff.6.dylib
+Contents/Frameworks/PIL/__dot__dylibs/libwebp.7.dylib
+Contents/Frameworks/PIL/__dot__dylibs/libwebpdemux.2.dylib
+Contents/Frameworks/PIL/__dot__dylibs/libwebpmux.3.dylib
+Contents/Frameworks/PIL/_webp.cpython-314-darwin.so
+Contents/Resources/libtiff.6.dylib
+Contents/Resources/libvips.42.dylib
+Contents/Resources/libwebp.7.1.10.dylib
+Contents/Resources/libwebp.7.dylib
+Contents/Resources/libwebpdemux.2.dylib
+Contents/Resources/libwebpmux.3.1.1.dylib
+Contents/Resources/libwebpmux.3.dylib
+
+== DMG (7z): Type = APFS; SwiftCut.app/Contents/Info.plist: 0.4.0, build 4609
+== positive control: pluggy (runtime) entries in the PYZ list: 8; swiftcut.machine.driver.ruida entries: 12
