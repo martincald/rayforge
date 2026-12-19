@@ -405,11 +405,8 @@ class MachineManager:
         for file in self.base_dir.glob("*.yaml"):
             try:
                 self.load_machine(file.stem)
-            except Exception as e:
+            except Exception:
                 # One damaged machine file (any shape of damage: not a
                 # mapping, wrong types, a missing key) must not stop the
                 # app from starting; the other machines still load.
-                logger.exception(
-                    f"Failed to load machine from {file}: "
-                    f"{type(e).__name__}: {e}"
-                )
+                logger.exception(f"Failed to load machine from {file}")
