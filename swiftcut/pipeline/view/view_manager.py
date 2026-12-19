@@ -38,6 +38,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 MAX_CONCURRENT_VIEW_RENDERS = 3
+#: Times a failed view render is tried again for the same request (a
+#: failure that repeats is a bug, not memory: each try logs it).
+MAX_VIEW_RETRIES = 2
 
 #: The kinds of render budget entries that belong to one workpiece: their
 #: keys are (kind, workpiece_uid, ...).
@@ -77,6 +80,8 @@ class ViewEntry:
     source_handle: WorkPieceArtifactHandle | None = None
     laser_uid: str | None = None
     layer_uid: str | None = None
+    #: Failed renders in a row (see MAX_VIEW_RETRIES).
+    failures: int = 0
 
 
 class ViewManager:
@@ -140,6 +145,10 @@ class ViewManager:
         # pixels per mm, source key). Asked again only when it changes or
         # the bitmap was dropped.
         self._view_wanted: dict[tuple[str, str], tuple] = {}
+        #: View renders that failed so far: the canvas asks for its
+        #: views again when it changes (a failed one renders again when
+        #: next drawn).
+        self.view_failures = 0
 
         # Throttling state keyed by the composite key (workpiece_uid, step_uid)
         self._pending_updates: dict[tuple[str, str], bool] = {}
@@ -233,11 +242,18 @@ class ViewManager:
         doc = self._pipeline.doc
         if doc is None:
             return
-        live = {wp.uid for wp in doc.all_workpieces}
+        # (workpiece, step) pairs: a group moved to another layer keeps
+        # its workpieces in the document, not their old layer's steps.
+        live = {
+            (wp.uid, step.uid)
+            for wp in doc.all_workpieces
+            if wp.layer and wp.layer.workflow
+            for step in wp.layer.workflow.steps
+        }
         for composite_id in list(
             set(self._view_entries) | set(self._source_artifact_handles)
         ):
-            if composite_id[0] not in live:
+            if composite_id not in live:
                 self._remove_view_entry(composite_id)
 
     def _cleanup_views_for_workpieces(self, workpiece_uids: set[str]):
@@ -538,17 +554,24 @@ class ViewManager:
 
         # Fast path: a workpiece still attached to this doc is in it
         # (O(depth)); only a detached one needs the full scan.
-        workpiece_exists = workpiece.doc is doc or any(
-            wp.uid == workpiece.uid for wp in doc.all_workpieces
+        live = (
+            workpiece
+            if workpiece.doc is doc
+            else next(
+                (wp for wp in doc.all_workpieces if wp.uid == workpiece.uid),
+                None,
+            )
         )
-        if not workpiece_exists:
+        if live is None:
             return
 
-        step_exists = any(
-            s.uid == step.uid
-            for layer in doc.layers
-            if layer.workflow
-            for s in layer.workflow.steps
+        # A step of the workpiece's own layer: an artifact queued before
+        # its group moved to another layer is not kept.
+        layer = live.layer
+        step_exists = (
+            layer is not None
+            and layer.workflow is not None
+            and any(s.uid == step.uid for s in layer.workflow.steps)
         )
         if not step_exists:
             return
@@ -759,40 +782,54 @@ class ViewManager:
                 f"task_status={task.get_status()}"
             )
             self._render_semaphore.release()
-            self._drain_pending_render_queue()
-            if task.get_status() == "canceled":
-                logger.debug(
-                    f"[{key}] Task was cancelled, skipping "
-                    "_on_render_complete signal."
-                )
-            elif (
-                self._view_entries.get(composite_id) is not entry
-                or entry.source_handle is not task_source_handle
-                or entry.render_context is not context
-            ):
-                # The view was removed (deleted, File > New) or asked for
-                # again (newer artifact or zoom) meanwhile: stale.
-                logger.debug(f"[{key}] Stale view render, dropped.")
-            elif task.result() is not None:
-                bitmap, bbox_mm, workpiece_size_mm = task.result()
-                entry.bitmap = bitmap
-                entry.bbox_mm = bbox_mm
-                entry.workpiece_size_mm = workpiece_size_mm
-                self._count_view_bitmap(composite_id, entry)
-                self._on_render_complete(
-                    task, key, view_id, workpiece_uid, step_uid
-                )
-            else:
-                # Task completed but returned nothing — clear stale view,
-                # and say so: the canvas drops what it shows of the old.
-                entry.bitmap = None
-                entry.bbox_mm = None
-                entry.workpiece_size_mm = None
-                budget.discard(("view", *composite_id))
-                self._on_render_complete(
-                    task, key, view_id, workpiece_uid, step_uid
-                )
-            self._store.release(task_source_handle)
+            try:
+                self._drain_pending_render_queue()
+                if task.get_status() == "canceled":
+                    logger.debug(
+                        f"[{key}] Task was cancelled, skipping "
+                        "_on_render_complete signal."
+                    )
+                elif (
+                    self._view_entries.get(composite_id) is not entry
+                    or entry.source_handle is not task_source_handle
+                    or entry.render_context is not context
+                ):
+                    # The view was removed (deleted, File > New) or asked
+                    # for again (newer artifact or zoom) meanwhile: stale.
+                    logger.debug(f"[{key}] Stale view render, dropped.")
+                elif task.get_status() == "failed":
+                    # Not done: asked for again, it renders again. Not
+                    # announced: the canvas would ask on every redraw.
+                    logger.debug(f"[{key}] View render failed.")
+                    entry.render_context = None
+                    entry.failures += 1
+                    if entry.failures <= MAX_VIEW_RETRIES:
+                        self._view_wanted.pop(composite_id, None)
+                        self.view_failures += 1
+                elif task.result() is not None:
+                    bitmap, bbox_mm, workpiece_size_mm = task.result()
+                    entry.failures = 0
+                    entry.bitmap = bitmap
+                    entry.bbox_mm = bbox_mm
+                    entry.workpiece_size_mm = workpiece_size_mm
+                    self._count_view_bitmap(composite_id, entry)
+                    self._on_render_complete(
+                        task, key, view_id, workpiece_uid, step_uid
+                    )
+                else:
+                    # Task completed but returned nothing — clear stale
+                    # view, and say so: the canvas drops what it shows.
+                    entry.failures = 0
+                    entry.bitmap = None
+                    entry.bbox_mm = None
+                    entry.workpiece_size_mm = None
+                    budget.discard(("view", *composite_id))
+                    self._on_render_complete(
+                        task, key, view_id, workpiece_uid, step_uid
+                    )
+            finally:
+                # Also when the callback raises.
+                self._store.release(task_source_handle)
 
         self._task_manager.run_thread(
             render_workpiece_view_in_process,

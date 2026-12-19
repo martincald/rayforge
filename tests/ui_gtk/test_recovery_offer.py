@@ -75,8 +75,15 @@ def _dead_session_with(directory: Path, file_path: Path | None) -> None:
     wp.pos = (20, 20)
     doc.active_layer.add_child(wp)
     store = recovery.RecoveryStore(directory)
+    stamp = None
+    if file_path is not None:
+        # The project as the session had it open, unchanged since.
+        file_path.write_bytes(b"saved project")
+        stat = file_path.stat()
+        stamp = [stat.st_size, stat.st_mtime_ns]
     meta = {
         "file_path": str(file_path) if file_path else None,
+        "file_stamp": stamp,
         "saved_at": time.time(),
         "version": "test",
     }
@@ -144,6 +151,34 @@ def test_restore_opens_the_snapshot_unsaved_under_its_name(win, tmp_path):
     store.finish()
 
 
+def test_a_project_changed_since_is_restored_as_recovered(win, tmp_path):
+    """
+    Codex finding 1: the project was saved again after the snapshot
+    (another instance, a sync service). Restored under its path, Save
+    wrote over the newer project; restored without one, Save asks
+    where, and the title says the document is recovered.
+    """
+    directory = tmp_path / "recovery"
+    plan = tmp_path / "Lab Sign.ryp"
+    _dead_session_with(directory, plan)
+    plan.write_bytes(b"a newer project, saved elsewhere")
+    store, candidate = _claim(directory)
+
+    dialog = offer_recovery(win, store, candidate)
+    _iterate(0.3)
+    assert dialog is not None
+    assert '"Lab Sign.ryp"' in dialog.get_body()
+    dialog.emit("response", "restore")
+    dialog.force_close()
+    _iterate(0.5)
+    assert _names(win) == {"rescued"}
+    assert win.doc_editor.file_path is None
+    assert not win.doc_editor.is_saved
+    assert _title(win) == "Lab Sign.ryp (recovered)* - SwiftCut"
+    assert plan.read_bytes() == b"a newer project, saved elsewhere"
+    store.finish()
+
+
 def test_discard_sets_it_aside_and_it_is_not_offered_again(win, tmp_path):
     directory = tmp_path / "recovery"
     _dead_session_with(directory, None)
@@ -191,6 +226,141 @@ def test_restore_over_unsaved_work_asks_about_it_first(win, tmp_path):
     _iterate(0.4)
     assert _names(win) == {"rescued"}
     assert not win.doc_editor.is_saved
+    store.finish()
+
+
+class _SaveAs:
+    """Stands in for the Save As dialog: answers when told to."""
+
+    def __init__(self, monkeypatch):
+        from swiftcut.ui_gtk.doceditor import file_dialogs
+
+        self.answer = None
+        monkeypatch.setattr(
+            file_dialogs, "show_save_project_dialog", self._show
+        )
+
+    def _show(self, win, callback, initial_name=None):
+        self.answer = callback
+
+    def save_to(self, path: Path):
+        from gi.repository import Gio
+
+        class Dialog:
+            def save_finish(self, _result):
+                return Gio.File.new_for_path(str(path))
+
+        assert self.answer is not None, "Save As was not asked"
+        self.answer(Dialog(), None, None)
+
+    def dismiss(self):
+        class Dialog:
+            def save_finish(self, _result):
+                raise GLib.Error.new_literal(
+                    Gtk.dialog_error_quark(),
+                    "Dismissed by user",
+                    int(Gtk.DialogError.DISMISSED),
+                )
+
+        assert self.answer is not None, "Save As was not asked"
+        self.answer(Dialog(), None, None)
+
+
+def _restore_over_untitled_work(win, tmp_path, monkeypatch):
+    directory = tmp_path / "recovery"
+    _dead_session_with(directory, None)
+    store, candidate = _claim(directory)
+    fresh = WorkPiece(name="fresh")
+    fresh.set_size(10, 10)
+    win.doc_editor.edit.add_items([fresh])
+    save_as = _SaveAs(monkeypatch)
+    dialog = offer_recovery(win, store, candidate)
+    _iterate(0.3)
+    assert dialog is not None
+    dialog.emit("response", "restore")
+    dialog.force_close()
+    _iterate(0.4)
+    question = win.get_visible_dialog()
+    assert isinstance(question, Adw.AlertDialog)
+    assert question.get_heading() == "Unsaved Changes"
+    question.emit("response", "save")
+    question.force_close()
+    _iterate(0.4)
+    return store, save_as
+
+
+def test_restore_goes_on_once_save_as_saved_the_untitled_work(
+    win, tmp_path, monkeypatch
+):
+    """
+    Codex finding 7: Restore, then Save in the unsaved-changes question,
+    on an untitled document: the save waits for the Save As dialog, and
+    the restore asked for was dropped. It goes on once the work is
+    saved.
+    """
+    store, save_as = _restore_over_untitled_work(win, tmp_path, monkeypatch)
+    assert _names(win) == {"fresh"}, "nothing replaced before the save"
+    kept = tmp_path / "kept.ryp"
+    save_as.save_to(kept)
+    _iterate(0.5)
+    assert kept.exists()
+    assert _names(win) == {"rescued"}
+    assert not win.doc_editor.is_saved
+    assert store.snapshot_path.exists(), "adopted as this session's"
+    store.finish()
+
+
+def test_the_offer_comes_back_when_save_as_is_dismissed(
+    win, tmp_path, monkeypatch
+):
+    """Save As dismissed: nothing is lost, the offer is made again."""
+    store, save_as = _restore_over_untitled_work(win, tmp_path, monkeypatch)
+    save_as.dismiss()
+    _iterate(0.5)
+    assert _names(win) == {"fresh"}
+    again = win.get_visible_dialog()
+    assert isinstance(again, Adw.AlertDialog)
+    assert again.get_heading() == "Restore Unsaved Changes?"
+    again.emit("response", "discard")
+    again.force_close()
+    _iterate(0.3)
+    store.finish()
+
+
+def test_the_offer_comes_back_when_save_as_cannot_open(
+    win, tmp_path, monkeypatch
+):
+    """The Save As chooser fails to open (it will never answer): the
+    offer is made again, the restore is not left hanging."""
+    from swiftcut.ui_gtk.doceditor import file_dialogs
+
+    def cannot_open(*args, **kwargs):
+        raise RuntimeError("no file chooser")
+
+    monkeypatch.setattr(file_dialogs, "show_save_project_dialog", cannot_open)
+    directory = tmp_path / "recovery"
+    _dead_session_with(directory, None)
+    store, candidate = _claim(directory)
+    fresh = WorkPiece(name="fresh")
+    fresh.set_size(10, 10)
+    win.doc_editor.edit.add_items([fresh])
+    dialog = offer_recovery(win, store, candidate)
+    _iterate(0.3)
+    assert dialog is not None
+    dialog.emit("response", "restore")
+    dialog.force_close()
+    _iterate(0.4)
+    question = win.get_visible_dialog()
+    assert isinstance(question, Adw.AlertDialog)
+    question.emit("response", "save")
+    question.force_close()
+    _iterate(0.4)
+    again = win.get_visible_dialog()
+    assert isinstance(again, Adw.AlertDialog)
+    assert again.get_heading() == "Restore Unsaved Changes?"
+    again.emit("response", "discard")
+    again.force_close()
+    _iterate(0.3)
     store.finish()
 
 

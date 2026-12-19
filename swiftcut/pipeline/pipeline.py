@@ -322,8 +322,15 @@ class Pipeline:
         doc = self._doc
         if doc is None:
             return
-        live_wp = {w.uid for w in doc.all_workpieces}
-        for key in [k for k in self._wp_handles if k[0] not in live_wp]:
+        # A (workpiece, step) pair: a group moved to another layer keeps
+        # its workpieces in the document, not their old layer's steps.
+        live = {
+            (wp.uid, step.uid)
+            for wp in doc.all_workpieces
+            if wp.layer and wp.layer.workflow
+            for step in wp.layer.workflow.steps
+        }
+        for key in [k for k in self._wp_handles if k not in live]:
             self._store.release(self._wp_handles.pop(key))
 
     # ------------------------------------------------------------------
@@ -392,6 +399,10 @@ class Pipeline:
         if workpiece.doc is not self._doc or step.doc is not self._doc:
             # Queued before its workpiece (or step) left the document:
             # nothing would ever release a handle kept for it.
+            return
+        layer = workpiece.layer
+        if layer is None or step.parent is not layer.workflow:
+            # Queued before its group moved to another layer: the same.
             return
         source_dims = output.source_dimensions
         gen_size = workpiece.size if workpiece else (0.0, 0.0)

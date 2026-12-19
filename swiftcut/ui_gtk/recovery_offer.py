@@ -92,13 +92,21 @@ def _restore(win, store, candidate) -> None:
         restore_now()
         return
 
+    def saved(success: bool):
+        if success and editor.is_saved:
+            restore_now()
+        else:
+            # Not saved (Save As dismissed, or the save failed): the
+            # offer is made again, nothing is lost.
+            offer_recovery(win, store, candidate)
+
     def on_unsaved_changes(response: str):
         if response == "cancel":
             return
         if response == "save":
-            win.project_cmd.on_save_project(None, None)
-            if not editor.is_saved:
-                return
+            # Untitled, it saves once the Save As dialog answers.
+            win.project_cmd.on_save_project(None, None, then=saved)
+            return
         restore_now()
 
     win.project_cmd.show_unsaved_changes_dialog(on_unsaved_changes)

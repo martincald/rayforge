@@ -529,6 +529,7 @@ def test_on_workpiece_artifact_ready_manages_handles(
     mock_doc = MagicMock()
     mock_doc.all_workpieces = [mock_workpiece]
     mock_doc.layers = [mock_layer]
+    mock_workpiece.layer = mock_layer  # on the step's layer
     view_manager._pipeline.doc = mock_doc
 
     view_manager.on_workpiece_artifact_ready(
@@ -572,6 +573,7 @@ def test_on_workpiece_artifact_ready_releases_old_handle(
     mock_doc = MagicMock()
     mock_doc.all_workpieces = [mock_workpiece]
     mock_doc.layers = [mock_layer]
+    mock_workpiece.layer = mock_layer  # on the step's layer
     view_manager._pipeline.doc = mock_doc
 
     view_manager.on_workpiece_artifact_ready(
@@ -608,6 +610,7 @@ def test_on_workpiece_artifact_ready_same_handle_no_signal(
     mock_doc = MagicMock()
     mock_doc.all_workpieces = [mock_workpiece]
     mock_doc.layers = [mock_layer]
+    mock_workpiece.layer = mock_layer  # on the step's layer
     view_manager._pipeline.doc = mock_doc
 
     view_manager._source_artifact_handles[composite_id] = source_handle
@@ -648,6 +651,7 @@ def test_on_workpiece_artifact_ready_different_handle_emits_signal(
     mock_doc = MagicMock()
     mock_doc.all_workpieces = [mock_workpiece]
     mock_doc.layers = [mock_layer]
+    mock_workpiece.layer = mock_layer  # on the step's layer
     view_manager._pipeline.doc = mock_doc
 
     old_handle = WorkPieceArtifactHandle(
@@ -769,6 +773,7 @@ def test_on_workpiece_artifact_ready_refcount_increased(
     mock_doc = MagicMock()
     mock_doc.all_workpieces = [mock_workpiece]
     mock_doc.layers = [mock_layer]
+    mock_workpiece.layer = mock_layer  # on the step's layer
     # Bypass the property setter to avoid triggering a pipeline rebuild
     # on a mock doc (which would crash in intent_builder).
     real_view_manager._pipeline._doc = mock_doc
@@ -826,6 +831,7 @@ def test_on_workpiece_artifact_ready_releases_old_and_refcount_decreased(
     mock_doc = MagicMock()
     mock_doc.all_workpieces = [mock_workpiece]
     mock_doc.layers = [mock_layer]
+    mock_workpiece.layer = mock_layer  # on the step's layer
     # Bypass the property setter to avoid triggering a pipeline rebuild
     # on a mock doc (which would crash in intent_builder).
     real_view_manager._pipeline._doc = mock_doc
@@ -1106,6 +1112,7 @@ def test_multiple_position_only_moves_no_signal(
     mock_doc = MagicMock()
     mock_doc.all_workpieces = [mock_workpiece]
     mock_doc.layers = [mock_layer]
+    mock_workpiece.layer = mock_layer  # on the step's layer
     view_manager._pipeline.doc = mock_doc
 
     view_manager._source_artifact_handles[composite_id] = source_handle
@@ -1148,6 +1155,7 @@ def test_alternating_artifact_ready_signals(
     mock_doc = MagicMock()
     mock_doc.all_workpieces = [mock_workpiece]
     mock_doc.layers = [mock_layer]
+    mock_workpiece.layer = mock_layer  # on the step's layer
     view_manager._pipeline.doc = mock_doc
 
     view_manager._current_view_context = context
@@ -1228,6 +1236,7 @@ def test_simulated_position_only_transform_changes(
     mock_doc = MagicMock()
     mock_doc.all_workpieces = [mock_workpiece]
     mock_doc.layers = [mock_layer]
+    mock_workpiece.layer = mock_layer  # on the step's layer
     view_manager._pipeline.doc = mock_doc
 
     view_manager._current_view_context = context
@@ -1301,6 +1310,7 @@ def test_alternating_signal_debug(view_manager, mock_store, context, caplog):
     mock_doc = MagicMock()
     mock_doc.all_workpieces = [mock_workpiece]
     mock_doc.layers = [mock_layer]
+    mock_workpiece.layer = mock_layer  # on the step's layer
     view_manager._pipeline.doc = mock_doc
 
     view_manager._current_view_context = context
@@ -1366,6 +1376,7 @@ def test_alternating_keys_cause_alternating_signals(
     mock_doc = MagicMock()
     mock_doc.all_workpieces = [mock_workpiece]
     mock_doc.layers = [mock_layer]
+    mock_workpiece.layer = mock_layer  # on the step's layer
     view_manager._pipeline.doc = mock_doc
 
     view_manager._current_view_context = context
@@ -1551,3 +1562,115 @@ def test_swapping_the_document_lets_go_of_the_old_views(
     new_doc.descendant_removed.connect.assert_called_once_with(
         view_manager._on_doc_item_removed
     )
+
+
+def _failed_task():
+    """A render that raised: Task.result() raises it again."""
+    task = MagicMock()
+    task.get_status.return_value = "failed"
+    task.result.side_effect = MemoryError("bitmap allocation failed")
+    return task
+
+
+def test_a_failed_render_lets_go_of_its_source_artifact(
+    view_manager, mock_store, source_handle, context
+):
+    """
+    Codex finding 3: the completion callback of a render that raised
+    stopped at task.result(), before releasing the source handle it
+    retained for the render (a leak per failure).
+    """
+    _wp_uid, _step_uid, when_done = _requested_render(
+        view_manager, source_handle, context
+    )
+    retained = mock_store.retain.call_count
+    released = mock_store.release.call_count
+    when_done(_failed_task())
+    assert mock_store.release.call_count - released == 1
+    assert mock_store.retain.call_count == retained
+
+
+def test_a_view_is_rendered_again_after_a_failed_render(
+    view_manager, mock_store, source_handle, context
+):
+    """
+    After a failed render the view is not taken as done: asked again
+    for the same context and artifact, it renders (it was skipped for
+    good, the canvas showing the older bitmap at the older zoom).
+    """
+    wp_uid, step_uid = str(uuid.uuid4()), str(uuid.uuid4())
+    setup_view_manager_with_source(
+        view_manager, wp_uid, source_handle, context, step_uid
+    )
+    run_thread = view_manager._task_manager.run_thread
+    view_manager.ensure_view(wp_uid, step_uid)
+    good = np.ones((20, 20, 4), dtype=np.uint8)
+    run_thread.call_args.kwargs["when_done"](
+        _done_task((good, (0, 0, 10.0, 10.0), (10.0, 10.0)))
+    )
+    view_manager.update_render_context(
+        replace(context, pixels_per_mm=(20.0, 20.0))
+    )
+    view_manager.ensure_view(wp_uid, step_uid)
+    assert run_thread.call_count == 2
+    finished = MagicMock()
+    view_manager.generation_finished.connect(finished)
+    run_thread.call_args.kwargs["when_done"](_failed_task())
+    # No announcement: the canvas would ask again on every redraw.
+    finished.assert_not_called()
+    view_manager.ensure_view(wp_uid, step_uid)
+    assert run_thread.call_count == 3
+
+
+def test_a_queued_render_of_a_removed_view_is_not_run(
+    view_manager, mock_store, source_handle, context
+):
+    """
+    Earlier Codex item (c): a render queued behind the slot limit whose
+    view was removed meanwhile (deleted, File > New) is skipped when the
+    queue drains, not rendered for nobody.
+    """
+    sem = view_manager._render_semaphore
+    while sem.acquire(blocking=False):
+        pass
+    wp_uid, step_uid = str(uuid.uuid4()), str(uuid.uuid4())
+    setup_view_manager_with_source(
+        view_manager, wp_uid, source_handle, context, step_uid
+    )
+    view_manager.request_view_render(wp_uid, step_uid)
+    assert len(view_manager._pending_render_queue) == 1
+    view_manager._remove_view_entry((wp_uid, step_uid))
+    for _ in range(MAX_CONCURRENT_VIEW_RENDERS):
+        sem.release()
+    view_manager._drain_pending_render_queue()
+    view_manager._task_manager.run_thread.assert_not_called()
+    assert view_manager._pending_render_queue == []
+
+
+def test_a_render_that_always_fails_is_not_tried_on_every_draw(
+    view_manager, mock_store, source_handle, context
+):
+    """
+    A render that fails each time (a renderer bug, not memory) is
+    tried again a few times, then not for the same request: each try
+    logs an exception, and the canvas draws (hover, panning) many times
+    a second. A new context or artifact asks again.
+    """
+    from swiftcut.pipeline.view.view_manager import MAX_VIEW_RETRIES
+
+    wp_uid, step_uid = str(uuid.uuid4()), str(uuid.uuid4())
+    setup_view_manager_with_source(
+        view_manager, wp_uid, source_handle, context, step_uid
+    )
+    run_thread = view_manager._task_manager.run_thread
+    for _ in range(20):
+        launched = run_thread.call_count
+        view_manager.ensure_view(wp_uid, step_uid)
+        if run_thread.call_count > launched:
+            run_thread.call_args.kwargs["when_done"](_failed_task())
+    assert run_thread.call_count == 1 + MAX_VIEW_RETRIES
+    view_manager.update_render_context(
+        replace(context, pixels_per_mm=(20.0, 20.0))
+    )
+    view_manager.ensure_view(wp_uid, step_uid)
+    assert run_thread.call_count == 2 + MAX_VIEW_RETRIES

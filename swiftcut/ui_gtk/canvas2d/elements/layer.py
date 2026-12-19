@@ -360,11 +360,7 @@ class LayerElement(CanvasElement):
         current_step_elements = [
             elem for elem in self.children if isinstance(elem, StepElement)
         ]
-        workpiece_views = [
-            elem
-            for elem in self.children
-            if isinstance(elem, WorkPieceElement)
-        ]
+        workpiece_views = None
         model_steps = set(self.data.workflow.steps)
 
         # Remove StepElements for steps that are no longer in the model
@@ -377,7 +373,13 @@ class LayerElement(CanvasElement):
                     f"Cleaning up visuals for UID {removed_step_uid}."
                 )
                 # Instruct all workpiece views in this layer to clear the
-                # surface
+                # surface, grouped ones too (they kept painting it)
+                if workpiece_views is None:
+                    workpiece_views = [
+                        e
+                        for e in self.get_all_children_recursive()
+                        if isinstance(e, WorkPieceElement)
+                    ]
                 for wp_view in workpiece_views:
                     wp_view.clear_ops_surface(removed_step_uid)
                 elem.remove()

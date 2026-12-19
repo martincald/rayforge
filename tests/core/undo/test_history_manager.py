@@ -162,7 +162,9 @@ def test_checkpoint_after_new_command():
     cmd2 = ChangePropertyCommand(obj, "value", 2)
     hm.execute(cmd2)
 
-    assert hm.is_at_checkpoint() is True
+    # Not merged into the saved command (it was, within the coalescing
+    # window, and the change looked saved: Codex finding 2).
+    assert hm.is_at_checkpoint() is False
     assert obj.value == 2
 
 
@@ -270,3 +272,45 @@ def test_should_skip_undo_all_skipped_in_transaction():
 
     assert len(hm.undo_stack) == 1
     assert hm.can_undo() is True
+
+
+def test_a_change_after_a_save_is_not_coalesced_into_the_saved_state():
+    """
+    Codex finding 2: a save, then the same property changed again
+    within the coalescing window. The checkpoint names the last
+    command; merged into it, the document still looked saved (no
+    snapshot, no prompt on New/Open/exit) and undo skipped the saved
+    state. The first change after a save is its own undo step.
+    """
+    hm = HistoryManager()
+    obj = MockObj()
+    hm.execute(ChangePropertyCommand(obj, "value", 1))
+    hm.set_checkpoint()
+    assert hm.is_at_checkpoint()
+
+    second = ChangePropertyCommand(obj, "value", 2)
+    second.timestamp = hm.undo_stack[-1].timestamp  # within the window
+    hm.execute(second)
+
+    assert obj.value == 2
+    assert not hm.is_at_checkpoint(), "the second change is unsaved"
+    assert len(hm.undo_stack) == 2
+    hm.undo()
+    assert obj.value == 1, "undo lands on the saved value"
+    assert hm.is_at_checkpoint()
+
+
+def test_changes_after_a_save_still_coalesce_with_each_other():
+    hm = HistoryManager()
+    obj = MockObj()
+    hm.execute(ChangePropertyCommand(obj, "value", 1))
+    hm.set_checkpoint()
+    second = ChangePropertyCommand(obj, "value", 2)
+    second.timestamp = hm.undo_stack[-1].timestamp
+    hm.execute(second)
+    third = ChangePropertyCommand(obj, "value", 3)
+    third.timestamp = second.timestamp
+    hm.execute(third)
+    assert len(hm.undo_stack) == 2
+    hm.undo()
+    assert obj.value == 1 and hm.is_at_checkpoint()

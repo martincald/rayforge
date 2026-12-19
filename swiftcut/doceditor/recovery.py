@@ -131,6 +131,15 @@ def _mutex(directory: Path) -> Iterator[None]:
         os.close(fd)
 
 
+def file_stamp(path: Path) -> tuple[int, int] | None:
+    """A file's (size, mtime_ns); None if it cannot be read."""
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return None
+    return stat.st_size, stat.st_mtime_ns
+
+
 def recovery_dir() -> Path:
     """The recovery folder of this config directory (read at call time)."""
     from .. import config
@@ -443,8 +452,11 @@ class SlicedCapture:
 
     def _meta(self) -> dict[str, Any]:
         path = self._editor.file_path
+        stamp = self._editor.file_stamp
         return {
             "file_path": str(Path(path).absolute()) if path else None,
+            # The file as the document was opened or saved from.
+            "file_stamp": list(stamp) if path and stamp else None,
             "saved_at": time.time(),
             "version": __version__,
         }
@@ -489,6 +501,7 @@ class Candidate:
     snapshot: Path
     fd: int
     file_path: str | None = None
+    file_stamp: tuple[int, int] | None = None
     saved_at: float | None = None
     damaged: bool = False
 
@@ -511,6 +524,14 @@ def _read_meta(candidate: Candidate) -> None:
         datetime.fromtimestamp(saved_at, timezone.utc).astimezone()
         candidate.file_path = file_path
         candidate.saved_at = saved_at
+        # Older snapshots have none: restored without a path.
+        stamp = meta.get("file_stamp")
+        if (
+            isinstance(stamp, list)
+            and len(stamp) == 2
+            and all(type(v) is int for v in stamp)
+        ):
+            candidate.file_stamp = (stamp[0], stamp[1])
     except Exception as e:  # noqa: BLE001 - any damage is reported
         logger.warning(
             "Recovery snapshot %s is unreadable: %s", candidate.snapshot, e
@@ -908,12 +929,21 @@ class Autosaver:
 def restore(editor: DocEditor, store: RecoveryStore, cand: Candidate) -> bool:
     """
     Opens a claimed snapshot as the document: unsaved, under its
-    original file path (or untitled), never under the snapshot's path.
+    original file path if that file is still as the document was opened
+    or saved from, else untitled and named as recovered (a save must
+    not write over a newer project); never under the snapshot's path.
     The snapshot becomes this session's until the next one.
     """
     if not editor.file.load_project_from_path(cand.snapshot, untitled=True):
         return False
-    editor.set_file_path(Path(cand.file_path) if cand.file_path else None)
+    path = Path(cand.file_path) if cand.file_path else None
+    if path is not None and (
+        cand.file_stamp is None or file_stamp(path) != cand.file_stamp
+    ):
+        editor.set_file_path(None, recovered_name=path.name)
+    else:
+        editor.set_file_path(path)
+        editor.file_stamp = cand.file_stamp  # the one compared
     editor.mark_as_unsaved()
     store.adopt(cand)
     return True

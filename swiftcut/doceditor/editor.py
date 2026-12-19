@@ -25,6 +25,7 @@ from .file_cmd import FileCmd
 from .group_cmd import GroupCmd
 from .layer_cmd import LayerCmd
 from .layout_cmd import LayoutCmd
+from .recovery import file_stamp
 from .split_cmd import SplitCmd
 from .step_cmd import StepCmd
 from .stock_cmd import StockCmd
@@ -106,6 +107,12 @@ class DocEditor:
 
         # Track file path and saved state for the document
         self._file_path: Path | None = None
+        #: (size, mtime_ns) of that file when it was set (opened or
+        #: saved): a restore keeps the path only if it still matches.
+        self.file_stamp: tuple[int, int] | None = None
+        #: The file a restored snapshot was of, when restored without
+        #: its path because the file changed since.
+        self.recovered_name: str | None = None
         self._is_saved: bool = True
 
         # Signals for monitoring document processing state
@@ -623,9 +630,16 @@ class DocEditor:
         """Returns True if the document has no unsaved changes."""
         return self._is_saved
 
-    def set_file_path(self, path: Path | None):
-        """Sets the file path for the document."""
+    def set_file_path(
+        self, path: Path | None, recovered_name: str | None = None
+    ):
+        """
+        Sets the file path for the document, noting the file's stamp
+        (file_stamp); recovered_name: see the attribute.
+        """
         self._file_path = path
+        self.file_stamp = file_stamp(path) if path else None
+        self.recovered_name = recovered_name
         self.saved_state_changed.send(self)
 
     def mark_as_saved(self):
