@@ -110,3 +110,77 @@ def test_clear_tabs(tab_cmd, sample_workpiece):
     # Test undo
     hm.undo()
     assert len(sample_workpiece.tabs) == 1
+
+
+def _square_workpiece(name):
+    from raygeo.geo import Geometry
+
+    geo = Geometry()
+    geo.move_to(0.0, 0.0)
+    geo.line_to(1.0, 0.0)
+    geo.line_to(1.0, 1.0)
+    geo.line_to(0.0, 1.0)
+    geo.close_path()
+    wp = WorkPiece(name=name)
+    wp._edited_boundaries = geo
+    return wp
+
+
+def test_tabs_on_many_shapes_do_not_walk_the_document(
+    tab_cmd, doc_editor, monkeypatch
+):
+    """
+    A tab command finds its shape without a walk over every item: one
+    command per shape over N shapes made N walks of N (the cardinal
+    tabs of 3000 shapes spent 0.3 s finding them, again on undo).
+    """
+    from swiftcut.core.item import DocItem
+
+    layer = Layer(name="Many")
+    doc_editor.doc.add_child(layer)
+    shapes = [_square_workpiece(f"wp{i}") for i in range(200)]
+    for wp in shapes:
+        layer.add_child(wp)
+    walks = []
+    find = DocItem.find_descendant_by_uid
+
+    def counting(item, uid):
+        if item is doc_editor.doc:
+            walks.append(uid)
+        return find(item, uid)
+
+    monkeypatch.setattr(DocItem, "find_descendant_by_uid", counting)
+    hm = doc_editor.history_manager
+
+    with hm.transaction("Add Cardinal Tabs"):
+        for wp in shapes:
+            tab_cmd.add_cardinal_tabs(wp, width=2.0)
+    hm.undo()
+    hm.redo()
+
+    assert all(len(wp.tabs) == 4 for wp in shapes)
+    assert walks == []
+
+
+def test_a_tab_command_finds_a_shape_put_back_by_uid(tab_cmd, doc_editor):
+    """
+    A shape replaced by another of the same uid (a project read again)
+    is found by its uid, and a shape no longer in the document is not
+    changed.
+    """
+    layer = Layer(name="One")
+    doc_editor.doc.add_child(layer)
+    old = _square_workpiece("wp")
+    layer.add_child(old)
+    tab_cmd.add_cardinal_tabs(old, width=2.0)
+    hm = doc_editor.history_manager
+    hm.undo()
+    layer.remove_child(old)
+    new = WorkPiece.from_dict(old.to_dict())
+    assert new.uid == old.uid and new is not old
+    layer.add_child(new)
+
+    hm.redo()
+
+    assert len(new.tabs) == 4
+    assert old.tabs == []
