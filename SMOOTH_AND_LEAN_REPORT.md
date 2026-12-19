@@ -676,7 +676,12 @@ frozen head stopped at the same step the same way.
      Save As did this before this branch; Restore now reaches it. It needs
      the document replaced while the modal chooser is open. Not reproduced
      and not fixed; listed under Risks.
-   - 8d99cbfa4 itself has not been reviewed by another model.
+   - A fourth pass on 8d99cbfa4 alone (`reviews/codex-delta3.txt`)
+     confirmed that held-key nudges still merge after a redo. It found one
+     point: if an undo or redo raises after popping its command, the new
+     marker keeps that one command alive until the next step, redo or
+     clear. The history is already inconsistent on that path, on the old
+     code too. Not changed; listed under Risks.
 4. **Astra** (GPT 6.3 astra through Codex) and **Fable** (a fresh Claude agent
    on the Fable model) each reviewed the work and the process blind; see the
    next section.
@@ -848,6 +853,9 @@ Its text is in `reviews/codex-delta.txt`.
   - Seed 64's two 11 s hangs (`rapid_shortcut`) were not classified.
   - Suggested fix, not done: one idle sync per main-loop turn, and grid
     updates by difference.
+- **Undo marker on an error path** (fourth Codex review): if an undo or
+  redo raises after popping its command, the redo marker keeps that one
+  command alive until the next step, redo or clear.
 - **Pre-existing, recorded, not fixed:**
   - the shutdown/run_process race (Codex final);
   - the Ruida encoder's "bytes must be in range(0, 256)" seen once in a

@@ -1,0 +1,20 @@
+Fourth Codex review: commit 8d99cbfa4 alone (the redo fix).
+Codex CLI, read-only sandbox, model gpt-6.3-astra (from the run header). Prompt:
+
+Adversarial code review, read-only. Repository: SwiftCut (GTK4/Python laser-cutting app), this worktree. Review only commit 8d99cbfa4 (`git show 8d99cbfa4`, saved at /tmp/claude-1001/s/899101885496/scratchpad/review-delta3/delta.patch): swiftcut/core/undo/history.py now never coalesces a new command into the command a redo put back on top (marker `_redone`, set in redo(), dropped when a command is appended and in clear()), plus its test.
+Owner's rules: one undo step per action; the saved-state checkpoint must stay correct; no memory kept alive needlessly.
+Find real defects only: a sequence (redo_to, undo_to, transactions, checkpoints/mark_as_saved, coalescing of the next commands, clear, nested batches) where this change loses or merges an undo step wrongly, stops wanted coalescing (e.g. holding a nudge key after a redo: the second nudge must still merge with the first), makes a document look saved or unsaved wrongly, or keeps a command alive. For each: file:line, the concrete sequence, the consequence, and whether you confirmed it by reading the code end to end or it is plausible. No style comments. Do not modify files.
+
+----- Codex's final answer -----
+**One defect found — command retention on exceptional undo/redo.**
+
+- **`swiftcut/core/undo/history.py:252–255, 262–266`** — Execute A, undo, redo, then undo again with `A.undo()` or its batch-exit notification raising an exception. A has already been popped from `undo_stack` and never reaches `redo_stack`, but `_redone` still references it. The same retention occurs if a subsequent redo raises after popping A.
+- **Consequence:** The history manager unnecessarily retains A and its referenced objects until another successful append, successful redo, or `clear()`. The stack corruption predates this commit. The additional retention is new.
+- **Confidence:** Confirmed by end-to-end code inspection, including `SetterCommand` callbacks and `Doc.batch()` notification delivery. No runtime reproduction performed.
+
+**No other defects found** in normal successful operations. In particular, the first nudge after redo clears `_redone` when appended, allowing the second eligible nudge to coalesce with it. The checkpoint identity checks remain intact.
+
+Read-only review. No files modified.
+
+----- Lead's handling -----
+Not changed: it is a retention of one command, only when an undo or redo raises after popping it, a path where the history is already inconsistent (on fix/ui-polish too). A fix would be a product commit and reopen the whole proof for an error path. Listed under Risks.
