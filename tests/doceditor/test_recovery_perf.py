@@ -77,12 +77,15 @@ def _longest_main_thread_gap(work) -> float:
     return worst * 1000
 
 
-@pytest_asyncio.fixture
-async def big_editor(doc_editor, task_mgr, tmp_path, test_machine_and_config):
+@pytest_asyncio.fixture(params=[N, 10000], ids=lambda n: f"n{n}")
+async def big_editor(
+    request, doc_editor, task_mgr, tmp_path, test_machine_and_config
+):
+    n = request.param
     machine, _config = test_machine_and_config
     machine.set_axis_extents(*scaling_fixture.BED_MM)
     dxf = tmp_path / "shapes.dxf"
-    scaling_fixture.make_dxf(dxf, N)
+    scaling_fixture.make_dxf(dxf, n)
     doc_editor.file.load_file_from_path(
         dxf, None, PassthroughSpec(), split_paths=True
     )
@@ -91,39 +94,43 @@ async def big_editor(doc_editor, task_mgr, tmp_path, test_machine_and_config):
         assert time.monotonic() < deadline, "import did not finish"
         await asyncio.sleep(0.05)
     await doc_editor.wait_until_settled(timeout=300)
-    assert len(doc_editor.doc.all_workpieces) == N
+    assert len(doc_editor.doc.all_workpieces) == n
     tune_gc()  # as the app runs
     return doc_editor
 
 
 @pytest.mark.asyncio
-async def test_snapshot_main_thread_step_at_3000_shapes(big_editor):
-    # Reported, not gated: the first one right after the import has
-    # been slower here on a loaded machine. The app's own numbers,
-    # first snapshot included, come from recovery_stall.py.
+async def test_snapshot_capture_slices(big_editor):
+    """
+    The capture runs in slices of SLICE_S (each ends after the unit in
+    hand), however big the document; the whole of it, at once, is only
+    printed for comparison.
+    """
+    n = len(big_editor.doc.all_workpieces)
     start = time.perf_counter()
     recovery.capture(big_editor)
-    first = (time.perf_counter() - start) * 1000
-    times = []
-    for _ in range(9):
-        start = time.perf_counter()
-        captured = recovery.capture(big_editor)
-        times.append((time.perf_counter() - start) * 1000)
-        del captured
-    median = statistics.median(times)
+    whole = (time.perf_counter() - start) * 1000
+    longest, counts = [], []
+    for _ in range(5):
+        sliced = recovery.SlicedCapture(big_editor)
+        while not sliced.step():
+            pass
+        assert sliced.restarts == 0
+        longest.append(sliced.longest_slice_s * 1000)
+        counts.append(sliced.slices)
     print(
-        f"\ncapture at N={N}: median {median:.1f} ms, "
-        f"max {max(times):.1f} ms, runs {[round(t, 1) for t in times]} "
-        f"(first, not gated: {first:.1f} ms)"
+        f"\ncapture at N={n}: longest slice {[round(t, 1) for t in longest]}"
+        f" ms, slices {counts}; all at once {whole:.1f} ms"
     )
-    assert median < LIMIT_MS
-    assert max(times) < GATE_MS
+    assert statistics.median(longest) < 2 * recovery.SLICE_S * 1000
+    assert max(longest) < LIMIT_MS
 
 
 @pytest.mark.asyncio
 async def test_snapshot_write_does_not_hold_the_main_thread(
     big_editor, tmp_path
 ):
+    n = len(big_editor.doc.all_workpieces)
     store = recovery.RecoveryStore(tmp_path / "recovery")
     gaps = []
     for _ in range(3):
@@ -136,7 +143,7 @@ async def test_snapshot_write_does_not_hold_the_main_thread(
     data = big_editor.doc.to_dict()
     one_shot = _longest_main_thread_gap(lambda: json.dumps(data, indent=2))
     print(
-        f"\nlongest main-thread gap while writing at N={N}: "
+        f"\nlongest main-thread gap while writing at N={n}: "
         f"{[round(g, 1) for g in gaps]} ms; "
         f"{store.snapshot_path.stat().st_size / 1024:.0f} KB "
         f"(one json.dumps on a thread instead: {one_shot:.1f} ms)"

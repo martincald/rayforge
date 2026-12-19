@@ -20,9 +20,12 @@ from pathlib import Path
 import pytest
 
 from swiftcut.core.doc import Doc
+from swiftcut.core.group import Group
+from swiftcut.core.source_asset import SourceAsset
 from swiftcut.core.workpiece import WorkPiece
 from swiftcut.doceditor import recovery
 from swiftcut.doceditor.file_cmd import project_json
+from swiftcut.image.svg.renderer import SvgRenderer
 from tests.doceditor.recovery_docs import rich_document
 
 ROOT = Path(__file__).parents[2]
@@ -243,17 +246,17 @@ async def test_a_failed_capture_does_not_stop_the_snapshots(
 ):
     """tick runs in a GLib timer: an exception would remove the timer."""
     store, autosaver = saver
-    real = recovery.capture
+    _add(doc_editor, "a")
+    real = doc_editor.doc.to_dict
     calls = []
 
-    def fail_once(editor):
+    def fail_once():
         calls.append(clock[0])
         if len(calls) == 1:
             raise RuntimeError("an addon's to_dict failed")
-        return real(editor)
+        return real()
 
-    monkeypatch.setattr(recovery, "capture", fail_once)
-    _add(doc_editor, "a")
+    monkeypatch.setattr(doc_editor.doc, "to_dict", fail_once)
     clock[0] = 60.0
     assert not autosaver.tick()
     clock[0] = 121.0
@@ -751,6 +754,196 @@ def test_a_dead_session_without_snapshot_is_cleaned_up(directory):
     store = recovery.RecoveryStore(directory)
     assert store.claim_orphan() is None
     assert not (directory / "dead-2.lock").exists()
+    store.finish()
+
+
+# --- the capture, a slice at a time ----------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_sliced_capture_is_the_whole_document(doc_editor):
+    """Layers, steps, nested groups, a 3000-member group, assets, item
+    groups, the last machine."""
+    doc = rich_document(3000)
+    doc_editor.set_doc(doc)
+    sliced = recovery.SlicedCapture(doc_editor, budget_s=0.0005)
+    while not sliced.step():
+        pass
+    assert sliced.result is not None
+    assert sliced.slices > 10 and sliced.restarts == 0
+    frozen, _meta = sliced.result
+    assert recovery.encode(frozen) == recovery.encode(
+        recovery.freeze(doc.to_dict())
+    )
+
+
+def _first_group(layer) -> Group:
+    return next(c for c in layer.children if isinstance(c, Group))
+
+
+def _new_group(doc) -> None:
+    """Two members of the big group become a group inside it."""
+    big = _first_group(doc.layers[0])
+    a, b = big.children[3:5]
+    group = Group(name="New")
+    big.remove_child(a)
+    big.remove_child(b)
+    group.add_child(a)
+    group.add_child(b)
+    big.add_child(group)
+
+
+def _ungroup(doc) -> None:
+    """The big group's members go to the layer, the group goes."""
+    layer = doc.layers[0]
+    big = _first_group(layer)
+    for member in list(big.children):
+        big.remove_child(member)
+        layer.add_child(member)
+    layer.remove_child(big)
+
+
+def _add_asset(doc) -> None:
+    doc.add_asset(
+        SourceAsset(
+            source_file=Path("more.png"),
+            original_data=b"more" * 1000,
+            renderer=SvgRenderer(),
+        )
+    )
+
+
+#: Changes to what the first slices already froze (the first layer),
+#: or to the document's own list (layer order, assets).
+MUTATIONS = {
+    "add": lambda doc: _first_group(doc.layers[0]).add_child(
+        WorkPiece(name="added")
+    ),
+    "remove": lambda doc: _first_group(doc.layers[0]).remove_child(
+        _first_group(doc.layers[0]).children[1]
+    ),
+    "transform": lambda doc: setattr(
+        _first_group(doc.layers[0]).children[0], "pos", (500.0, 400.0)
+    ),
+    "property": lambda doc: setattr(
+        _first_group(doc.layers[0]).children[0], "name", "renamed"
+    ),
+    "group": _new_group,
+    "ungroup": _ungroup,
+    "layer move": lambda doc: doc.set_children(
+        [doc.children[1], doc.children[0], *doc.children[2:]]
+    ),
+    "asset add": _add_asset,
+    "step change": lambda doc: (
+        doc.layers[0].workflow.children[0].set_cut_speed(1234)
+    ),
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", sorted(MUTATIONS))
+async def test_a_change_between_two_slices_starts_the_capture_over(
+    doc_editor, directory, monkeypatch, kind
+):
+    monkeypatch.setattr(recovery, "SLICE_S", 0.0)  # one unit per slice
+    doc = rich_document(200)
+    doc_editor.set_doc(doc)
+    store = recovery.RecoveryStore(directory)
+    slices = []
+    autosaver = recovery.Autosaver(doc_editor, store, schedule=slices.append)
+    capture = autosaver.begin_snapshot()
+    assert capture is not None and len(slices) == 1
+    for _ in range(230):  # past the first layer (and the assets)
+        assert slices[0]()
+
+    MUTATIONS[kind](doc)
+    while slices[0]():
+        pass
+    autosaver.wait()
+    assert capture.restarts == 1 and capture.result is not None
+    assert _project(store.snapshot_path) == json.loads(project_json(doc))
+    autosaver.stop()
+    store.finish()
+
+
+@pytest.mark.asyncio
+async def test_a_document_that_keeps_changing_is_tried_at_the_next_tick(
+    doc_editor, directory, clock, monkeypatch
+):
+    monkeypatch.setattr(recovery, "SLICE_S", 0.0)
+    doc = rich_document(50)
+    doc_editor.set_doc(doc)
+    store = recovery.RecoveryStore(directory)
+    slices = []
+    autosaver = recovery.Autosaver(
+        doc_editor, store, clock=lambda: clock[0], schedule=slices.append
+    )
+    clock[0] = 60.0
+    assert autosaver.tick()
+    shape = _first_group(doc.layers[0]).children[0]
+    n = 0
+    while slices[0]():
+        n += 1
+        shape.name = f"edit {n}"  # an edit between every two slices
+    capture = autosaver.last_capture
+    assert capture is not None and capture.abandoned
+    assert capture.restarts == recovery.MAX_RESTARTS + 1
+    assert not store.snapshot_path.exists()
+
+    # Still due: the next tick tries again, and with no edits, writes.
+    assert autosaver.tick()
+    while slices[-1]():
+        pass
+    autosaver.wait()
+    assert _project(store.snapshot_path) == json.loads(project_json(doc))
+    autosaver.stop()
+    store.finish()
+
+
+@pytest.mark.asyncio
+async def test_a_save_during_the_capture_drops_it(
+    doc_editor, directory, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(recovery, "SLICE_S", 0.0)
+    doc_editor.set_doc(rich_document(50))
+    store = recovery.RecoveryStore(directory)
+    slices = []
+    autosaver = recovery.Autosaver(doc_editor, store, schedule=slices.append)
+    assert autosaver.begin_snapshot() is not None
+    assert slices[0]()
+    assert doc_editor.file.save_project_to_path(tmp_path / "plan.ryp")
+    assert not slices[0]()
+    autosaver.wait()
+    assert not store.snapshot_path.exists()
+    autosaver.stop()
+    store.finish()
+
+
+@pytest.mark.asyncio
+async def test_a_dropped_capture_leaves_the_next_one_alone(
+    doc_editor, directory, tmp_path, monkeypatch
+):
+    """Its slices still scheduled do not run the next capture's too."""
+    monkeypatch.setattr(recovery, "SLICE_S", 0.0)
+    doc_editor.set_doc(rich_document(50))
+    store = recovery.RecoveryStore(directory)
+    slices = []
+    autosaver = recovery.Autosaver(doc_editor, store, schedule=slices.append)
+    first = autosaver.begin_snapshot()
+    assert first is not None and slices[0]()
+    assert doc_editor.file.save_project_to_path(tmp_path / "plan.ryp")
+    _add(doc_editor, "after the save")
+    second = autosaver.begin_snapshot()
+    assert second is not None and second is not first
+    assert not slices[0]()  # the first's: stops, the second untouched
+    assert second.slices == 0
+    while slices[1]():
+        pass
+    autosaver.wait()
+    assert _project(store.snapshot_path) == json.loads(
+        project_json(doc_editor.doc)
+    )
+    autosaver.stop()
     store.finish()
 
 

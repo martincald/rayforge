@@ -9,7 +9,7 @@ import cairo
 from raygeo.geo import Matrix
 from raygeo.geo.types import Rect
 
-from .item import DocItem
+from .item import DocItem, dicts_of
 from .workpiece import WorkPiece
 
 if TYPE_CHECKING:
@@ -131,7 +131,7 @@ class Group(DocItem):
             "type": "group",  # Discriminator for deserialization
             "name": self.name,
             "matrix": self.matrix.to_list(),
-            "children": [child.to_dict() for child in self.children],
+            "children": dicts_of(self.children),
         }
         result.update(self.extra)
         return result

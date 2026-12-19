@@ -185,7 +185,7 @@ class Doc(DocItem):
             "uid": self.uid,
             "type": "doc",
             "active_layer_index": self._active_layer_index,
-            "children": [child.to_dict() for child in self.children],
+            "children": dicts_of(self.children),
             "assets": dicts_of(self.get_all_assets()),
         }
         # Only once run, so a document never run saves as before.

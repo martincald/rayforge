@@ -79,6 +79,11 @@ WRITER_DELAY_S = 0.02
 MUTEX_NAME = "sessions.mutex"
 #: Seconds to wait for that mutex before giving up.
 MUTEX_WAIT_S = 5.0
+#: Seconds of main-thread work per slice of a snapshot's capture.
+SLICE_S = 0.006
+#: Times a capture starts over because the document changed before it
+#: gives up until the next tick.
+MAX_RESTARTS = 3
 #: Values that are kept as they are in a frozen copy (immutable).
 _PLAIN = frozenset({str, int, float, bool, type(None)})
 #: Longer strings are encoded in pieces of this many characters.
@@ -275,35 +280,143 @@ def encode(frozen: Any) -> str:
     return "".join(out)
 
 
-def capture(editor: DocEditor) -> tuple[Any, dict[str, Any]]:
-    """
-    The main-thread step: the frozen document and what the offer shows.
+def _post_order(item: Any) -> Iterator[Any]:
+    """item's descendants, each after its own (children first)."""
+    for child in item.children:
+        yield from _post_order(child)
+        yield child
 
-    The collector is off meanwhile and the document's dict is freed
-    before it is on again: the dict is a few hundred thousand young
-    objects at 3000 shapes, and a collection inside the step (15 ms
-    measured in the app) or right after it, with the dict still alive,
-    would stall the main thread on top of the step itself.
+
+class SlicedCapture:
     """
-    path = editor.file_path
-    meta = {
-        "file_path": str(Path(path).absolute()) if path else None,
-        "saved_at": time.time(),
-        "version": __version__,
-    }
-    enabled = gc.isenabled()
-    gc.disable()
+    The main-thread step, a slice at a time: every asset's and item's
+    dict frozen bottom up (a group or layer takes its children's from
+    the memo, through core.item.reused_dicts), the document's last, so
+    no slice grows with the document. A slice stops once ``budget_s``
+    is spent (it ends after the unit in hand, a group of 3000 being
+    about a ms), with the collector off.
+
+    Any change to the document between two slices (the document's own
+    and bubbled signals, its item groups, its history) starts it over;
+    after ``max_restarts`` it gives up, and the caller tries again
+    later. ``result`` is the frozen document and what the offer shows.
+    """
+
+    def __init__(
+        self,
+        editor: DocEditor,
+        budget_s: float | None = None,
+        max_restarts: int | None = None,
+        clock: Callable[[], float] = time.perf_counter,
+    ):
+        self._editor = editor
+        self._doc = doc = editor.doc
+        self._budget = SLICE_S if budget_s is None else budget_s
+        self._max_restarts = (
+            MAX_RESTARTS if max_restarts is None else max_restarts
+        )
+        self._clock = clock
+        self.result: tuple[Any, dict[str, Any]] | None = None
+        self.abandoned = False
+        self.restarts = 0
+        self.slices = 0
+        self.longest_slice_s = 0.0
+        self._signals = [
+            doc.updated,
+            doc.transform_changed,
+            doc.descendant_added,
+            doc.descendant_removed,
+            doc.descendant_updated,
+            doc.descendant_transform_changed,
+            doc.active_layer_changed,
+            doc.item_groups.changed,
+            doc.history_manager.changed,
+        ]
+        for signal in self._signals:
+            signal.connect(self._on_change)
+        self._start()
+
+    @property
+    def done(self) -> bool:
+        return self.result is not None or self.abandoned
+
+    def _on_change(self, sender=None, **kwargs) -> None:
+        self._stale = True
+
+    def _start(self) -> None:
+        self._memo: dict[int, tuple[Any, Any]] = {}
+        self._frozen: Any = None
+        self._units = self._work()
+        self._stale = False
+
+    def _work(self) -> Iterator[None]:
+        """One unit of the walk per next(); the document's last."""
+        memo = self._memo
+        doc = self._doc
+        for asset in doc.get_all_assets():
+            memo[id(asset)] = (asset, _freeze_asset(asset))
+            yield
+        for item in _post_order(doc):
+            memo[id(item)] = (item, freeze(item.to_dict()))
+            yield
+        self._frozen = freeze(doc.to_dict())
+
+    def step(self) -> bool:
+        """One slice; True once done (``result`` set) or given up."""
+        if self.done:
+            return True
+        if self._stale:
+            self.restarts += 1
+            if self.restarts > self._max_restarts:
+                self.abandoned = True
+                self.close()
+                return True
+            self._start()
+        start = self._clock()
+        deadline = start + self._budget
+        enabled = gc.isenabled()
+        gc.disable()
+        try:
+            with reused_dicts(self._memo):
+                for _unit in self._units:
+                    if self._clock() >= deadline:
+                        return False
+            self.result = (self._frozen, self._meta())
+            self.close()
+            return True
+        finally:
+            if enabled:
+                gc.enable()
+            self.slices += 1
+            elapsed = self._clock() - start
+            self.longest_slice_s = max(self.longest_slice_s, elapsed)
+
+    def _meta(self) -> dict[str, Any]:
+        path = self._editor.file_path
+        return {
+            "file_path": str(Path(path).absolute()) if path else None,
+            "saved_at": time.time(),
+            "version": __version__,
+        }
+
+    def close(self) -> None:
+        """No more slices: lets go of the document and the memo."""
+        for signal in self._signals:
+            signal.disconnect(self._on_change)
+        self._signals = []
+        self._memo = {}
+        self._units = iter(())
+
+
+def capture(editor: DocEditor) -> tuple[Any, dict[str, Any]]:
+    """The whole main-thread step at once (SlicedCapture, no budget)."""
+    sliced = SlicedCapture(editor, budget_s=math.inf)
     try:
-        doc = editor.doc
-        memo = {id(a): (a, _freeze_asset(a)) for a in doc.get_all_assets()}
-        with reused_dicts(memo):
-            data = doc.to_dict()
-        frozen = freeze(data)
-        del data, memo
+        sliced.step()
     finally:
-        if enabled:
-            gc.enable()
-    return frozen, meta
+        sliced.close()
+    assert sliced.result is not None
+    return sliced.result
 
 
 def _fsync_path(path: Path, directory: bool = False) -> None:
@@ -544,8 +657,10 @@ class Autosaver:
     Snapshots the editor's document while it has unsaved changes: the
     first ``interval`` seconds after a change that is in no snapshot
     yet, checked whenever ``tick`` is called (a GLib timer, every
-    ``TICK_S``). One write at a time, on a thread of its own; a tick
-    during a write waits for the next one.
+    ``TICK_S``). The capture runs a slice per call of what ``schedule``
+    is given (the app: GLib.idle_add; without one, all at once), the
+    write on a thread of its own; one snapshot at a time, a tick
+    meanwhile waits for the next one.
     """
 
     def __init__(
@@ -554,11 +669,16 @@ class Autosaver:
         store: RecoveryStore,
         clock: Callable[[], float] = time.monotonic,
         interval: float = INTERVAL_S,
+        schedule: Callable[[Callable[[], bool]], Any] | None = None,
     ):
         self._editor = editor
         self._store = store
         self._clock = clock
         self._interval = interval
+        self._schedule = schedule
+        self._capture: SlicedCapture | None = None
+        #: The last capture that ran to its end (or gave up).
+        self.last_capture: SlicedCapture | None = None
         self._pending_since: float | None = None
         self._jobs: queue.SimpleQueue = queue.SimpleQueue()
         self._idle = threading.Event()
@@ -579,9 +699,15 @@ class Autosaver:
     def _on_saved_state(self, sender) -> None:
         if self._editor.is_saved:
             self._pending_since = None
+            self._drop_capture()
             self._discard()
         else:
             self._on_change()
+
+    def _drop_capture(self) -> None:
+        if self._capture is not None:
+            self._capture.close()
+            self._capture = None
 
     def _discard(self) -> None:
         # Called from the save: a file that cannot go must not fail it.
@@ -593,6 +719,7 @@ class Autosaver:
             logger.warning(f"Could not remove the recovery snapshot: {e}")
 
     def _on_document_changed(self, sender) -> None:
+        self._drop_capture()
         self._store.invalidate()
         self._history.changed.disconnect(self._on_change)
         self._history = self._editor.history_manager
@@ -613,21 +740,64 @@ class Autosaver:
             return False
         if self._clock() - self._pending_since < self._interval:
             return False
-        if not self._idle.is_set():
-            return False
+        return self.begin_snapshot() is not None
+
+    def begin_snapshot(self) -> SlicedCapture | None:
+        """
+        Starts a snapshot now, its capture a slice at a time; None if
+        one is under way (or the capture failed at once).
+        """
+        if self._capture is not None or not self._idle.is_set():
+            return None
         try:
-            self.snapshot_now()
+            capture = self._capture = SlicedCapture(self._editor)
         except Exception:
             logger.exception("Could not take the recovery snapshot")
             self._pending_since = self._clock()
-            self._idle.set()
+            return None
+
+        def next_slice() -> bool:
+            return self._slice(capture)
+
+        if self._schedule is None:
+            while next_slice():
+                pass
+            if self.last_capture is not capture:
+                return None  # it failed
+        else:
+            self._schedule(next_slice)
+        return capture
+
+    def _slice(self, capture: SlicedCapture) -> bool:
+        """One slice of the capture; True while there is more to do."""
+        if capture is not self._capture:
+            return False  # dropped (a save, another document, stop)
+        try:
+            done = capture.step()
+        except Exception:
+            logger.exception("Could not take the recovery snapshot")
+            self._drop_capture()
+            self._pending_since = self._clock()
             return False
-        return True
+        if not done:
+            return True
+        self._capture = None
+        self.last_capture = capture
+        if capture.result is not None:
+            # No change since the capture (re)started: it has them all.
+            self._pending_since = None
+            self._write(*capture.result)
+        # Given up (the document kept changing): still due, the next
+        # tick tries again.
+        return False
 
     def snapshot_now(self) -> None:
         """Freezes the document here and writes it on the worker thread."""
         frozen, meta = capture(self._editor)
         self._pending_since = None
+        self._write(frozen, meta)
+
+    def _write(self, frozen: Any, meta: dict[str, Any]) -> None:
         self._idle.clear()
         if self._worker is None or not self._worker.is_alive():
             self._worker = threading.Thread(
@@ -660,6 +830,7 @@ class Autosaver:
 
     def stop(self) -> None:
         """No more snapshots; a write in progress is waited for."""
+        self._drop_capture()
         self._history.changed.disconnect(self._on_change)
         self._editor.saved_state_changed.disconnect(self._on_saved_state)
         self._editor.document_changed.disconnect(self._on_document_changed)

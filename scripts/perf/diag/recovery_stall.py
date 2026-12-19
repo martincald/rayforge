@@ -3,16 +3,18 @@ the running app, with its canvas, at N shapes.
 
 Scripted runs take no snapshots of their own, so this one attaches a
 recovery Autosaver to the live editor (snapshots into a private
-folder) and forces a snapshot RUNS times, 2 s apart with canvas work
-between (select all, unselect), so the collector's count is somewhere
-else each time. For each: the main-thread step (``capture``, inside
-snapshot_now; wall and main-thread CPU time, which tells a slow step
-from a preempted one), the longest gap of a 5 ms main-loop tick from the
-snapshot until the write is done plus 250 ms, the collector passes in
-that window (thread, ms), then the same window with no snapshot, as the
-baseline. ``worst`` is the largest stall of all runs.
+folder, the capture's slices at idle priority, as the app runs it)
+and starts a snapshot RUNS times, 2 s apart with canvas work between
+(select all, unselect), so the collector's count is somewhere else
+each time. For each: the capture's slices (count, longest, restarts,
+wall time from start to the last), the longest gap of a 5 ms main-loop
+tick from the start until the write is done plus 250 ms, the collector
+passes in that window (thread, ms), then the same window with no
+snapshot, as the baseline. ``worst`` is the largest of all runs;
+``gate_passed``: every run written, its stall under GATE_MS.
 
-Env: PERF_SCENE (DXF), PERF_N, PERF_OUT (JSON), PERF_RUNS (default 5).
+Env: PERF_SCENE (DXF), PERF_N, PERF_OUT (JSON), PERF_RUNS (default 5),
+PERF_IMAGE_MIB (an imported image of that many MiB, default none).
 
     PERF_SCENE=n3000.dxf PERF_N=3000 PERF_OUT=/abs/out.json \\
     scripts/with_xvfb.sh pixi run python scripts/perf/launch.py \\
@@ -36,12 +38,16 @@ import uiperf  # noqa: E402
 from gi.repository import GLib  # noqa: E402
 from uiperf import on_main, settle, win  # noqa: E402
 
+from swiftcut.core.source_asset import SourceAsset  # noqa: E402
 from swiftcut.core.vectorization_spec import PassthroughSpec  # noqa: E402
 from swiftcut.doceditor import recovery  # noqa: E402
+from swiftcut.image.svg.renderer import SvgRenderer  # noqa: E402
 
 SCENE = Path(os.environ["PERF_SCENE"])
 N = int(os.environ["PERF_N"])
 RUNS = int(os.environ.get("PERF_RUNS", "5"))
+IMAGE_MIB = int(os.environ.get("PERF_IMAGE_MIB", "0"))
+GATE_MS = 50.0
 uiperf.PRIORITY = GLib.PRIORITY_DEFAULT
 editor = win.doc_editor
 ticks: list[float] = []
@@ -82,6 +88,13 @@ def longest_gap(start, end):
     return max(b - a for a, b in itertools.pairwise(inside)) * 1000
 
 
+def written_at(store) -> int:
+    try:
+        return store.snapshot_path.stat().st_mtime_ns
+    except FileNotFoundError:
+        return 0
+
+
 def main():
     on_main(
         lambda: editor.file.load_file_from_path(
@@ -94,9 +107,18 @@ def main():
     )
     settle(extra_s=2.0, timeout_s=900)
     pieces = on_main(lambda: len(editor.doc.all_workpieces))
+    if IMAGE_MIB:
+        image = SourceAsset(
+            source_file=Path("photo.png"),
+            original_data=os.urandom(IMAGE_MIB << 20),
+            renderer=SvgRenderer(),
+        )
+        on_main(lambda: editor.doc.add_asset(image))
     folder = Path(tempfile.mkdtemp(prefix="recovery-stall-"))
     store = recovery.RecoveryStore(folder)
-    saver = on_main(lambda: recovery.Autosaver(editor, store))
+    saver = on_main(
+        lambda: recovery.Autosaver(editor, store, schedule=GLib.idle_add)
+    )
     assert saver is not None
     on_main(lambda: GLib.timeout_add(5, tick))
     gc.callbacks.append(on_gc)
@@ -107,16 +129,17 @@ def main():
         time.sleep(0.5)
         on_main(win.surface.unselect_all)
         time.sleep(1.5)
+        before = written_at(store)
         start = time.perf_counter()
-
-        def snapshot():
-            t0, c0 = time.perf_counter(), time.thread_time()
-            saver.snapshot_now()
-            wall = time.perf_counter() - t0
-            return wall * 1000, (time.thread_time() - c0) * 1000
-
-        capture_ms, capture_cpu_ms = on_main(snapshot) or (0.0, 0.0)
-        saver.wait(60)
+        capture = on_main(saver.begin_snapshot)
+        assert capture is not None
+        while not capture.done:
+            time.sleep(0.002)
+        captured = time.perf_counter()
+        # done is set a moment before the write is queued: wait for the
+        # file, not for the (still idle) writer.
+        while capture.result is not None and written_at(store) == before:
+            time.sleep(0.002)
         written = time.perf_counter()
         time.sleep(0.25)
         end = time.perf_counter()
@@ -126,8 +149,11 @@ def main():
         quiet_end = time.perf_counter()
         runs.append(
             {
-                "capture_ms": round(capture_ms, 1),
-                "capture_cpu_ms": round(capture_cpu_ms, 1),
+                "slices": capture.slices,
+                "longest_slice_ms": round(capture.longest_slice_s * 1000, 1),
+                "restarts": capture.restarts,
+                "written": capture.result is not None,
+                "capture_wall_ms": round((captured - start) * 1000, 1),
                 "write_ms": round((written - start) * 1000, 1),
                 "stall_ms": round(longest_gap(start, end), 1),
                 "gc_passes": passes_in(start, end),
@@ -140,13 +166,16 @@ def main():
     size_kb = store.snapshot_path.stat().st_size / 1024
     on_main(saver.stop)
     on_main(store.finish)
+    worst = max(r["stall_ms"] for r in runs)
     uiperf.write_result(
         {
+            "gate_passed": worst < GATE_MS and all(r["written"] for r in runs),
             "n": N,
             "pieces": pieces,
             "snapshot_kb": round(size_kb),
-            "worst_stall_ms": max(r["stall_ms"] for r in runs),
-            "worst_capture_ms": max(r["capture_ms"] for r in runs),
+            "worst_stall_ms": worst,
+            "worst_slice_ms": max(r["longest_slice_ms"] for r in runs),
+            "image_mib": IMAGE_MIB,
             "runs": runs,
         }
     )

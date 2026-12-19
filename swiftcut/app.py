@@ -497,7 +497,10 @@ def main():
                 logger.warning(f"Crash recovery is off: {e}")
                 return
             self.recovery = store
-            self.autosaver = recovery.Autosaver(self.win.doc_editor, store)
+            # The capture's slices at idle priority, after redraws.
+            self.autosaver = recovery.Autosaver(
+                self.win.doc_editor, store, schedule=GLib.idle_add
+            )
             GLib.timeout_add_seconds(recovery.TICK_S, self._recovery_tick)
             try:
                 self._recovery_candidate = store.claim_orphan()
