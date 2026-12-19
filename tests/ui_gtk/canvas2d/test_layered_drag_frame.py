@@ -77,3 +77,27 @@ def test_a_layered_drag_frame_draws_labels_as_a_direct_frame(surface):
 
     direct = _direct(surface)
     assert np.abs(layered - direct).max() <= 2
+
+
+def test_a_rubber_band_frame_draws_labels_as_a_direct_frame(surface):
+    surface.unselect_all()
+    surface.finish_elements()
+    _frame(surface)
+    x0, y0 = surface.view_transform.transform_point((20.0, 120.0))
+    x1, y1 = surface.view_transform.transform_point((125.0, 50.0))
+    gesture = MagicMock()
+    gesture.get_current_event.return_value = None
+    gesture.get_button.return_value = Gdk.BUTTON_PRIMARY
+    gesture.get_start_point.return_value = (True, x0, y0)
+    surface._drag_gesture = gesture
+    surface.on_button_press(gesture, 1, x0, y0)
+    assert surface._framing_selection
+
+    for f in (0.3, 0.6, 1.0):
+        surface.on_mouse_drag(gesture, (x1 - x0) * f, (y1 - y0) * f)
+        band = _frame(surface)
+    assert surface._view_tiles.key[0] == "band"
+    assert surface.get_selected_elements()
+
+    direct = _direct(surface)
+    assert np.abs(band - direct).max() <= 2
