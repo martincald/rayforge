@@ -226,12 +226,16 @@ class ItemGroups:
             found.setdefault(id(unit), unit)
         return list(found.values())
 
-    def closure(self, items: Iterable[DocItem]) -> list[DocItem]:
+    def closure(
+        self,
+        items: Iterable[DocItem],
+        content: dict[str, DocItem] | None = None,
+    ) -> list[DocItem]:
         """
         The items, then every other item of their outermost groups,
         each once: what moves when the items move.
         """
-        content = self._content()
+        content = self._content() if content is None else content
         found: dict[str, DocItem] = {}
         tops: list[ItemGroup] = []
         for item in items:

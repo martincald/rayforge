@@ -17,7 +17,7 @@ from raygeo.geo import Geometry, Matrix
 
 from swiftcut.core.doc import Doc
 from swiftcut.core.group import Group
-from swiftcut.core.item_group import ItemGroup
+from swiftcut.core.item_group import ItemGroup, ItemGroups
 from swiftcut.core.layer import Layer
 from swiftcut.core.undo import command as command_module
 from swiftcut.core.workpiece import WorkPiece
@@ -339,3 +339,64 @@ async def test_ungroup_of_500_pieces_sends_a_bounded_number_of_signals(
         assert len(sent) <= 4, [(w.name, n) for w, n, _k in sent]
         assert len(changes) <= 1
     assert group not in list(doc.item_groups)
+
+
+def _grouped_squares(editor, groups, size):
+    """`groups` ItemGroups of `size` squares each on the active layer."""
+    doc = editor.doc
+    layer = doc.active_layer
+    pieces = [_square(i % 40, i // 40, f"g{i}") for i in range(groups * size)]
+    layer.add_children(pieces)
+    doc.item_groups.load(
+        [
+            ItemGroup([p.uid for p in pieces[k : k + size]]).to_dict()
+            for k in range(0, len(pieces), size)
+        ]
+    )
+    editor.history_manager.clear()
+    return pieces
+
+
+class _ContentScans:
+    """Counts the walks over every layer's items (ItemGroups._content)."""
+
+    def __init__(self, monkeypatch):
+        self.count = 0
+        original = ItemGroups._content
+
+        def counting(groups):
+            self.count += 1
+            return original(groups)
+
+        monkeypatch.setattr(ItemGroups, "_content", counting)
+
+
+@pytest.mark.asyncio
+async def test_drag_release_of_many_groups_walks_the_items_once(
+    doc_editor, monkeypatch
+):
+    """The release of a drag of everything: one commit, and the items'
+    groups found with one walk over the layers, not one per group."""
+    pieces = _grouped_squares(doc_editor, groups=40, size=5)
+    shift = Matrix.translation(7, 3)
+    changes = [(p, p.matrix.copy(), shift @ p.matrix) for p in pieces[::5]]
+    scans = _ContentScans(monkeypatch)
+
+    doc_editor.transform.create_transform_transaction(changes)
+
+    assert scans.count <= 1
+    # Every member followed its group's first item.
+    for p in pieces:
+        assert p.matrix.get_translation()[0] >= 7
+
+
+@pytest.mark.asyncio
+async def test_flip_of_many_groups_walks_the_items_once(
+    doc_editor, monkeypatch
+):
+    pieces = _grouped_squares(doc_editor, groups=40, size=5)
+    scans = _ContentScans(monkeypatch)
+
+    doc_editor.transform.flip_horizontal(pieces[::5])
+
+    assert scans.count <= 1
