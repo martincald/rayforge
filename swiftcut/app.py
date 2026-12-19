@@ -268,6 +268,11 @@ def main():
 
     tune_gc()
 
+    # Before raygeo loads: its allocator reads these once.
+    from swiftcut.shared.util.memory import configure_allocators
+
+    configure_allocators()
+
     # The macOS splash goes up before the heavy imports below; the main
     # window's map handler takes it down again. In the bundle the first
     # runtime hook has already spawned it, and this spawns nothing.
