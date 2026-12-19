@@ -415,3 +415,48 @@ def test_restore_waits_for_a_project_still_loading(win, tmp_path, monkeypatch):
     _iterate(0.6)
     assert _names(win) == {"rescued"}
     store.finish()
+
+
+def test_work_done_while_restore_waited_for_a_load_is_asked_about(
+    win, tmp_path, monkeypatch
+):
+    """
+    Astra review: Restore accepted on a saved document while a project
+    loaded, then an edit (an import that waited for the load) made the
+    document unsaved before the restore ran: the restore replaced it
+    without asking. Once the load is in, Restore asks again about
+    unsaved work.
+    """
+    directory = tmp_path / "recovery"
+    _dead_session_with(directory, None)
+    store, candidate = _claim(directory)
+    state = {"loading": True}
+    monkeypatch.setattr(
+        type(win.doc_editor.file),
+        "loading",
+        property(lambda self: state["loading"]),
+    )
+    assert win.doc_editor.is_saved
+
+    dialog = offer_recovery(win, store, candidate)
+    _iterate(0.6)
+    dialog.emit("response", "restore")
+    dialog.force_close()
+    _iterate(0.3)
+
+    late = WorkPiece(name="late")
+    late.set_size(10, 10)
+    win.doc_editor.edit.add_items([late])
+    assert not win.doc_editor.is_saved
+    state["loading"] = False
+    _iterate(0.6)
+
+    assert _names(win) == {"late"}, "unsaved work is not replaced unasked"
+    question = win.get_visible_dialog()
+    assert isinstance(question, Adw.AlertDialog)
+    assert question.get_heading() == "Unsaved Changes"
+    question.emit("response", "cancel")
+    question.force_close()
+    _iterate(0.3)
+    assert _names(win) == {"late"}
+    store.finish()

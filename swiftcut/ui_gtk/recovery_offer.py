@@ -74,17 +74,23 @@ def offer_recovery(
 def _restore(win, store, candidate) -> None:
     editor = win.doc_editor
 
-    def restore_when_loaded() -> bool:
-        restore_now()
+    def again_when_loaded() -> bool:
+        _restore(win, store, candidate)
         return GLib.SOURCE_REMOVE
+
+    if editor.file.loading:
+        # A project still loading (given at startup, or opened while the
+        # offer was up) would replace the restored document when it
+        # lands, marked saved, and the adopted snapshot would go with it.
+        # Once it is in, start over: the question about unsaved work is
+        # asked about the document then (work done meanwhile included).
+        GLib.timeout_add(100, again_when_loaded)
+        return
 
     def restore_now():
         if editor.file.loading:
-            # A project still loading (given at startup, or opened while
-            # the offer was up) would replace the restored document when
-            # it lands, marked saved, and the adopted snapshot would go
-            # with it: restore once it is in.
-            GLib.timeout_add(100, restore_when_loaded)
+            # A load began while the question was up: start over.
+            GLib.timeout_add(100, again_when_loaded)
             return
         try:
             restored = recovery.restore(editor, store, candidate)
