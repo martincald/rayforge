@@ -667,6 +667,7 @@ class MainWindow(Adw.ApplicationWindow):
         # document is busy until they are all there (see
         # _on_view_busy_changed).
         self._view_busy_editor: DocEditor | None = None
+        self._view_busy_period = 0
         self._view_progress_shown = False
         idle_scheduler.busy_changed.connect(self._on_view_busy_changed)
         self.needs_homing = (
@@ -1702,15 +1703,23 @@ class MainWindow(Adw.ApplicationWindow):
             if self._view_busy_editor is None:
                 self._view_busy_editor = self.doc_editor
                 self.doc_editor.notify_task_started()
+            self._view_busy_period += 1
             GLib.timeout_add(
-                self.VIEW_PROGRESS_DELAY_MS, self._show_view_progress
+                self.VIEW_PROGRESS_DELAY_MS,
+                self._show_view_progress,
+                self._view_busy_period,
             )
         elif self._view_busy_editor is not None:
             editor, self._view_busy_editor = self._view_busy_editor, None
             editor.notify_task_ended()
 
-    def _show_view_progress(self) -> bool:
-        if idle_scheduler.busy and not self._view_progress_shown:
+    def _show_view_progress(self, period: int) -> bool:
+        # Only for a busy period that has lasted the delay.
+        if (
+            period == self._view_busy_period
+            and idle_scheduler.busy
+            and not self._view_progress_shown
+        ):
             self._view_progress_shown = True
             task_mgr.add_coroutine(self._view_progress)
         return GLib.SOURCE_REMOVE
