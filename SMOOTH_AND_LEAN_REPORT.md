@@ -2,7 +2,7 @@
 
 Branch `fix/smooth-and-lean` (from `fix/ui-polish`), worktree
 `~/projects/.worktrees/swiftcut/perf-shapes`. Nothing is pushed. A copy of this
-report is in `~/projects/swiftcut`. The final head is d4eed39ad (last code commit; the report and data commits follow it).
+report is in `~/projects/swiftcut`. The final head is d4eed39ad (the last code commit; the commits after it are documentation, data and bench harness only).
 
 All work ran on the server (24 threads, Linux, Xvfb at 2560x1600, device scale
 2, GTK's cairo renderer). There was no laser: only the simulator and mocks. Nothing
@@ -13,8 +13,8 @@ Before/after pairs were measured back to back. "Before" is the old code
 8132e4254).
 
 ## Read this first
-- **Final head:** `d4eed39ad (last code commit; the report and data commits follow it)`. The last code commit is d4eed39ad; the commits
-  after it are documentation only. Nothing is pushed.
+- **Final code head:** d4eed39ad. The commits after it are documentation,
+  data and bench harness only. Nothing is pushed.
 
 - **Memory (P1, the top priority): the three peak gates are met in the
   bench.** Peak RSS on the final code:
@@ -29,8 +29,9 @@ Before/after pairs were measured back to back. "Before" is the old code
   - **File > New** does not come back to a fresh start: 1.25× at 300,
     1.83× at 3000 and 2.95× at 10000 (target 1.10×).
   - Memory creeps from document to document: +48 MB resident and +22 MB of
-    heap in use over 4 cycles of "import 3000, File > New". The known native part is a raygeo geometry leak; taking the
-    raygeo upgrade is your decision.
+    heap in use over 4 cycles of "import 3000, File > New". The known
+    native part is a raygeo geometry leak; taking the raygeo upgrade is
+    your decision.
   - **Monkey: MISSED.**
     - Long random sessions creep. In zoom seed 64 the lowest RSS climbed
       from 329 MB to 2.4 GB over 2,400 steps, with documents of 6 to 3,000
@@ -498,15 +499,20 @@ revision was used, it is named.
   running. Quit seeds 32 and 33 now reach a clean exit (exit 0). Before, no
   quit seed did.
 
-**(d) Full suite and every UI file on the final head.** - `pixi run test`: 7894 passed, 12 skipped, 5 xfailed (exit 0).
+**(d) Full suite and every UI file on the final head.**
+
+- `pixi run test`: 7894 passed, 12 skipped, 5 xfailed (exit 0).
 - Every `tests/ui_gtk` file was run on its own display, 6 at a time.
   - 149 of 150 were green.
   - The 150th, `perf/test_memory_gates.py`, failed in that batch for my
     own reason: I had started a second copy of the same file alongside it,
     and the two collided on the test's fixed ports ("Another SwiftCut
     instance is already running").
-  - Re-run alone on port 53741: 2 passed and 3 XFAIL, the owner's gates it records as missed (File > New 1.26× and 1.77×; document to document +48 MB resident and +22.4 MB in use); exit 0.
-- On the candidate before the last two code commits (4f1768c82), all 150
+  - Re-run alone on port 53741: exit 0, with 2 passed and 3 XFAIL. The
+    XFAILs are the owner's gates it records as missed: File > New 1.26×
+    and 1.77×, and document to document +48 MB resident and +22.4 MB in
+    use.
+- On 4f1768c82, three code commits before the final head,, all 150
   files were green and the suite gave 7891 passed.
 
 **(e) Serial scaling bench, before and after.**
@@ -515,7 +521,9 @@ revision was used, it is named.
   actions. The numbers are in the gate table.
 - Raw JSON: `docs/perf/smooth-lean/before/` and `docs/perf/smooth-lean/after/`.
 
-**(f) The monkey under 4 GB.** **MISSED.** Every seed ran under a 4 GB memory scope with the simulator.
+**(f) The monkey under 4 GB.**
+
+**MISSED.** Every seed ran under a 4 GB memory scope with the simulator.
 Seeds start from the live worktree, so each is listed with the commit on disk
 when it started.
 
@@ -602,23 +610,15 @@ for the 8 GB Mac".
 | # | Point | Astra | Fable | Agreement | Decision and what changed |
 |---|---|---|---|---|---|
 | 1 | Monkey seed 45 blocks the main loop > 30 s in undo_all on the final head | Q1 high | F1 high | agree | **Investigated, mitigated, open.** The monkey's undo_all drains the whole stack in one main-loop callback (Astra's qualification). Stack dumps: 20-28 executor threads rebuild every stock rectangle for every workpiece stage, with a debug record per call, while the main thread waits inside the asset browser's card sync. Both are code from before this branch. The old code cannot reach that step: it passes the monkey's 3.5 GB watchdog at step 642. Changed: b83a56e07 drops the per-call debug record. The replay now finishes, with blocks of 11 and 12 s left. Not changed: the per-stage rebuild, because a shared geometry could be transformed in place by the crop transformer (job-byte risk). Fable's alternative cause (a full window sync per undo) is plausible, but the stacks point to the asset browser plus the pipeline threads. Zoom seed 65 hangs in the same `_sync_cards` on the final head. It rebuilds every card per stock change, which `fix/ui-polish` does too; recorded under Risks with a suggested fix. |
-| 2 | Monkey gate not met; campaign ran on an earlier head; quit and zoom seeds unresolved | Q2 high | F2 high | agree | **Fixed what could be, reported the rest.** The quit profile never reached a clean exit: the monkey closed the unsaved-changes alert unanswered, which means Cancel. Harness fixed in ab4fa57f0 and 4f1768c82. A monkey run on the release candidate was added (default and quit seeds). Results are in the gate table; the verdict is not claimed as met. |
+| 2 | Monkey gate not met; campaign ran on an earlier head; quit and zoom seeds unresolved | Q2 high | F2 high | agree | **Fixed what could be, reported the rest.** The quit profile never reached a clean exit: the monkey closed the unsaved-changes alert unanswered, which means Cancel. Harness fixed in ab4fa57f0 and 4f1768c82. Monkey runs were added on the final code (default, zoom, saved and quit seeds), each mapped to the commit it ran on (Proof (f)). The verdict is MISSED. |
 | 3 | Monkey runs skip crash recovery (`app.py:417`) | — | F2 | Fable only | **Verified by reading the code: true.** Not changed in the frozen candidate. Listed under risks: the autosaver has not run under random flows. |
 | 4 | Nothing measured on the Mac (mallopt Linux-only, GPU renderer, memory-pressure path) | Q2 medium | F3 high | agree | **Not fixable here.** It is the first block of NEEDS-OWNER checks. |
 | 5 | File > New retained memory misses and grows with N; known native leak | Q1 high | F4 | agree | **Reported as MISSED.** The raygeo upgrade or backport is an owner decision. Astra's sub-point was added: with `SWIFTCUT_OWNER_GATES=1` the gate test fails on a miss instead of XFAIL (5b9083197, checked failing). |
 | 6 | Verdicts on single runs inside the noise (paste 3000, drag ratio, import 3000) | Q2 medium | F4, P3 high-medium | agree | **Re-measured.** 2 more runs per side for the near-miss and regressed actions. Verdicts inside the noise are now "unproven" or "not reliably met" in the gate table. |
 | 7 | Time between frames during nudge repeat at 3000 got worse | Q1 medium | F4 | agree | **Confirmed as a regression:** 35.7 → 80.6 ms (single run) and 45.7 → 66.3 ms (median of 2); frame cost unchanged. Cause not found in the time available. Not fixed; reported. |
 | 8 | Pixel proof narrower than it reads | Q2 high | P1 high | agree | **Wording corrected.** The 24 stills are 16 at rest plus 8 mid-drag, all drawn directly. Not covered: the tile pyramid (shapes larger than the view), rasters, text-heavy and large-shape documents, the 64 MB pressure limit. The stepped mid-drag difference is now called what it is: the drag offset rounded to whole device pixels (0.19 px) during the drag, exact on release. Astra rated it low, Fable high. Decision: reported plainly; whether it counts as "looks the same apart from antialiasing" is the owner's call. |
-| 9 | Job hashes do not cover the rewritten forward bulk actions | Q2 high | P2 high | agree | **Fixed.** New opt-in bench action `forward_job_bytes`, added to both the old and new harness: it hashes the job after paste 100, array 5×5, group all, ungroup, delete 100, undo and redo. Result:
-- Old and new code give identical bytes at 300 and 1000 after paste,
-  array, group, ungroup, delete 100 and redo.
-- After "undo of delete 100" they differ. The new code's job is byte for
-  byte its job before the delete. The old code's job differs from its own
-  job before the delete. 2e64db3c4 ("undo keeps order") changed this on
-  purpose.
-- On the final head, the new code's undo restores the job exactly at
-  100/300/1000/3000. |
-| 10 | Proof gathered across revisions | Q2 high | P4 medium | agree | **Fixed.** The suite, every UI file, the hashes, the stills and a monkey run were all repeated on the release candidate 4f1768c82 (Proof). |
+| 9 | Job hashes do not cover the rewritten forward bulk actions | Q2 high | P2 high | agree | **Fixed.** New opt-in bench action `forward_job_bytes`, added to both the old and new harness: it hashes the job after paste 100, array 5×5, group all, ungroup, delete 100, undo and redo. Result: old and new give identical bytes at 300 and 1000 after paste, array, group, ungroup, delete 100 and redo. After the undo of delete 100 they differ: the new code's job is byte for byte its job before the delete, while the old code's differs from its own (2e64db3c4, "undo keeps order", changed this on purpose). On the final head the new code's undo restores the job exactly at 100/300/1000/3000 (Proof (a)). |
+| 10 | Proof gathered across revisions | Q2 high | P4 medium | agree | **Fixed.** The suite, every UI file, the hashes and the stills were repeated on the final code head d4eed39ad. Monkey seeds are listed with the commit each ran on (Proof). |
 | 11 | Restore loads the snapshot synchronously (multi-second freeze at 3000) | Q1 medium | F10h low | agree | **Not changed.** It happens once, after a crash, when the user asks for it. Moving it to the background load path touches the adoption order that both reviewers found correct. Listed as open. |
 | 12 | "Fails before" probes that fail by construction (new attributes, a module that does not exist) | Q2 medium | P5 medium | agree | **Relabelled.** test_move_layers and test_layered_drag_frame prove the new structure exists. The behavioural evidence for P3-B is its frame-equality tests and test_drag_keeps_others_visible (1 failed before). |
 | 13 | Restore race after waiting for a load: an edit made meanwhile was replaced unasked | Q1 high | — | Astra only | **Verified by a test that failed** ({'rescued'} instead of {'late'}). Fixed in 038b019ec: the wait now comes before the question about unsaved work. |
@@ -633,7 +633,7 @@ for the 8 GB Mac".
 | 22 | Restore's file-stamp check ends at restore; a later Save can overwrite another instance's save | Q1 medium | — (calls the stamp check sound) | Astra only (also the Codex final review) | **Agreed that it is general Save behaviour, not a regression.** Listed as a risk. |
 | 23 | The old code always ran first in the bench | Q2 medium | — | Astra only | **True.** Not re-run in alternating order. Listed as a measurement limit. |
 | 24 | Two-thread render pool adopted on single-run numbers | — | P7 low | Fable only | **True.** The raster risk is a Mac check (also raised by the Codex P2-R review). |
-| 25 | The raygeo leak explains the +22 MB in use, not all of the +61 MB resident | — | P7 low | Fable only | **Agreed.** The rest is allocator fragmentation, measured by P1-N (pymalloc arenas, mimalloc, glibc arenas). |
+| 25 | The raygeo leak explains the +22 MB in use, not all of the +61 MB resident (+48 MB on the final head) | — | P7 low | Fable only | **Agreed.** The rest is allocator fragmentation, measured by P1-N (pymalloc arenas, mimalloc, glibc arenas). |
 | 26 | Smaller items: retry limit on failed view renders, z-order of slice-made elements for a few frames, a possible busy spin, redo of an import not restoring the active layer, per-uid budget keys, cgroup fraction 0.0, an unbounded wait in a docstring | — | F10 a-g low | Fable only | **Not changed.** Each is listed in Risks. None reproduced: a) is CX's intended limit, b) is cosmetic, c) has no trigger found, d)-g) are low. |
 | 27 | Competing designs: P1 sound; P3 comparison asymmetric because A was incomplete | Q2 low | P7 low | agree | No change. Dropping P3-A followed the owner's instruction, given its mid-drag pixel error. |
 
@@ -663,8 +663,9 @@ Its text is in `reviews/codex-delta.txt`.
   `kern.memorystatus_level`, but neither ever ran. The RSS numbers above are
   glibc numbers.
 - **File > New memory:**
-  - It does not return to a fresh start: 1.27× at 300 and 1.82× at 3000.
-  - It creeps across documents: +61 MB resident and +22 MB in use over
+  - It does not return to a fresh start: 1.25× at 300 and 1.83× at 3000
+    (bench); 1.26× and 1.77× in the gate test.
+  - It creeps across documents: +48 MB resident and +22 MB in use over
     4 cycles.
   - The known native part is the raygeo geometry leak. The fix is the
     upstream upgrade, an owner decision.
