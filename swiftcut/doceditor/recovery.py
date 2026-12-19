@@ -48,6 +48,7 @@ import zipfile
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -308,7 +309,8 @@ def _read_meta(candidate: Candidate) -> None:
         saved_at = float(meta["saved_at"])
         if not math.isfinite(saved_at):
             raise ValueError(f"saved_at {saved_at}")
-        time.localtime(saved_at)  # the offer shows it
+        # The offer shows it so: a time it cannot show is damage.
+        datetime.fromtimestamp(saved_at, timezone.utc).astimezone()
         candidate.file_path = file_path
         candidate.saved_at = saved_at
     except Exception as e:  # noqa: BLE001 - any damage is reported

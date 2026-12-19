@@ -98,10 +98,12 @@ async def big_editor(doc_editor, task_mgr, tmp_path, test_machine_and_config):
 
 @pytest.mark.asyncio
 async def test_snapshot_main_thread_step_at_3000_shapes(big_editor):
-    # Not timed: the first one after the import pays for fresh memory.
-    # The app's own numbers, first snapshot included, come from
-    # scripts/perf/diag/recovery_stall.py.
+    # Reported, not gated: the first one right after the import has
+    # been slower here on a loaded machine. The app's own numbers,
+    # first snapshot included, come from recovery_stall.py.
+    start = time.perf_counter()
     recovery.capture(big_editor)
+    first = (time.perf_counter() - start) * 1000
     times = []
     for _ in range(9):
         start = time.perf_counter()
@@ -111,7 +113,8 @@ async def test_snapshot_main_thread_step_at_3000_shapes(big_editor):
     median = statistics.median(times)
     print(
         f"\ncapture at N={N}: median {median:.1f} ms, "
-        f"max {max(times):.1f} ms, runs {[round(t, 1) for t in times]}"
+        f"max {max(times):.1f} ms, runs {[round(t, 1) for t in times]} "
+        f"(first, not gated: {first:.1f} ms)"
     )
     assert median < LIMIT_MS
     assert max(times) < GATE_MS

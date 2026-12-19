@@ -456,7 +456,7 @@ def test_a_claim_that_fails_to_move_stays_for_the_next_start(
     after.finish()
 
 
-@pytest.mark.parametrize("saved_at", ["nan", "inf", 1e300, "soon"])
+@pytest.mark.parametrize("saved_at", ["nan", "inf", 1e300, 1e12, "soon"])
 def test_a_snapshot_with_a_bad_time_is_damaged(directory, saved_at):
     first = recovery.RecoveryStore(directory)
     meta = {"file_path": None, "saved_at": saved_at, "version": "t"}
