@@ -4,9 +4,10 @@ name: Release PKG
 # on a branch) runs the tests on an Apple Silicon runner, builds
 # SwiftCut-<version>.pkg and the DMG, checks the app bundle, installs
 # the package on the runner with scripts/test_pkg.sh, and uploads the
-# PKG and the DMG as the run's artifacts. It never bumps VERSION, tags,
-# pushes or publishes a GitHub Release. scripts/version.py check stops
-# a build whose VERSION is already tagged on another commit.
+# PKG and the DMG as the run's artifacts (before the install check). It
+# never bumps VERSION, tags, pushes or publishes a GitHub Release.
+# scripts/version.py check stops a build whose VERSION is already tagged
+# on another commit.
 #
 # Signing is optional. With these repository secrets the app is signed
 # with a Developer ID and the package signed, notarized and stapled;
@@ -56,7 +57,12 @@ jobs:
         run: pixi run --locked compile-translations
 
       - name: Run tests
-        run: pixi run --locked test
+        id: tests
+        # A "Run workflow" dry run goes on to build, check, upload and
+        # install after a test failure, so one run shows every problem;
+        # the last step still fails it. A tag run stops here.
+        continue-on-error: ${{ github.event_name == 'workflow_dispatch' }}
+        run: pixi run --locked test -rsx
 
       - name: Import the signing identities
         if: env.DEVELOPER_ID_APP != ''
@@ -123,12 +129,9 @@ jobs:
           fi
           echo "No test-only package in $APP or in $PYZ_TOC."
 
-      - name: Install the PKG on the runner
+      - name: Checksums
         run: |
           VERSION=$(cat VERSION)
-          MODE=unsigned
-          [ -n "$DEVELOPER_ID_APP" ] && MODE=signed
-          sudo bash scripts/test_pkg.sh "dist/SwiftCut-$VERSION.pkg" "$MODE"
           cp dist/SwiftCut.dmg "dist/SwiftCut-$VERSION.dmg"
           shasum -a 256 "dist/SwiftCut-$VERSION.pkg" \
             "dist/SwiftCut-$VERSION.dmg" | sed 's| dist/| |' \
@@ -136,6 +139,8 @@ jobs:
           cat dist/SHA256SUMS
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
+      # Uploaded before the install check, so a package that fails it
+      # can still be looked at; the run is red either way.
       - name: Upload the PKG
         uses: actions/upload-artifact@v7
         with:
@@ -151,3 +156,16 @@ jobs:
           name: SwiftCut-${{ env.VERSION }}-dmg
           path: dist/SwiftCut-${{ env.VERSION }}.dmg
           if-no-files-found: error
+
+      - name: Install the PKG on the runner
+        run: |
+          MODE=unsigned
+          [ -n "$DEVELOPER_ID_APP" ] && MODE=signed
+          sudo bash scripts/test_pkg.sh "dist/SwiftCut-$VERSION.pkg" "$MODE"
+
+      - name: Fail the dry run if the tests failed
+        if: steps.tests.outcome == 'failure'
+        run: |
+          echo "The tests failed (see Run tests); the build steps ran"
+          echo "only because this is a dry run."
+          exit 1
