@@ -3,6 +3,7 @@
 import tempfile
 from pathlib import Path
 
+import pytest
 import yaml
 
 from swiftcut.core.material import Material
@@ -516,3 +517,31 @@ class TestMaterialLibrary:
             result = library.save()
 
             assert result is False
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        b"",
+        b"\x00\xff{{{ not: [yaml\n\t\tbad\x80",
+        b"- 1\n- 2\n",
+        b"name: [1]\nid: {}\n",
+    ],
+)
+@pytest.mark.parametrize("which", ["__library__.yaml", "damaged.yaml"])
+def test_a_damaged_library_file_does_not_stop_the_rest(
+    tmp_path, damage, which
+):
+    """Bad bytes in a material or library file stopped the app at start."""
+    (tmp_path / "good.yaml").write_text(
+        yaml.safe_dump({"uid": "good", "name": "Good"})
+    )
+    (tmp_path / which).write_bytes(damage)
+    library = MaterialLibrary(tmp_path, read_only=True)
+
+    library.load_materials()
+
+    assert library.is_loaded
+    assert isinstance(library.display_name, str)
+    assert isinstance(library.library_id, str)
+    assert library.get_material("good") is not None
