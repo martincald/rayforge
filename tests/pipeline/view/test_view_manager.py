@@ -1551,3 +1551,61 @@ def test_swapping_the_document_lets_go_of_the_old_views(
     new_doc.descendant_removed.connect.assert_called_once_with(
         view_manager._on_doc_item_removed
     )
+
+
+def _failed_task():
+    """A render that raised: Task.result() raises it again."""
+    task = MagicMock()
+    task.get_status.return_value = "failed"
+    task.result.side_effect = MemoryError("bitmap allocation failed")
+    return task
+
+
+def test_a_failed_render_lets_go_of_its_source_artifact(
+    view_manager, mock_store, source_handle, context
+):
+    """
+    Codex finding 3: the completion callback of a render that raised
+    stopped at task.result(), before releasing the source handle it
+    retained for the render (a leak per failure).
+    """
+    _wp_uid, _step_uid, when_done = _requested_render(
+        view_manager, source_handle, context
+    )
+    retained = mock_store.retain.call_count
+    released = mock_store.release.call_count
+    when_done(_failed_task())
+    assert mock_store.release.call_count - released == 1
+    assert mock_store.retain.call_count == retained
+
+
+def test_a_view_is_rendered_again_after_a_failed_render(
+    view_manager, mock_store, source_handle, context
+):
+    """
+    After a failed render the view is not taken as done: asked again
+    for the same context and artifact, it renders (it was skipped for
+    good, the canvas showing the older bitmap at the older zoom).
+    """
+    wp_uid, step_uid = str(uuid.uuid4()), str(uuid.uuid4())
+    setup_view_manager_with_source(
+        view_manager, wp_uid, source_handle, context, step_uid
+    )
+    run_thread = view_manager._task_manager.run_thread
+    view_manager.ensure_view(wp_uid, step_uid)
+    good = np.ones((20, 20, 4), dtype=np.uint8)
+    run_thread.call_args.kwargs["when_done"](
+        _done_task((good, (0, 0, 10.0, 10.0), (10.0, 10.0)))
+    )
+    view_manager.update_render_context(
+        replace(context, pixels_per_mm=(20.0, 20.0))
+    )
+    view_manager.ensure_view(wp_uid, step_uid)
+    assert run_thread.call_count == 2
+    finished = MagicMock()
+    view_manager.generation_finished.connect(finished)
+    run_thread.call_args.kwargs["when_done"](_failed_task())
+    # No announcement: the canvas would ask again on every redraw.
+    finished.assert_not_called()
+    view_manager.ensure_view(wp_uid, step_uid)
+    assert run_thread.call_count == 3

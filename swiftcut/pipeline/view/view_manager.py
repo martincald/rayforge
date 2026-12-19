@@ -759,40 +759,49 @@ class ViewManager:
                 f"task_status={task.get_status()}"
             )
             self._render_semaphore.release()
-            self._drain_pending_render_queue()
-            if task.get_status() == "canceled":
-                logger.debug(
-                    f"[{key}] Task was cancelled, skipping "
-                    "_on_render_complete signal."
-                )
-            elif (
-                self._view_entries.get(composite_id) is not entry
-                or entry.source_handle is not task_source_handle
-                or entry.render_context is not context
-            ):
-                # The view was removed (deleted, File > New) or asked for
-                # again (newer artifact or zoom) meanwhile: stale.
-                logger.debug(f"[{key}] Stale view render, dropped.")
-            elif task.result() is not None:
-                bitmap, bbox_mm, workpiece_size_mm = task.result()
-                entry.bitmap = bitmap
-                entry.bbox_mm = bbox_mm
-                entry.workpiece_size_mm = workpiece_size_mm
-                self._count_view_bitmap(composite_id, entry)
-                self._on_render_complete(
-                    task, key, view_id, workpiece_uid, step_uid
-                )
-            else:
-                # Task completed but returned nothing — clear stale view,
-                # and say so: the canvas drops what it shows of the old.
-                entry.bitmap = None
-                entry.bbox_mm = None
-                entry.workpiece_size_mm = None
-                budget.discard(("view", *composite_id))
-                self._on_render_complete(
-                    task, key, view_id, workpiece_uid, step_uid
-                )
-            self._store.release(task_source_handle)
+            try:
+                self._drain_pending_render_queue()
+                if task.get_status() == "canceled":
+                    logger.debug(
+                        f"[{key}] Task was cancelled, skipping "
+                        "_on_render_complete signal."
+                    )
+                elif (
+                    self._view_entries.get(composite_id) is not entry
+                    or entry.source_handle is not task_source_handle
+                    or entry.render_context is not context
+                ):
+                    # The view was removed (deleted, File > New) or asked
+                    # for again (newer artifact or zoom) meanwhile: stale.
+                    logger.debug(f"[{key}] Stale view render, dropped.")
+                elif task.get_status() == "failed":
+                    # Not done: asked for again, it renders again. Not
+                    # announced: the canvas would ask on every redraw.
+                    logger.debug(f"[{key}] View render failed.")
+                    entry.render_context = None
+                    self._view_wanted.pop(composite_id, None)
+                elif task.result() is not None:
+                    bitmap, bbox_mm, workpiece_size_mm = task.result()
+                    entry.bitmap = bitmap
+                    entry.bbox_mm = bbox_mm
+                    entry.workpiece_size_mm = workpiece_size_mm
+                    self._count_view_bitmap(composite_id, entry)
+                    self._on_render_complete(
+                        task, key, view_id, workpiece_uid, step_uid
+                    )
+                else:
+                    # Task completed but returned nothing — clear stale
+                    # view, and say so: the canvas drops what it shows.
+                    entry.bitmap = None
+                    entry.bbox_mm = None
+                    entry.workpiece_size_mm = None
+                    budget.discard(("view", *composite_id))
+                    self._on_render_complete(
+                        task, key, view_id, workpiece_uid, step_uid
+                    )
+            finally:
+                # Also when the callback raises.
+                self._store.release(task_source_handle)
 
         self._task_manager.run_thread(
             render_workpiece_view_in_process,
