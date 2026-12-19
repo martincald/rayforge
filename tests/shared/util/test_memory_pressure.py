@@ -58,3 +58,17 @@ def test_a_warning_cuts_the_budget_until_it_expires(monkeypatch):
 def test_the_level_is_read_on_this_system():
     level = mp.available_fraction()
     assert level is None or 0.0 <= level <= 1.0
+
+
+def test_a_cgroup_limit_counts_what_is_left_of_it(tmp_path):
+    (tmp_path / "memory.max").write_text("1000\n")
+    (tmp_path / "memory.current").write_text("900\n")
+    (tmp_path / "memory.stat").write_text("anon 700\ninactive_file 100\n")
+    # 900 charged, 100 of it page cache the kernel can drop: 800 used.
+    assert mp.cgroup_fraction(tmp_path) == pytest.approx(0.2)
+
+
+def test_no_cgroup_limit_is_no_answer(tmp_path):
+    (tmp_path / "memory.max").write_text("max\n")
+    assert mp.cgroup_fraction(tmp_path) is None
+    assert mp.cgroup_fraction(tmp_path / "missing") is None

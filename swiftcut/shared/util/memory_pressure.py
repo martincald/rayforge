@@ -4,10 +4,9 @@ memory, and gives it back once memory has recovered.
 
 Two sources: GLib's low-memory warning (Gio.MemoryMonitor, where GLib
 has a backend for the system), and a poll every few seconds of the
-memory the system has available (Linux: MemAvailable; macOS: the
-kernel's memorystatus level). Between the two thresholds the state
-does not change, so a level near one does not flip the budget back
-and forth.
+memory available (Linux: MemAvailable, or what is left of the cgroup's
+memory limit if that is less; macOS: the kernel's memorystatus level).
+Between the two thresholds the state does not change.
 """
 
 import ctypes
@@ -22,10 +21,9 @@ from .render_budget import budget as render_budget
 logger = logging.getLogger(__name__)
 
 POLL_S = 5
-#: Available memory, as a fraction of the total: under LOW the system
-#: is short of memory; over HIGH it has recovered.
-LOW = 0.10
-HIGH = 0.20
+#: Available memory as a fraction: under LOW memory is short, over HIGH
+#: it has recovered.
+LOW, HIGH = 0.10, 0.20
 #: The render caches' budget while memory is short.
 PRESSURE_LIMIT_BYTES = 64 * 1024 * 1024
 #: How long a low-memory warning keeps the budget down by itself.
@@ -33,17 +31,26 @@ WARNING_HOLD_S = 30.0
 
 
 def decide(available: float | None, short: bool, warned: bool) -> bool:
-    """
-    Whether memory counts as short from now on: available is the
-    fraction of memory the system has available (None when it cannot
-    tell), short the state so far, warned whether a low-memory warning
-    came within WARNING_HOLD_S.
-    """
+    """Whether memory is short from now on: available is the fraction
+    available (None: unknown), short the state so far, warned whether a
+    low-memory warning came within WARNING_HOLD_S."""
     if warned:
         return True
     if available is None:
         return False
     return available < (HIGH if short else LOW)
+
+
+def cgroup_fraction(cg: Path) -> float | None:
+    """The share of a cgroup v2 memory limit (a container, a systemd
+    scope) not in use, droppable page cache aside; None: no limit."""
+    limit = cg / "memory.max"
+    if not limit.exists() or limit.read_text().strip() == "max":
+        return None
+    lines = (cg / "memory.stat").read_text().splitlines()
+    stat = {k: int(v) for k, v in (ln.split() for ln in lines)}
+    used = int((cg / "memory.current").read_text()) - stat["inactive_file"]
+    return 1.0 - used / int(limit.read_text())
 
 
 def available_fraction() -> float | None:
@@ -54,27 +61,28 @@ def available_fraction() -> float | None:
             for line in Path("/proc/meminfo").read_text().splitlines():
                 key, _, rest = line.partition(":")
                 info[key] = int(rest.split()[0])
-            return info["MemAvailable"] / info["MemTotal"]
+            fraction = info["MemAvailable"] / info["MemTotal"]
+            for line in Path("/proc/self/cgroup").read_text().splitlines():
+                if line.startswith("0::"):
+                    cg = Path("/sys/fs/cgroup" + line[3:])
+                    fraction = min(fraction, cgroup_fraction(cg) or 1.0)
+            return fraction
         if sys.platform == "darwin":
             libc = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
             level = ctypes.c_int(0)
             size = ctypes.c_size_t(ctypes.sizeof(level))
-            if libc.sysctlbyname(
-                b"kern.memorystatus_level",
-                ctypes.byref(level),
-                ctypes.byref(size),
-                None,
-                ctypes.c_size_t(0),
-            ):
-                return None
-            return level.value / 100.0
+            name = b"kern.memorystatus_level"
+            failed = libc.sysctlbyname(
+                name, ctypes.byref(level), ctypes.byref(size), None, 0
+            )
+            return None if failed else level.value / 100.0
     except (OSError, KeyError, ValueError, ZeroDivisionError):
         pass
     return None
 
 
 class MemoryPressure:
-    """Watches the system's memory and sets the render budget."""
+    """Watches the memory available and sets the render budget."""
 
     def __init__(self, budget=render_budget, read=available_fraction):
         self._budget = budget
@@ -98,7 +106,7 @@ class MemoryPressure:
 
     def _poll(self) -> bool:
         self.update()
-        return True
+        return True  # GLib.SOURCE_CONTINUE
 
     def update(self) -> None:
         warned = (
