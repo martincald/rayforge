@@ -379,11 +379,13 @@ def answer_dialogs(r):
                     if d.has_response(i)
                 ]
                 rid = r.choice(ids) if ids and r.random() < 0.7 else None
-                d.response(rid or d.get_close_response())
                 if kind.endswith("AlertDialog"):
-                    # response() only announces the answer; a button
-                    # click also closes the dialog.
+                    # No response() here: a button click announces the
+                    # answer, then closes the dialog.
+                    d.emit("response", rid or d.get_close_response())
                     d.force_close()
+                else:
+                    d.response(rid or d.get_close_response())
             elif hasattr(d, "_on_import_clicked") and r.random() < 0.6:
                 d._on_import_clicked(None)
             elif hasattr(d, "force_close"):
