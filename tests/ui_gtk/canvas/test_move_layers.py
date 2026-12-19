@@ -138,7 +138,12 @@ def test_a_shape_moved_below_a_still_one_stays_below_it(surface):
     x, y = _screen(s, above, 0.3, 0.2)
     px, py = round(x * SCALE), round(y * SCALE)
     direct = _direct(s)
-    assert np.abs(layered[py, px * 4 : px * 4 + 4] - direct[py, px * 4 : px * 4 + 4]).max() <= 2
+    assert (
+        np.abs(
+            layered[py, px * 4 : px * 4 + 4] - direct[py, px * 4 : px * 4 + 4]
+        ).max()
+        <= 2
+    )
     green_over_blue = direct[py, px * 4 : px * 4 + 4]
     assert green_over_blue[1] > green_over_blue[2] > 0
     assert np.abs(layered - direct).max() <= 2
@@ -192,7 +197,11 @@ def test_an_interleaved_selection_past_the_bound_draws_directly(
     s.get_scale_factor = lambda: SCALE
     boxes = [
         CanvasElement(
-            20.0 + 8 * i, 30.0 + 4 * i, 20.0, 20.0, background=(i / 9, 0.5, 1 - i / 9, 0.8)
+            20.0 + 8 * i,
+            30.0 + 4 * i,
+            20.0,
+            20.0,
+            background=(i / 9, 0.5, 1 - i / 9, 0.8),
         )
         for i in range(10)
     ]
@@ -216,7 +225,11 @@ def test_two_interleaved_runs_are_layered(world_surface_factory):
     s.get_scale_factor = lambda: SCALE
     boxes = [
         CanvasElement(
-            20.0 + 8 * i, 30.0 + 4 * i, 20.0, 20.0, background=(i / 4, 0.5, 1 - i / 4, 0.8)
+            20.0 + 8 * i,
+            30.0 + 4 * i,
+            20.0,
+            20.0,
+            background=(i / 4, 0.5, 1 - i / 4, 0.8),
         )
         for i in range(5)
     ]
@@ -260,7 +273,7 @@ def test_a_zoom_mid_drag_draws_the_layers_anew(surface):
 
 
 def test_a_rubber_band_reuses_the_content_tiles(surface):
-    s, below, moving, above = surface
+    s, below, _moving, above = surface
     _select(s)
     x0, y0 = 10.0, 10.0
     gesture = _press(s, x0, y0)
