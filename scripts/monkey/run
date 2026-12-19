@@ -191,12 +191,14 @@ def run_seed(seed, args):
     scratch = out / "scratch"
     scratch.mkdir()
     n = int(seed) % 500
-    sim_port = 51000 + n * 10 if args.sim else None
+    # $MONKEY_PORT_BASE moves both ports, for two runs of a seed at once.
+    base = int(os.environ.get("MONKEY_PORT_BASE", "0"))
+    sim_port = 51000 + base + n * 10 if args.sim else None
     config = fresh_config(scratch, sim_port, args.corrupt)
     env = dict(os.environ)
     env.update(
         PYTHONPATH=f"{ROOT}{os.pathsep}{env.get('PYTHONPATH', '')}",
-        PERF_GUARD_PORT=str(52000 + n),
+        PERF_GUARD_PORT=str(52000 + base + n),
         XDG_CONFIG_HOME=str(scratch / "xdg-config"),
         XDG_DATA_HOME=str(scratch / "xdg-data"),
         XDG_STATE_HOME=str(scratch / "xdg-state"),

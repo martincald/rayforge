@@ -21,6 +21,10 @@ Phases:
     load      save the document to a .ryp and open it
     paste     copy 100, paste
     delete    select all, delete, undo
+    warm      import a 1-shape scene and File > New (the one-time
+              warm-up a first import brings), then quiet
+    attr      memattr.py's account of the resident memory, against the
+              fresh start's (and, after "warm", the warmed one's)
     oldref    after new/load: is the previous Doc alive, and who holds
               it (referrer chain, three levels)
     ablate_*  drop one holder, then trim: ablate_render (canvas
@@ -50,6 +54,10 @@ from pathlib import Path
 if os.environ.get("MEMDIAG_TRACEMALLOC") == "1":
     tracemalloc.start(1)
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import memattr
 import scaling_fixture as fixture
 import uiperf
 from gi.repository import GLib
@@ -631,9 +639,96 @@ def ablate(what):
     trim()
 
 
+def attr(label):
+    """memattr's snapshot, against the fresh (and warmed) one."""
+    snap = on_main(memattr.snapshot)
+    rec = {"label": label, "brief": memattr.brief(snap)}
+    for ref in ("fresh", "warmed"):
+        if ref in _attr_ref:
+            rec[f"vs_{ref}"] = memattr.diff(_attr_ref[ref], snap)
+    result.setdefault("attr", []).append(rec)
+    OUT.write_text(json.dumps(result, indent=1), encoding="utf-8")
+    print("[memdiag] attr", label, json.dumps(rec["brief"]), flush=True)
+    for ref in ("fresh", "warmed"):
+        if f"vs_{ref}" in rec:
+            d = rec[f"vs_{ref}"]
+            short = {k: d[k] for k in d if k not in ("types_grew",)}
+            print(f"[memdiag]   vs {ref}", json.dumps(short), flush=True)
+            print(
+                f"[memdiag]   types vs {ref}",
+                json.dumps(d.get("types_grew", [])[:20]),
+                flush=True,
+            )
+    return snap
+
+
+_attr_ref = {}
+
+
+def tm_survivors(k=25):
+    """
+    The live traced blocks of pymalloc's sizes (512 bytes or less),
+    by the stack that allocated them (innermost first): what keeps
+    pymalloc's arenas in use after a document is gone.
+    """
+    snap = tracemalloc.take_snapshot()
+    root = str(Path(__file__).resolve().parents[3])
+    small = Counter()
+    small_bytes = Counter()
+    large_bytes = Counter()
+    for tr in snap.traces:
+        frames = tuple(
+            f"{f.filename.replace(root, '')}:{f.lineno}" for f in tr.traceback
+        )
+        if tr.size <= 512:
+            small[frames] += 1
+            small_bytes[frames] += tr.size
+        else:
+            large_bytes[frames] += tr.size
+    by_file = Counter()
+    for frames, n in small.items():
+        app = next(
+            (f for f in frames if "/swiftcut/" in f and "/.pixi/" not in f),
+            frames[0],
+        )
+        by_file[app] += n
+    return {
+        "small_blocks": sum(small.values()),
+        "small_mb": round(sum(small_bytes.values()) / 1e6, 2),
+        "large_mb": round(sum(large_bytes.values()) / 1e6, 2),
+        "small_by_app_frame": by_file.most_common(k),
+        "small_top": [
+            [n, list(frames[-6:])] for frames, n in small.most_common(k)
+        ],
+        "large_top": [
+            [round(b / 1e6, 2), list(frames[-6:])]
+            for frames, b in large_bytes.most_common(10)
+        ],
+    }
+
+
+def warm():
+    scene = OUT.parent / "n1.dxf"
+    if not scene.exists():
+        fixture.make_dxf(scene, 1)
+    on_main(
+        lambda: editor.file.load_file_from_path(
+            scene,
+            mimetypes.guess_type(scene)[0],
+            PassthroughSpec(),
+            None,
+            True,
+        )
+    )
+    quiet(2.0)
+    on_main(win.project_cmd._do_create_new_project)
+    quiet(3.0)
+
+
 def main():
     uiperf.settle(extra_s=1.0)
     checkpoint("fresh", deep=True)
+    _attr_ref["fresh"] = attr("fresh")
     for phase in PHASES:
         deep = phase.endswith("+")
         name = phase.rstrip("+")
@@ -1093,6 +1188,24 @@ def main():
             print("[memdiag] gcsplit " + json.dumps(res), flush=True)
         elif name == "new":
             file_new()
+        elif name == "warm":
+            warm()
+            _attr_ref["warmed"] = attr("warmed")
+        elif name == "tmstart":
+            # Trace from here on (10 frames): what tmshow finds alive
+            # was allocated after this point.
+            tracemalloc.stop()
+            tracemalloc.start(10)
+            continue
+        elif name == "tmshow":
+            res = on_main(tm_survivors)
+            result.setdefault("survivors", []).append(res)
+            OUT.write_text(json.dumps(result, indent=1), encoding="utf-8")
+            print("[memdiag] survivors " + json.dumps(res)[:6000], flush=True)
+            continue
+        elif name == "attr":
+            attr(f"attr{len(result.get('attr', []))}")
+            continue
         elif name == "load":
             save_load()
         elif name == "paste":

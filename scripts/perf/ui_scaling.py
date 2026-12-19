@@ -81,6 +81,13 @@ TIMEOUT_S = float(os.environ.get("PERF_ACTION_TIMEOUT_S", "120"))
 #: PERF_MEMORY=1 or when PERF_ACTIONS names them: in the default
 #: sequence they would raise every later action's resident set.
 MEMORY = os.environ.get("PERF_MEMORY") == "1"
+#: PERF_MEMATTR=1: file_new's record gets diag/memattr.py's account of
+#: the resident memory against the fresh start's ("attr").
+MEMATTR = os.environ.get("PERF_MEMATTR") == "1"
+#: PERF_WARM=1: a one-shape import and File > New before the fresh
+#: start is measured: fresh is then the warmed baseline (what a first
+#: import loads once is in it).
+WARM = os.environ.get("PERF_WARM") == "1"
 OUT = Path(os.environ["PERF_OUT"])
 _sd = os.environ.get("PERF_STALLDUMP")
 STALLDUMP_FILE = open(_sd, "a", encoding="utf-8") if _sd else None  # noqa: SIM115
@@ -1397,6 +1404,16 @@ def file_new():
         time.sleep(3.0)
         after = read_status("VmRSS:")
         fresh = results.get("fresh", {}).get("rss_mb")
+        if MEMATTR:
+            import memattr
+
+            snap = on_main(memattr.snapshot)
+            results["attr"] = {
+                "fresh": memattr.brief(_attr_fresh[0]),
+                "after_new": memattr.brief(snap),
+                "diff": memattr.diff(_attr_fresh[0], snap),
+                "held": on_main(memattr.app_holders, editor),
+            }
         return {
             "rss_mb_after_new": after,
             "rss_tree_mb_after_new": rss_tree_mb(),
@@ -1407,6 +1424,28 @@ def file_new():
         }
 
     return run
+
+
+_attr_fresh = []
+
+
+def warm_up():
+    """A one-shape scene imported, then File > New (PERF_WARM)."""
+    scene = Path(tempfile.mkdtemp(prefix="warm-")) / "n1.dxf"
+    fixture.make_dxf(scene, 1)
+    on_main(
+        lambda: editor.file.load_file_from_path(
+            scene,
+            mimetypes.guess_type(scene)[0],
+            PassthroughSpec(),
+            None,
+            True,
+        )
+    )
+    settle_quietly()
+    on_main(win.project_cmd._do_create_new_project)
+    settle_quietly()
+    time.sleep(3.0)
 
 
 def pan_zoomed():
@@ -1914,10 +1953,18 @@ def main():
     results["canvas_px"] = on_main(
         lambda: (surface.get_width(), surface.get_height())
     )
+    if WARM:
+        warm_up()
     results["fresh"] = {
         "rss_mb": read_status("VmRSS:"),
         "rss_tree_mb": rss_tree_mb(),
+        "warmed": WARM,
     }
+    if MEMATTR:
+        sys.path.insert(0, str(Path(__file__).resolve().parent / "diag"))
+        import memattr
+
+        _attr_fresh.append(on_main(memattr.snapshot))
 
     action("import", import_scene(), always=True)
     imported = results["actions"].get("import", {})
