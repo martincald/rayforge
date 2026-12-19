@@ -28,6 +28,7 @@ from . import import_handler
 from .group_row import GroupRow
 from .layer_settings_dialog import LayerSettingsDialog
 from .material_picker import MaterialPicker
+from .row_sync import RowSync
 from .workflow_row import (
     WorkflowRow,
     drop_copies,
@@ -357,6 +358,7 @@ class LayerColumn(Gtk.Box):
         scrolled.set_child(self.listbox)
         self.card.append(scrolled)
 
+        self._rows = RowSync(self.listbox, self._make_row, self._row_removed)
         self._rebuild_workpiece_list()
 
     def _setup_layer_drag_source(self):
@@ -412,28 +414,35 @@ class LayerColumn(Gtk.Box):
             child = child.get_next_sibling()
 
     def _rebuild_workpiece_list(self):
-        child = self.listbox.get_first_child()
-        while child:
-            next_child = child.get_next_sibling()
-            self.listbox.remove(child)
-            child = next_child
-        self._row_items.clear()
-        self._ordered_items.clear()
-
-        for item in self.layer.get_content_items():
-            row = Gtk.ListBoxRow()
-            if isinstance(item, Group):
-                item_row = GroupRow(item)
-            elif isinstance(item, WorkPiece):
-                item_row = WorkpieceRow(item)
-            else:
-                continue
-            row.set_child(item_row)
-            self._row_items[row] = item
-            self._ordered_items.append(item)
-            self._setup_row_drag_source(row, item_row)
-            self.listbox.append(row)
+        """
+        Brings the rows in step with the layer's items: rows of items
+        gone or moved change at once, rows of new items are made at
+        once when few, else in idle slices (see RowSync). The order and
+        the selection follow the layer at once, rows or not yet.
+        """
+        self._ordered_items = [
+            item
+            for item in self.layer.get_content_items()
+            if isinstance(item, (Group, WorkPiece))
+        ]
+        self._rows.sync(self._ordered_items)
         self._rows_scrolled.fit_rows(len(self._ordered_items))
+
+    def _make_row(self, item) -> Gtk.ListBoxRow:
+        row = Gtk.ListBoxRow()
+        if isinstance(item, Group):
+            item_row = GroupRow(item)
+        else:
+            item_row = WorkpieceRow(item)
+        row.set_child(item_row)
+        if item.uid in self._selected_uids:
+            row.add_css_class("selected-row")
+        self._row_items[row] = item
+        self._setup_row_drag_source(row, item_row)
+        return row
+
+    def _row_removed(self, item, row: Gtk.ListBoxRow):
+        self._row_items.pop(row, None)
 
     def update_row_selection(self, selected_uids: set):
         own_uids = {i.uid for i in self._ordered_items}
@@ -502,6 +511,7 @@ class LayerColumn(Gtk.Box):
         self.doc.active_layer_changed.connect(self._on_active_layer_changed)
 
     def do_destroy(self):
+        self._rows.cancel()
         self.layer.updated.disconnect(self._on_layer_updated)
         self.layer.descendant_added.disconnect(
             self._on_layer_structure_changed

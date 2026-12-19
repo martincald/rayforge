@@ -1,0 +1,92 @@
+"""Ungrouping shapes into hundreds of pieces with the Layers tab shown
+makes each piece's row once (monkey seed 44 hung here: every split
+shape rebuilt every row of its layer, and of the Groups card).
+"""
+
+import time
+
+import pytest
+from gi.repository import GLib
+from raygeo.geo import Geometry
+
+from swiftcut.core.workpiece import WorkPiece
+from swiftcut.doceditor.editor import DocEditor
+from swiftcut.ui_gtk.doceditor import groups_column, layer_column
+from swiftcut.ui_gtk.doceditor.layers_tab import LayersTab
+
+pytestmark = pytest.mark.ui
+
+SHAPES = 50
+PATHS = 10
+
+
+def _settle(timeout=60.0):
+    """Runs the main loop until nothing is pending."""
+    ctx = GLib.MainContext.default()
+    deadline = time.monotonic() + timeout
+    while ctx.pending():
+        assert time.monotonic() < deadline, "the main loop did not settle"
+        ctx.iteration(False)
+
+
+def _shape(n) -> WorkPiece:
+    """A shape of PATHS disjoint squares in a row."""
+    geo = Geometry()
+    for k in range(PATHS):
+        x0 = k / PATHS
+        x1 = x0 + 0.5 / PATHS
+        geo.move_to(x0, 0.0)
+        geo.line_to(x1, 0.0)
+        geo.line_to(x1, 1.0)
+        geo.line_to(x0, 1.0)
+        geo.close_path()
+    wp = WorkPiece(name=f"shape{n}")
+    wp._edited_boundaries = geo
+    wp.set_size(20, 2)
+    wp.pos = (0, 3 * n)
+    return wp
+
+
+@pytest.fixture
+def rows_made(monkeypatch):
+    """The items of every workpiece row made, in either column."""
+    made = []
+
+    class CountingRow(layer_column.WorkpieceRow):
+        def __init__(self, item, *args, **kwargs):
+            made.append(item)
+            super().__init__(item, *args, **kwargs)
+
+    monkeypatch.setattr(layer_column, "WorkpieceRow", CountingRow)
+    monkeypatch.setattr(groups_column, "WorkpieceRow", CountingRow)
+    return made
+
+
+def test_ungroup_into_hundreds_makes_each_row_once(
+    ui_context_initializer, ui_task_mgr, rows_made
+):
+    editor = DocEditor(
+        task_manager=ui_task_mgr, context=ui_context_initializer
+    )
+    tab = LayersTab(editor)
+    layer = editor.doc.active_layer
+    shapes = [_shape(n) for n in range(SHAPES)]
+    layer.add_children(shapes)
+    _settle()
+    rows_made.clear()
+
+    pieces = editor.group.ungroup_items(shapes)
+    _settle()
+
+    assert len(pieces) == SHAPES * PATHS
+    # Each new piece's row once, give or take a few: not every row
+    # again for each shape split.
+    assert len(rows_made) <= len(pieces) + SHAPES
+    (column,) = [c for c in tab._columns if c.layer is layer]
+    shown = []
+    row = column.listbox.get_first_child()
+    while row:
+        shown.append(column._row_items[row])
+        row = row.get_next_sibling()
+    assert shown == layer.get_content_items()
+    editor.cleanup()
