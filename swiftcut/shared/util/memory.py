@@ -92,7 +92,9 @@ def take_apart(root: Any) -> Iterator[None]:
     nothing else holds it, and refcounting frees it there and then.
     Left whole, the document is one web of cycles (parent links,
     blinker's weak receivers) that a single full collection frees all
-    at once: 0.5 s at 3000 shapes.
+    at once: 0.5 s at 3000 shapes. The root keeps its attributes (a
+    late reader finds an empty document, not a broken one); its own
+    few cycles (history, item groups) go with the collection after.
     """
     from blinker import Signal
 
@@ -118,9 +120,6 @@ def take_apart(root: Any) -> Iterator[None]:
         del item, parent
         if n % TAKE_APART_STEP == 0:
             yield
-    # The root (the Doc) is in cycles of its own as well (its history's
-    # batch hook, its item groups): they go with its attributes.
-    vars(root).clear()
 
 
 _queue: deque[Iterator[None]] = deque()

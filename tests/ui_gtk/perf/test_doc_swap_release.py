@@ -246,3 +246,29 @@ def test_the_app_frees_the_old_document_by_itself(win, tmp_path):
         assert all(ref() is None for ref in wp_refs)
     finally:
         gc.enable()
+
+
+@pytest.mark.ui
+def test_a_layer_deleted_and_undone_keeps_its_registry_entries(win, tmp_path):
+    # The teardown of a removed layer's shapes may not run late: undone
+    # at once, the layer comes back with new elements under the same
+    # workpiece uids, which a late teardown would unregister.
+    from swiftcut.ui_gtk.canvas2d.elements.workpiece import WorkPieceElement
+    from swiftcut.ui_gtk.canvas2d.ops_cache_registry import registry
+
+    _import_and_select(win, tmp_path)
+    editor = win.doc_editor
+    layer = next(lay for lay in editor.doc.layers if lay.all_workpieces)
+    if len(editor.doc.layers) < 2:
+        editor.layer.add_layer_and_set_active()
+    editor.layer.delete_layer(layer)
+    editor.history_manager.undo()
+    settle(win)
+    elements = win.surface.find_by_type(WorkPieceElement)
+    assert elements
+    missing = [
+        e.data.name
+        for e in elements
+        if registry._wp_elements.get(e.data.uid) is not e
+    ]
+    assert not missing, f"{len(missing)} shapes lost their registry entry"

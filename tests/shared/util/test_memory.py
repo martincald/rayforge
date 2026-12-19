@@ -33,7 +33,8 @@ def no_collector():
 
 def test_taken_apart_a_document_is_freed_by_refcounting(no_collector):
     doc = _document()
-    refs = [weakref.ref(i) for i in [doc, *doc.get_descendants()]]
+    doc_ref = weakref.ref(doc)
+    refs = [weakref.ref(i) for i in doc.get_descendants()]
     assert len(refs) > 20
     steps = memory.take_apart(doc)
     del doc
@@ -42,6 +43,10 @@ def test_taken_apart_a_document_is_freed_by_refcounting(no_collector):
     del steps
     alive = [r() for r in refs if r() is not None]
     assert not alive, f"{len(alive)} items left for the collector"
+    # The root, whole but empty, and its history: the collection after.
+    assert doc_ref() is not None and not doc_ref().children
+    gc.collect()
+    assert doc_ref() is None
 
 
 def test_left_whole_it_waits_for_the_collector(no_collector):
