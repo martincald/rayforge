@@ -64,15 +64,18 @@ def _read_language_from_config() -> str | None:
 
     from swiftcut.config import CONFIG_FILE
 
-    if not CONFIG_FILE.exists():
-        return None
     try:
-        with open(CONFIG_FILE, "r") as f:
+        with open(CONFIG_FILE, "r", encoding="utf-8") as f:
             data = yaml.safe_load(f)
-            if data and data.get("language"):
-                return data["language"]
-    except (OSError, yaml.YAMLError) as e:
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, yaml.YAMLError) as e:
+        # ValueError covers UnicodeDecodeError: a damaged config.yaml
+        # must not stop the app from starting.
         logger.warning(f"Could not read language from config: {e}")
+        return None
+    if isinstance(data, dict) and isinstance(data.get("language"), str):
+        return data["language"] or None
     return None
 
 

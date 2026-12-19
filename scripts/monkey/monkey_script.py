@@ -662,6 +662,9 @@ ACTIONS = {
     "empty_doc_ops": (1, a_empty_doc_ops),
     "wait": (6, a_wait),
 }
+_only = {a for a in os.environ.get("MONKEY_ONLY", "").split(",") if a}
+if _only:
+    ACTIONS = {k: v for k, v in ACTIONS.items() if k in _only}
 NAMES = list(ACTIONS)
 WEIGHTS = [ACTIONS[n][0] for n in NAMES]
 hostile_files = []

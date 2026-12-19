@@ -59,9 +59,41 @@ IGNORED = [
 ]
 
 
-def fresh_config(scratch: Path, sim_port: int | None):
+def corrupt_file(path: Path, kind: str):
+    """Damage one config file the way a disk or a careless edit would."""
+    if kind == "delete":
+        path.unlink()
+        return
+    data = path.read_bytes()
+    if kind == "empty":
+        path.write_bytes(b"")
+    elif kind == "truncated":
+        path.write_bytes(data[: len(data) // 2])
+    elif kind == "garbage":
+        path.write_bytes(b"\x00\xff{{{ not: [yaml\n\t\tbad\x80\x81" * 20)
+    elif kind == "list":
+        path.write_text("- 1\n- 2\n", encoding="utf-8")
+    elif kind == "scalar":
+        path.write_text("42\n", encoding="utf-8")
+    elif kind == "wrongtypes":
+        path.write_text(
+            "machine: 5\nname: [1]\nversion: x\nunits: {}\n", encoding="utf-8"
+        )
+    elif kind == "unreadable":
+        path.chmod(0)
+    elif kind == "directory":
+        path.unlink()
+        path.mkdir()
+    else:
+        raise SystemExit(f"unknown corruption {kind}")
+
+
+def fresh_config(scratch: Path, sim_port: int | None, corrupt=()):
     target = scratch / "config"
     shutil.copytree(ROOT / "tests" / "config", target)
+    for spec in corrupt:
+        rel, kind = spec.rsplit(":", 1)
+        corrupt_file(target / rel, kind)
     if sim_port:
         import yaml
 
@@ -110,7 +142,7 @@ def run_seed(seed, args):
     scratch.mkdir()
     n = int(seed) % 500
     sim_port = 51000 + n * 10 if args.sim else None
-    config = fresh_config(scratch, sim_port)
+    config = fresh_config(scratch, sim_port, args.corrupt)
     env = dict(os.environ)
     env.update(
         PYTHONPATH=f"{ROOT}{os.pathsep}{env.get('PYTHONPATH', '')}",
@@ -130,6 +162,8 @@ def run_seed(seed, args):
         MONKEY_STEP_TIMEOUT=str(args.timeout),
         SWIFTCUT_DEBUG_THREADS="1" if args.threads else "",
     )
+    if args.only:
+        env["MONKEY_ONLY"] = args.only
     if args.replay:
         env["MONKEY_REPLAY"] = str(args.replay)
     sim = None
@@ -290,6 +324,16 @@ def main():
     )
     ap.add_argument("--max-minutes", type=float, default=120)
     ap.add_argument("--gdb", help="path of gdb: run the app under it")
+    ap.add_argument(
+        "--corrupt",
+        action="append",
+        default=[],
+        metavar="REL:KIND",
+        help="damage a config file first, e.g. config.yaml:garbage "
+        "(kinds: delete empty truncated garbage list scalar wrongtypes "
+        "unreadable directory)",
+    )
+    ap.add_argument("--only", help="comma list: restrict the actions")
     ap.add_argument("--replay", help="actions.jsonl to replay")
     ap.add_argument("--out", default="/tmp/monkey")
     args = ap.parse_args()
