@@ -79,6 +79,12 @@ def _on_choice_bind(factory, list_item: Gtk.ListItem):
     list_item.get_child().set_label(list_item.get_item().get_string())
 
 
+def _release_when_closed(dialog: "ImportDialog") -> None:
+    """The closed dialog lets go of itself, once its handlers ran."""
+    dialog._closed = True
+    GLib.idle_add(dialog._release)
+
+
 class ImportDialog(Adw.Dialog):
     """
     A dialog for importing images with live preview of vectorization.
@@ -240,7 +246,7 @@ class ImportDialog(Adw.Dialog):
         header_bar.pack_end(self.import_button)
 
         cancel_button = Gtk.Button(label=_("Cancel"))
-        cancel_button.connect("clicked", lambda btn: self.close())
+        cancel_button.connect("clicked", self._on_cancel_clicked)
         header_bar.pack_start(cancel_button)
 
         self.status_spinner = Gtk.Spinner(spinning=True)
@@ -404,7 +410,7 @@ class ImportDialog(Adw.Dialog):
         self.threshold_scale = create_slider(
             adjustment=self.threshold_adjustment,
             digits=2,
-            on_value_changed=lambda s: self._schedule_preview_update(),
+            on_value_changed=self._schedule_preview_update,
         )
         self.threshold_row = Adw.ActionRow(
             title=_("Threshold"),
@@ -443,6 +449,12 @@ class ImportDialog(Adw.Dialog):
         )
         self.preview_area.set_draw_func(self._on_draw_preview)
         preview_frame.set_child(self.preview_area)
+
+        # Once closed, the dialog lets go of itself (see _release). A
+        # plain function, not a bound method: a handler on the dialog's
+        # own signal holding the dialog would be one more cycle.
+        self._closed = False
+        self.connect("closed", _release_when_closed)
 
         # Initial Load & State
         self._scan_failed = False
@@ -1039,7 +1051,7 @@ class ImportDialog(Adw.Dialog):
         """
         Async task that calls the backend to generate the preview.
         """
-        if not self._file_bytes:
+        if self._closed or not self._file_bytes:
             return
 
         ctx.set_message(_("Generating preview..."))
@@ -1058,6 +1070,8 @@ class ImportDialog(Adw.Dialog):
 
     def _update_ui_with_preview(self, result: PreviewResult | None):
         """Updates the UI with the result of the preview task."""
+        if self._closed:
+            return
         self._preview_result = result
         self._background_pixbuf = None
 
@@ -1294,6 +1308,41 @@ class ImportDialog(Adw.Dialog):
         if is_primary_modifier(state) and keyval == Gdk.KEY_w:
             self.close()
             return True
+        return False
+
+    def _on_cancel_clicked(self, button):
+        self.close()
+
+    def _release(self) -> bool:
+        """
+        After the dialog closed: its handlers are disconnected and its
+        widgets disposed of. The handlers are this dialog's bound
+        methods, held by GTK, and its attributes hold the widgets: a
+        cycle through C the collector cannot see, which kept every
+        closed import dialog alive with its file's bytes and its
+        preview. A preview still running holds the dialog until it
+        ends, then finds _closed and returns.
+        """
+        handlers = [
+            getattr(self, name)
+            for name in dir(type(self))
+            if name.startswith(("_on_", "_schedule_", "_update_operation"))
+        ]
+        stack: list[Gtk.Widget] = [self]
+        while stack:
+            widget = stack.pop()
+            for obj in (widget, *widget.observe_controllers()):
+                for handler in handlers:
+                    try:
+                        obj.disconnect_by_func(handler)
+                    except TypeError:  # not connected to this one
+                        pass
+            child = widget.get_first_child()
+            while child is not None:
+                stack.append(child)
+                child = child.get_next_sibling()
+        self.preview_area.set_draw_func(None)
+        self.run_dispose()
         return False
 
     def _on_import_clicked(self, button):

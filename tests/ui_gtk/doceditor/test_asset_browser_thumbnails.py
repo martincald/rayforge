@@ -4,6 +4,7 @@ shapes does not make every thumbnail again."""
 import pytest
 from raygeo.geo import Geometry
 
+from swiftcut.core.doc import Doc
 from swiftcut.core.stock_asset import StockAsset
 from swiftcut.core.workpiece import WorkPiece
 from swiftcut.doceditor.editor import DocEditor
@@ -41,4 +42,36 @@ def test_adding_shapes_keeps_the_thumbnails(
 
     assert made == []
     assert asset.uid in browser._cards
+    editor.cleanup()
+
+
+@pytest.mark.parametrize("how", ["asset removed", "new document"])
+def test_a_dropped_card_is_freed(how, ui_context_initializer, ui_task_mgr):
+    """
+    The card's thumbnail draw function is its own bound method, held by
+    GTK: a dropped card stayed alive, with its asset (an import's
+    source keeps the file's bytes) and thumbnail, for the session.
+    """
+    import gc
+    import weakref
+
+    editor = DocEditor(
+        task_manager=ui_task_mgr, context=ui_context_initializer
+    )
+    asset = StockAsset(name="Sheet")
+    editor.doc.add_asset(asset)
+    browser = AssetBrowser(editor)
+    card = weakref.ref(browser._cards[asset.uid][0])
+    held = weakref.ref(asset)
+
+    if how == "asset removed":
+        editor.doc.remove_asset(asset)
+    else:
+        browser.set_doc(Doc())
+    del asset
+    gc.collect()
+
+    assert card() is None, "the dropped card is still alive"
+    if how == "asset removed":
+        assert held() is None
     editor.cleanup()

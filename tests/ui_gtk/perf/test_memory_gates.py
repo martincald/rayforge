@@ -12,7 +12,10 @@ Gates, per number of shapes:
   tree, whichever is larger): under 1000 MB at 300, 1500 at 3000 and
   2500 at 10000;
 - File > New: the resident set 3 s after it within 10 % of the fresh
-  start's, at 300 and 3000.
+  start's, at 300 and 3000;
+- import and File > New four times at 3000 (new_cycles): the resident
+  set and glibc's heap in use after the last New within a few MB of
+  after the first (what each document leaves behind adds up).
 
 They need a display (run them under scripts/with_xvfb.sh, one file at
 a time, like the other UI tests) and take minutes; pixi run test leaves
@@ -66,7 +69,7 @@ pytestmark = [
 ]
 
 
-def _run(n, tmp_path):
+def _run(n, tmp_path, actions="zoom_sweep,file_new", port=None):
     gate_mb = GATES[n][0]
     cap_mb = int(gate_mb * CAP_FACTOR)
     out = tmp_path / f"scaling-{n}.json"
@@ -76,9 +79,9 @@ def _run(n, tmp_path):
             # A second app on the session bus would find the first and
             # exit ("No window created").
             "DBUS_SESSION_BUS_ADDRESS": "disabled:",
-            "PERF_GUARD_PORT": str(GUARD_PORT[n]),
+            "PERF_GUARD_PORT": str(port or GUARD_PORT[n]),
             "PERF_MEMORY": "1",
-            "PERF_ACTIONS": "zoom_sweep,file_new",
+            "PERF_ACTIONS": actions,
             "PERF_SCALING_N": str(n),
             "PERF_SCALING_OUT": str(out),
         }
@@ -156,3 +159,28 @@ def test_memory_gates(n, tmp_path):
                 f"{after / fresh:.2f} x, gate {new_ratio:.2f} x"
             )
     assert not misses, f"N={n}: " + "; ".join(misses)
+
+
+#: new_cycles: growth from after the first New to after the fourth,
+#: in MB, of the resident set and of glibc's heap in use.
+CYCLES_GROWTH_MB = {"rss": 12, "in_use": 4}
+
+
+def test_no_growth_from_document_to_document(tmp_path):
+    run = _run(3000, tmp_path, actions="new_cycles", port=_PORT + 3)
+    cycles = run["actions"]["new_cycles"]
+    misses = []
+    if cycles["growth_mb"] > CYCLES_GROWTH_MB["rss"]:
+        misses.append(
+            f"resident set after each New {cycles['rss_mb_after_new']} "
+            f"MB: +{cycles['growth_mb']:.0f} MB, gate "
+            f"{CYCLES_GROWTH_MB['rss']} MB"
+        )
+    in_use = cycles["in_use_growth_mb"]
+    if in_use is not None and in_use > CYCLES_GROWTH_MB["in_use"]:
+        misses.append(
+            f"glibc heap in use after each New "
+            f"{[round(v, 1) for v in cycles['glibc_in_use_mb_after_new']]}"
+            f" MB: +{in_use:.1f} MB, gate {CYCLES_GROWTH_MB['in_use']} MB"
+        )
+    assert not misses, "3000 shapes, 4 x import and New: " + "; ".join(misses)

@@ -9,6 +9,7 @@ import os
 import sys
 import threading
 import time
+import weakref
 from collections import deque
 from collections.abc import Callable, Iterator
 from typing import Any
@@ -26,14 +27,50 @@ MIMALLOC_DEFAULTS = {
 }
 
 
+#: glibc's mallopt parameters (malloc.h).
+_M_TRIM_THRESHOLD = -1
+_M_MMAP_THRESHOLD = -3
+#: Blocks from this size up are mapped on their own and unmapped when
+#: freed; free memory at the top of an arena above it is handed back.
+#: glibc starts there too, but raises both, up to 32 and 64 MB, to the
+#: size of each mapped block freed: a document's image, render and
+#: import buffers then come from the thread arenas and stay resident
+#: once freed. Measured (Linux): 20 rounds of the monkey's imports
+#: 1601 -> 567 MB, after File > New at 3000 shapes 577 -> 536 MB, the
+#: fresh start 322 -> 299 MB. Setting a value fixes it.
+GLIBC_THRESHOLD_BYTES = 128 * 1024
+
+
 def configure_allocators() -> None:
     """
     Sets the allocator options read when the libraries load, so it
-    must run before raygeo is imported. A value already in the
-    environment wins.
+    must run before raygeo is imported (and before the worker threads
+    start). A value already in the environment wins.
     """
     for key, value in MIMALLOC_DEFAULTS.items():
         os.environ.setdefault(key, value)
+    _fix_glibc_thresholds()
+
+
+def _fix_glibc_thresholds() -> None:
+    """Fixes glibc's mmap and trim thresholds (see above)."""
+    if not sys.platform.startswith("linux"):
+        return
+    tunables = os.environ.get("GLIBC_TUNABLES", "")
+    if "glibc.malloc." in tunables or any(
+        key in os.environ
+        for key in ("MALLOC_MMAP_THRESHOLD_", "MALLOC_TRIM_THRESHOLD_")
+    ):
+        return
+    try:
+        mallopt = ctypes.CDLL("libc.so.6").mallopt
+    except (OSError, AttributeError):  # not glibc
+        return
+    mallopt.argtypes = [ctypes.c_int, ctypes.c_int]
+    mallopt.restype = ctypes.c_int
+    for param in (_M_MMAP_THRESHOLD, _M_TRIM_THRESHOLD):
+        if not mallopt(param, GLIBC_THRESHOLD_BYTES):
+            logger.warning(f"mallopt({param}) refused")
 
 
 def _find_trim() -> Callable[[], object] | None:
@@ -64,18 +101,29 @@ def _find_trim() -> Callable[[], object] | None:
 _trim = _find_trim()
 
 
-def trim_allocator(wait: bool = False) -> None:
+def trim_allocator(
+    wait: bool = False, waits: list[Callable[[], None]] = ()
+) -> None:
     """
-    Returns the C allocator's free pages to the system. It runs in a
-    thread unless wait: it can take 100 ms on a heap a large document
-    left, and ctypes lets go of the GIL while it runs.
+    Returns the C allocator's free pages to the system, after calling
+    each of waits. It runs in a thread unless wait: it can take 100 ms
+    on a heap a large document left, and ctypes lets go of the GIL
+    while it runs.
     """
-    if _trim is None:
-        return
+
+    def run():
+        for w in waits:
+            try:
+                w()
+            except Exception:
+                logger.exception("Waiting before the trim failed")
+        if _trim is not None:
+            _trim()
+
     if wait:
-        _trim()
+        run()
         return
-    threading.Thread(target=_trim, name="trim-allocator", daemon=True).start()
+    threading.Thread(target=run, name="trim-allocator", daemon=True).start()
 
 
 #: Items taken apart between two looks at the clock.
@@ -174,22 +222,57 @@ def release_document(doc: Any) -> None:
 
 
 def _release_memory_step() -> Iterator[None]:
-    release_memory()
+    release_memory(waits=recycle_thread_pools())
     yield
+
+
+#: Each, called, replaces a thread pool with a new, empty one and
+#: returns a function that waits until the old pool's threads exit.
+#: Weak: a pool's owner may go (a task manager in the tests).
+_pool_recyclers: list[weakref.WeakMethod] = []
+
+
+def register_thread_pool(recycle: Callable[[], Callable[[], None]]) -> None:
+    """Lets recycle_thread_pools renew a pool: recycle is a method."""
+    _pool_recyclers.append(weakref.WeakMethod(recycle))  # type: ignore[arg-type]
+
+
+def recycle_thread_pools() -> list[Callable[[], None]]:
+    """
+    Renews the worker thread pools: the old threads exit once their
+    work is done. A thread that did a document's work keeps allocator
+    memory of it until it exits, as the blocks the main thread frees
+    later go back to the thread that allocated them (raygeo's mimalloc
+    heaps, glibc's thread arenas). Measured after the zoom sweep and
+    File > New at 3000 shapes: 52 MB of raygeo's memory and 50
+    threads. Returns what waits for the old threads.
+    """
+    waits = []
+    for ref in list(_pool_recyclers):
+        recycle = ref()
+        if recycle is None:
+            _pool_recyclers.remove(ref)
+            continue
+        try:
+            waits.append(recycle())
+        except Exception:
+            logger.exception("Recycling a thread pool failed")
+    return waits
 
 
 #: What the last release_memory found and took: for the benches.
 last_release: dict[str, float] = {}
 
 
-def release_memory() -> None:
+def release_memory(waits: list[Callable[[], None]] = ()) -> None:
     """
     After a document is dropped (File > New, Open): its objects hold
     one another in cycles, which only a full collection frees; then the
-    allocator gives the pages back.
+    allocator gives the pages back, once whatever waits returned (the
+    exit of recycled threads).
     """
     t = time.perf_counter()
     found = gc.collect()
     last_release.update(found=found, gc_ms=(time.perf_counter() - t) * 1000.0)
     logger.debug(f"Released {found} objects in {last_release['gc_ms']:.0f} ms")
-    trim_allocator()
+    trim_allocator(waits=list(waits))

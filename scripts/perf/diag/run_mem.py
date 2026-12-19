@@ -3,6 +3,8 @@
     scripts/with_xvfb.sh python scripts/perf/diag/run_mem.py N
 
 Env: MEMDIAG_PHASES (see ui_diag_mem.py), MEMDIAG_TRACEMALLOC=1,
+MEMDIAG_SCRIPT (another uiscript of this directory, such as
+ui_diag_imports.py),
 MEMDIAG_OUT (output dir, default build/perf/diagmem), MEMDIAG_TAG,
 PERF_GUARD_PORT. Run it inside a memory cap (systemd-run --scope -p
 MemoryMax=...) with DBUS_SESSION_BUS_ADDRESS=disabled:.
@@ -45,7 +47,12 @@ def main():
     )
     cap = float(os.environ.get("MEMDIAG_CAP_S", "1800"))
     proc = subprocess.Popen(
-        measure._app_cmd(config, ROOT / "scripts/perf/diag/ui_diag_mem.py"),
+        measure._app_cmd(
+            config,
+            ROOT
+            / "scripts/perf/diag"
+            / os.environ.get("MEMDIAG_SCRIPT", "ui_diag_mem.py"),
+        ),
         cwd=ROOT,
         env=env,
         start_new_session=True,
@@ -62,7 +69,12 @@ def main():
     (out_dir / f"{tag}.log").write_bytes(log)
     shutil.rmtree(config, ignore_errors=True)
     for line in log.decode("utf-8", "replace").splitlines():
-        if "[memdiag]" in line or "Traceback" in line or "Error" in line:
+        if (
+            "[memdiag]" in line
+            or "[diagimp]" in line
+            or "Traceback" in line
+            or "Error" in line
+        ):
             print(
                 line[line.find("[memdiag]") :] if "[memdiag]" in line else line
             )

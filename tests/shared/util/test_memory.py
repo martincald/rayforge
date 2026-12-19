@@ -1,4 +1,8 @@
 import gc
+import os
+import platform
+import subprocess
+import sys
 import weakref
 
 import pytest
@@ -74,3 +78,108 @@ def test_the_queue_runs_in_order_and_drains(monkeypatch):
     memory.defer(steps("b", 2))
     memory.drain()
     assert seen == [("a", 0), ("a", 1), ("a", 2), ("b", 0), ("b", 1)]
+
+
+#: In a fresh interpreter: configure_allocators, then, in a thread as
+#: the app's workers do, a large block freed (which raises glibc's
+#: dynamic mmap threshold to its size) and a smaller one written and
+#: freed. Prints how much of the smaller one stayed resident (kB).
+_LARGE_BLOCKS = r"""
+import ctypes, threading
+from swiftcut.shared.util import memory
+
+memory.configure_allocators()
+libc = ctypes.CDLL("libc.so.6")
+libc.malloc.restype = ctypes.c_void_p
+libc.malloc.argtypes = [ctypes.c_size_t]
+libc.free.argtypes = [ctypes.c_void_p]
+
+def rss_anon():
+    with open("/proc/self/status") as fh:
+        for line in fh:
+            if line.startswith("RssAnon:"):
+                return int(line.split()[1])
+
+out = {}
+
+def work():
+    big = libc.malloc(24 << 20)
+    ctypes.memset(big, 1, 24 << 20)
+    libc.free(big)
+    before = rss_anon()
+    block = libc.malloc(16 << 20)
+    ctypes.memset(block, 1, 16 << 20)
+    libc.free(block)
+    out["kept_kb"] = rss_anon() - before
+
+t = threading.Thread(target=work)
+t.start()
+t.join()
+print(out["kept_kb"])
+"""
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux") or platform.libc_ver()[0] != "glibc",
+    reason="glibc's malloc",
+)
+def test_a_freed_large_block_goes_back_to_the_system():
+    # glibc raises its mmap threshold to the size of each mmapped
+    # block freed, up to 32 MB: the image, render and import buffers
+    # of a document then come from the thread arenas and stay
+    # resident once freed (1 GB after 20 imports in the monkey's
+    # loop). With a fixed threshold they are mapped and unmapped.
+    env = dict(os.environ)
+    for key in ("GLIBC_TUNABLES", "MALLOC_MMAP_THRESHOLD_"):
+        env.pop(key, None)
+    proc = subprocess.run(
+        [sys.executable, "-c", _LARGE_BLOCKS],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=60,
+        check=True,
+    )
+    kept_kb = int(proc.stdout.split()[-1])
+    assert kept_kb < 4 * 1024, f"{kept_kb} kB of a freed 16 MB stayed"
+
+
+def test_after_a_document_the_worker_threads_are_renewed():
+    """
+    The threads that did a document's work exit after it is released
+    (with the allocator memory they keep), and the pools go on working
+    with new ones.
+    """
+    import asyncio
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from swiftcut.shared.tasker.manager import TaskManager
+
+    class Owner:
+        pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="owned")
+
+        def recycle(self):
+            old, self.pool = self.pool, ThreadPoolExecutor(max_workers=2)
+            old.shutdown(wait=False)
+            return lambda: old.shutdown(wait=True)
+
+    def run_in_threads(tm, owner):
+        async def work():
+            return await asyncio.to_thread(threading.current_thread)
+
+        on_loop = asyncio.run_coroutine_threadsafe(work(), tm.loop)
+        owned = owner.pool.submit(threading.current_thread)
+        return {on_loop.result(10), owned.result(10)}
+
+    tm = TaskManager(main_thread_scheduler=lambda f, *a, **kw: f(*a, **kw))
+    owner = Owner()
+    memory.register_thread_pool(owner.recycle)
+    try:
+        used = run_in_threads(tm, owner)
+        for wait in memory.recycle_thread_pools():
+            wait()
+        assert not any(t.is_alive() for t in used)
+        assert run_in_threads(tm, owner).isdisjoint(used)
+    finally:
+        tm.shutdown()
