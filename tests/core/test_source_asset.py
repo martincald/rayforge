@@ -109,3 +109,25 @@ class TestSourceAsset:
         assert restored_asset.base_render_data == basic_asset.base_render_data
         assert isinstance(restored_asset.renderer, SvgRenderer)
         assert restored_asset.metadata == basic_asset.metadata
+
+
+def test_the_thumbnail_is_scaled_once_per_size():
+    """
+    The asset browser asks for every card's thumbnail on each document
+    change: scaling each again made an undo take minutes with many
+    imports.
+    """
+    asset = SourceAsset(
+        source_file=Path("t.png"),
+        original_data=b"x",
+        renderer=SvgRenderer(),
+        thumbnail_data=b"png-bytes",
+    )
+    with patch.object(
+        SourceAsset, "_scale_png", return_value=b"small"
+    ) as scale:
+        for _ in range(20):
+            assert asset.get_thumbnail(64) == b"small"
+        assert scale.call_count == 1
+        asset.get_thumbnail(32)
+        assert scale.call_count == 2

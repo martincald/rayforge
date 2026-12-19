@@ -57,6 +57,17 @@ def proc_stat():
     return f"threads {fields.get('Threads')} rss {fields.get('VmRSS')} py {threading.active_count()}"
 
 
+def rss_mb():
+    with open("/proc/self/status") as f:
+        for line in f:
+            if line.startswith("VmRSS"):
+                return int(line.split()[1]) // 1024
+    return 0
+
+
+MAX_RSS_MB = int(os.environ.get("MONKEY_MAX_RSS_MB", "40000"))
+
+
 def say(msg):
     print(f"[monkey] {msg}", file=sys.stderr, flush=True)
 
@@ -80,6 +91,9 @@ def watchdog():
     reported = False
     while True:
         time.sleep(1.0)
+        if rss_mb() > MAX_RSS_MB:
+            finding("memory", f"resident set over {MAX_RSS_MB} MB")
+            os._exit(71)
         stale = time.monotonic() - beat["t"]
         if stale > STEP_TIMEOUT:
             if not reported:
@@ -136,8 +150,24 @@ def dialogs():
     return out
 
 
+_first_seen = {}
+
+
+def too_young(d):
+    """
+    GTK's own file chooser (the Linux fallback; macOS has a native one)
+    crashes if it is closed while still opening: leave it two seconds.
+    """
+    if "FileChooser" not in type(d).__name__:
+        return False
+    t = _first_seen.setdefault(id(d), time.monotonic())
+    return time.monotonic() - t < 2.0
+
+
 def close_dialogs(r=None, answer=False):
     for d in dialogs():
+        if too_young(d):
+            continue
         try:
             if hasattr(d, "force_close"):
                 d.force_close()
@@ -154,6 +184,8 @@ def answer_dialogs(r):
     """Responds to question dialogs (unsaved changes, scale to fit)."""
     for d in dialogs():
         kind = d.__class__.__name__
+        if too_young(d):
+            continue
         try:
             if kind.endswith("MessageDialog"):
                 ids = [
@@ -655,6 +687,9 @@ def run_step(step, name):
         on_main(fn, r)
     except BaseException:  # noqa: BLE001
         finding("exception", traceback.format_exc())
+    log_file.write(
+        json.dumps({"step": step, "after": name, "rss_mb": rss_mb()}) + "\n"
+    )
     took = time.monotonic() - t_start
     if took > 3:
         say(f"slow step {step} {name}: {took:.1f}s")
@@ -700,7 +735,9 @@ def main():
     plan = None
     if REPLAY:
         plan = [
-            json.loads(line) for line in Path(REPLAY).read_text().splitlines()
+            json.loads(line)
+            for line in Path(REPLAY).read_text().splitlines()
+            if '"action"' in line
         ]
     t0 = time.monotonic()
     n = len(plan) if plan else STEPS

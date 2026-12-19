@@ -221,7 +221,9 @@ def run_seed(seed, args):
         )
     steps_done = 0
     if (out / "actions.jsonl").exists():
-        steps_done = sum(1 for _ in open(out / "actions.jsonl"))
+        steps_done = sum(
+            1 for ln in open(out / "actions.jsonl") if '"action"' in ln
+        )
     if findings:
         lines = (
             (out / "actions.jsonl").read_text().splitlines()
