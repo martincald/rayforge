@@ -230,3 +230,73 @@ to 4.7 ms, so 9.6 at 3000 is 2.0x by frame time although both hold the
   thread pool on raster-heavy docs (NEEDS-OWNER Mac check). Low,
   confirmed: the 50 ms re-check timer outlived the window: fixed by the
   lead (cancel on unrealize; test failed before, passes after).
+
+## P1-N accepted and merged (71796beae)
+- Monkey seed 1 (600 steps, --sim, 4G): base watchdog exit 71 at step
+  387, cgroup peak 3708 MB -> done, peak 1827 MB; big import (step 363)
+  +1212 MB -> 756 MB with 811 workpieces. Causes fixed: glibc dynamic
+  mmap threshold (mallopt 128 KiB, Linux only), ImportDialog never freed
+  (43 alive after 30 imports), asset cards never freed, worker threads
+  keeping allocator memory (pools renewed after a document release).
+- File > New (agent, 8G scope): 300 1.42 -> 1.32 (fresh 324 -> 302), 3000
+  2.05 -> 1.83. MISSED (1.10). Rest at 3000 (+244 MB): pymalloc
+  fragmentation ~131 MB (133 arenas, 2.3 MB live), raygeo mimalloc 51
+  (rayon's 21 threads), glibc main 29, thread arenas 19. Tried and not
+  shipped: PYTHONMALLOC=malloc 1.54 (env only), mimalloc worse,
+  MALLOC_ARENA_MAX=2, MIMALLOC_PURGE_DELAY=0, 1 MiB threshold.
+- Document to document (4 x import 3000 + New): +90 -> +48 MB resident,
+  +26.3 -> +22.9 MB in use: MISSED (12 / 4). Cause: native leak in
+  raygeo 1.x clean_polygon (Clipper path never freed): 144 B per call,
+  from import placement (outline per existing workpiece per import) and
+  to_part (job path). raygeo 1.38.3, 1.39.0, 1.49.0 leak; 2.9.5 does not.
+  Repro scripts/perf/diag/raygeo_polygon_leak.py. Needs an owner decision
+  (major upgrade, job bytes to re-verify) or an upstream fix.
+- auto_layout tree peak at 3000: 1640 -> 1562 MB alone (gate 1500):
+  MISSED, not worked on.
+- Lead checks: probes on the head failed before (freed 16 MB block kept;
+  3 of 3 dialogs alive). Pools: canvas pool renewed on the main thread
+  (idle slice) keeping P2-R's 2-thread cap; asyncio pool swapped on the
+  loop thread; tiles and elements read the pool at submit time.
+- Lead: test_memory_gates.py: peaks hard; File > New and cycles report
+  the owner's gate as XFAIL with the number, fail past a ceiling (1.45 /
+  2.0 x; 72 / 32 MB) (46190058f).
+- Monkey campaign started on a frozen worktree sl-monkey at 46190058f
+  (before P3): seeds 1,3,4,5,11-15,41-45 x 3000, quit 31-34 x 600, zoom
+  61-65 x 2500 = 56900 steps, 4G, --sim.
+
+## Monkey campaign findings (frozen head 46190058f), lead triage
+- Memory gate test on the merged head (lead run, 46190058f): peaks pass
+  (hard); File > New 1.27 x (300, 384/302 MB) and 1.79 x (3000,
+  539/302): XFAIL; 4 x import+New: +56 MB resident, +22.0 MB in use: XFAIL.
+- First 7 seeds x 3000 steps: done, peaks 1882-2221 MB, 0 OOM kills.
+- New finding, seed 5 step 1128 undo_all: IndexError in
+  doc.active_layer, document broken afterwards. Lead replay with an undo
+  probe: the undo of CompositeCommand 'Import illustrator_two_layers.svg'
+  removed the added (active) layer with remove_child, which never moved
+  the active index (only remove_layer did): index 1 of 1 layers.
+  PRE-EXISTING (the new test fails the same way on the old code sl-base).
+  Fixed in acb8c0fbc (remove_child moves the index before the removal is
+  announced); tests failed before (3), pass after; core + doceditor 1905
+  passed.
+- Other findings: ConnectionError "Not connected" (no machine; base has
+  it), hostile-file import errors (expected), GTK warning "snapshot
+  without a current allocation" during a window resize (libadwaita).
+- Lead replay of seed 5 to step 1200 on acb8c0fbc: done, no exception
+  (step 1128 undo_all clean), 2 known log findings.
+
+## P1-L accepted and merged
+- Auto Layout tree peak at 3000: 1564/1560 -> 862 MB (gate 1500, MET);
+  300: 1172 -> 524. Cause: the process pool started cpu_count workers
+  (23 idle x ~28.7 MB) for one task at a time and kept them; now 1
+  worker, retired when no task needs it. Placements identical (exact
+  floats) at 300 and 3000; layout 57.8/56.4 -> 57.4 s.
+- Tab handles: pan with tabs p95 200.7 -> 8.7 ms (1000), 602.9 -> 10.9
+  (3000): each handle's set_transform in render bumped the canvas
+  content version, so every pan frame was a full redraw. Missed: a full
+  redraw still draws 4N handles: ~540 ms at 3000 (add_tabs_cardinal
+  stall 1574 -> 1397 at 3000, 530 -> 545 at 1000). Tab shots 16/16 and
+  standard shots 12/12 identical; rd_sha256 100/300 identical.
+- Lead probes on the head: pool test 5 failed / 2 guards passed;
+  tab frames 4 failed / 5 invalidation guards passed.
+- Contract for P3: handles cache the view scale per view_transform
+  object (the canvas assigns a new one on zoom/pan/resize).
