@@ -178,6 +178,7 @@ class ViewManager:
         from ...core.workpiece import WorkPiece
 
         workpiece_uids = set()
+        containers = False
         for item in origins or (origin,):
             if isinstance(item, WorkPiece):
                 workpiece_uids.add(item.uid)
@@ -185,7 +186,9 @@ class ViewManager:
                 self._cleanup_views_for_step(item.uid)
             elif item is not None:
                 # A layer or group left: its parts are not listed.
-                self._cleanup_views_not_in_doc()
+                containers = True
+        if containers:
+            self._cleanup_views_not_in_doc()
         if workpiece_uids:
             self._cleanup_views_for_workpieces(workpiece_uids)
 

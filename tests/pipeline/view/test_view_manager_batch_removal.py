@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from swiftcut.core.group import Group
 from swiftcut.core.workpiece import WorkPiece
 from swiftcut.pipeline.view.view_manager import ViewManager
 
@@ -58,3 +59,19 @@ def test_one_removed_workpiece_still_loses_its_entries(view_manager):
     view_manager._on_doc_item_removed(None, origin=wp, parent_of_origin=None)
 
     assert set(view_manager._view_entries) == {(other.uid, "s1")}
+
+
+def test_many_removed_groups_check_the_document_once(view_manager):
+    """Groups' parts are not listed: what is no longer in the document
+    is found with one walk over it, not one per group."""
+    groups = [Group(name=f"g{i}") for i in range(30)]
+    walks = []
+    with patch.object(
+        ViewManager,
+        "_cleanup_views_not_in_doc",
+        lambda self: walks.append(self),
+    ):
+        view_manager._on_doc_item_removed(
+            None, origin=groups[-1], parent_of_origin=None, origins=groups
+        )
+    assert len(walks) == 1
