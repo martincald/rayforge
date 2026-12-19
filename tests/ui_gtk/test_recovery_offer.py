@@ -1,0 +1,217 @@
+# flake8: noqa: E402
+"""
+The restore offer after SwiftCut did not close normally
+(ui_gtk/recovery_offer.py): an Adw.AlertDialog in the main window;
+Restore opens the snapshot unsaved under its original name, Discard
+sets it aside, a damaged snapshot is reported and startup goes on.
+
+RECOVERY_SHOT_DIR=<dir> also writes a screenshot of the offer there.
+"""
+
+import os
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+if sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
+    pytest.skip(
+        "DISPLAY not set on Linux, skipping UI tests. Run with xvfb-run.",
+        allow_module_level=True,
+    )
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, GLib, Gtk
+
+from swiftcut.core.doc import Doc
+from swiftcut.core.workpiece import WorkPiece
+from swiftcut.doceditor import recovery
+from swiftcut.ui_gtk.mainwindow import MainWindow
+from swiftcut.ui_gtk.recovery_offer import offer_recovery
+
+pytestmark = pytest.mark.ui
+
+
+def _iterate(duration: float = 0.2):
+    context = GLib.main_context_default()
+    end = time.monotonic() + duration
+    while time.monotonic() < end:
+        while context.pending():
+            context.iteration(False)
+        time.sleep(0.01)
+
+
+@pytest.fixture
+def win(ui_context_initializer, request):
+    class TestApp(Adw.Application):
+        def do_activate(self):
+            self.win = MainWindow(application=self)
+            self.win.set_default_size(1280, 800)
+
+    name = request.node.name.replace("_", "-").replace("[", "-")
+    app = TestApp(application_id=f"org.swiftcut.swiftcut.test.{name[:40]}")
+    app.register(None)
+    app.set_default()
+    app.activate()
+    window = app.win
+    window.present()
+    _iterate(0.5)
+    yield window
+    window.doc_editor.cleanup()
+    window.destroy()
+    app.quit()
+    _iterate()
+
+
+def _dead_session_with(directory: Path, file_path: Path | None) -> None:
+    """A session that wrote a snapshot of one shape, then died."""
+    doc = Doc()
+    wp = WorkPiece(name="rescued")
+    wp.set_size(40, 30)
+    wp.pos = (20, 20)
+    doc.active_layer.add_child(wp)
+    store = recovery.RecoveryStore(directory)
+    meta = {
+        "file_path": str(file_path) if file_path else None,
+        "saved_at": time.time(),
+        "version": "test",
+    }
+    assert store.write(recovery.freeze(doc.to_dict()), meta, store.epoch)
+    os.close(store._fd)
+
+
+def _claim(directory: Path):
+    store = recovery.RecoveryStore(directory)
+    candidate = store.claim_orphan()
+    assert candidate is not None
+    return store, candidate
+
+
+def _names(win) -> set[str]:
+    return {wp.name for wp in win.doc_editor.doc.all_workpieces}
+
+
+def _title(win) -> str:
+    return win.header_bar.get_title_widget().get_title()
+
+
+def _shoot(win: Gtk.Widget, name: str) -> None:
+    out = os.environ.get("RECOVERY_SHOT_DIR")
+    if not out:
+        return
+    from gi.repository import Graphene
+
+    width, height = win.get_width(), win.get_height()
+    snapshot = Gtk.Snapshot()
+    Gtk.WidgetPaintable.new(win).snapshot(snapshot, width, height)
+    node = snapshot.to_node()
+    native = win.get_native()
+    assert native is not None and node is not None
+    renderer = native.get_renderer()
+    assert renderer is not None
+    Path(out).mkdir(parents=True, exist_ok=True)
+    renderer.render_texture(
+        node, Graphene.Rect().init(0, 0, width, height)
+    ).save_to_png(str(Path(out) / name))
+
+
+def test_restore_opens_the_snapshot_unsaved_under_its_name(win, tmp_path):
+    directory = tmp_path / "recovery"
+    plan = tmp_path / "Lab Sign.ryp"
+    _dead_session_with(directory, plan)
+    store, candidate = _claim(directory)
+
+    dialog = offer_recovery(win, store, candidate)
+    _iterate(0.6)
+    assert dialog is not None
+    assert win.get_visible_dialog() is dialog
+    assert dialog.get_heading() == "Restore Unsaved Changes?"
+    assert '"Lab Sign.ryp"' in dialog.get_body()
+    _shoot(win, "restore-offer.png")
+
+    dialog.emit("response", "restore")
+    dialog.force_close()
+    _iterate(0.5)
+    assert _names(win) == {"rescued"}
+    assert win.doc_editor.file_path == plan
+    assert not win.doc_editor.is_saved
+    assert _title(win) == "Lab Sign.ryp* - SwiftCut"
+    assert store.snapshot_path.exists()
+    store.finish()
+
+
+def test_discard_sets_it_aside_and_it_is_not_offered_again(win, tmp_path):
+    directory = tmp_path / "recovery"
+    _dead_session_with(directory, None)
+    store, candidate = _claim(directory)
+
+    dialog = offer_recovery(win, store, candidate)
+    _iterate(0.3)
+    assert dialog is not None
+    assert '"Untitled"' in dialog.get_body()
+    dialog.emit("response", "discard")
+    dialog.force_close()
+    _iterate(0.3)
+    assert _names(win) == set()
+    assert win.doc_editor.is_saved
+    assert (directory / recovery.DECLINED_NAME).exists()
+    store.finish()
+
+    again = recovery.RecoveryStore(directory)
+    assert again.claim_orphan() is None
+    again.finish()
+
+
+def test_restore_over_unsaved_work_asks_about_it_first(win, tmp_path):
+    directory = tmp_path / "recovery"
+    _dead_session_with(directory, None)
+    store, candidate = _claim(directory)
+    fresh = WorkPiece(name="fresh")
+    fresh.set_size(10, 10)
+    win.doc_editor.edit.add_items([fresh])
+    assert not win.doc_editor.is_saved
+
+    dialog = offer_recovery(win, store, candidate)
+    _iterate(0.3)
+    assert dialog is not None
+    dialog.emit("response", "restore")
+    dialog.force_close()
+    _iterate(0.4)
+    question = win.get_visible_dialog()
+    assert isinstance(question, Adw.AlertDialog)
+    assert question.get_heading() == "Unsaved Changes"
+    assert _names(win) == {"fresh"}
+
+    question.emit("response", "discard")
+    question.force_close()
+    _iterate(0.4)
+    assert _names(win) == {"rescued"}
+    assert not win.doc_editor.is_saved
+    store.finish()
+
+
+def test_a_damaged_snapshot_does_not_block_startup(win, tmp_path):
+    directory = tmp_path / "recovery"
+    directory.mkdir()
+    (directory / "dead-1.lock").write_bytes(b"")
+    (directory / "dead-1.ryp").write_bytes(b"PK\x03\x04 truncated")
+    store, candidate = _claim(directory)
+    assert candidate.damaged
+
+    assert offer_recovery(win, store, candidate) is None
+    _iterate(0.4)
+    assert win.get_visible_dialog() is None
+    assert (directory / "dead-1.ryp.corrupt").exists()
+    toasts = [t.get_title() for t in win._active_toasts]
+    assert any("could not be read" in t for t in toasts), toasts
+
+    # The window carries on as usual.
+    wp = WorkPiece(name="after")
+    wp.set_size(10, 10)
+    win.doc_editor.edit.add_items([wp])
+    assert _names(win) == {"after"}
+    store.finish()

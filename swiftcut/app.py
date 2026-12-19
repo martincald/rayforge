@@ -312,6 +312,9 @@ def main():
             self.args = args
             self.win = None
             self._restart_requested = False
+            self.recovery = None
+            self.autosaver = None
+            self._recovery_candidate = None
             self._register_app_actions()
             self.set_accels_for_action("app.quit", [f"{PRIMARY_ACCEL}q"])
             self.set_accels_for_action(
@@ -404,6 +407,10 @@ def main():
 
             self.win = MainWindow(application=self)
             self._install_safety_net()
+            # Scripted runs (benches, the monkey) neither snapshot nor
+            # offer a restore, as they skip the guide.
+            if not (self.args.uiscript or self.args.exit):
+                self._start_recovery()
 
             # Take the splash down once the window is actually on screen.
             self.win.connect("map", self._on_window_mapped)
@@ -420,6 +427,10 @@ def main():
 
             if self.args.uiscript:
                 self.win.connect("map", self._run_uiscript)
+
+            # After the startup files: a restore replaces what they opened.
+            if self._recovery_candidate is not None:
+                self.win.connect("map", self._on_window_mapped_recovery)
 
             # After the startup files, so the guide opens over them.
             self.win.connect("map", self._on_window_mapped_guide)
@@ -470,6 +481,62 @@ def main():
 
             warm_up_in_background()
             return GLib.SOURCE_REMOVE
+
+        def _start_recovery(self):
+            """
+            Crash recovery: this session's snapshots of unsaved work, and
+            the claim on the snapshot of a session that did not close
+            normally, offered once the window is up. Never stops startup.
+            """
+            from swiftcut.doceditor import recovery
+
+            assert self.win is not None
+            try:
+                store = recovery.RecoveryStore(recovery.recovery_dir())
+            except OSError as e:
+                logger.warning(f"Crash recovery is off: {e}")
+                return
+            self.recovery = store
+            self.autosaver = recovery.Autosaver(self.win.doc_editor, store)
+            GLib.timeout_add_seconds(recovery.TICK_S, self._recovery_tick)
+            try:
+                self._recovery_candidate = store.claim_orphan()
+            except OSError as e:
+                logger.warning(f"Could not look for unsaved work: {e}")
+
+        def _recovery_tick(self):
+            if self.autosaver is None:
+                return GLib.SOURCE_REMOVE
+            self.autosaver.tick()
+            return GLib.SOURCE_CONTINUE
+
+        def _on_window_mapped_recovery(self, widget):
+            widget.disconnect_by_func(self._on_window_mapped_recovery)
+            GLib.idle_add(self._offer_recovery)
+
+        def _offer_recovery(self):
+            from swiftcut.ui_gtk.recovery_offer import offer_recovery
+
+            candidate, self._recovery_candidate = (
+                self._recovery_candidate,
+                None,
+            )
+            assert self.win is not None
+            if candidate is not None and self.recovery is not None:
+                offer_recovery(self.win, self.recovery, candidate)
+            return GLib.SOURCE_REMOVE
+
+        def finish_recovery(self):
+            """A clean exit: this session's recovery files go."""
+            if self.recovery is None:
+                return
+            autosaver, self.autosaver = self.autosaver, None
+            try:
+                if autosaver is not None:
+                    autosaver.stop()
+                self.recovery.finish()
+            except OSError as e:
+                logger.warning(f"Could not remove the recovery files: {e}")
 
         def _on_window_mapped_guide(self, widget):
             """Opens the first-run guide once the window is up."""
@@ -789,6 +856,9 @@ def main():
     # ===================================================================
 
     logger.info("Application exiting.")
+    # The window closed through its unsaved-changes question: a clean
+    # exit, whatever happens during the shutdown below.
+    app.finish_recovery()
     context = get_context()
 
     # 1. Define an async function to shut down high-level components.
