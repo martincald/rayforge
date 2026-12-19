@@ -2043,6 +2043,67 @@ def first_items(count):
     return on_main(get)
 
 
+def forward_job_bytes():
+    """
+    The job after each bulk action, forward (opt-in): paste of 100,
+    array 5 x 5, group all, ungroup, delete of 100, undo, redo. Run on
+    the old code and the new, the hashes must match one by one: the
+    rewritten bulk commands keep the cut order.
+    """
+
+    def run():
+        mark = history_depth()
+        out = {"import": job_sha256()}
+
+        items = first_items(COPY_COUNT)
+        on_main(surface.select_items, items)
+        settle_quietly()
+        on_main(lambda: surface.copy_requested.send(surface, items=items))
+        on_main(lambda: surface.paste_requested.send(surface))
+        settle_quietly()
+        out["paste_100"] = job_sha256()
+
+        members = first_items(ARRAY_UNIT)
+        on_main(editor.group.group_items, members)
+        settle_quietly()
+        params = ArrayParams(
+            mode=ArrayMode.GRID,
+            grid=GridArrayParams(
+                rows=5, cols=5, col_spacing_mm=2.0, row_spacing_mm=2.0
+            ),
+        )
+        on_main(lambda: editor.array.create_array(members, params))
+        settle_quietly()
+        out["array_5x5"] = job_sha256()
+
+        select_everything()
+        timed_main(act("group"))
+        settle_quietly()
+        out["group_all"] = job_sha256()
+        timed_main(act("ungroup"))
+        settle_quietly()
+        out["ungroup"] = job_sha256()
+
+        doomed = first_items(COPY_COUNT)
+        on_main(surface.select_items, doomed)
+        settle_quietly()
+        timed_main(act("remove"))
+        settle_quietly()
+        out["delete_100"] = job_sha256()
+        timed_main(act("undo"))
+        settle_quietly()
+        out["undo"] = job_sha256()
+        timed_main(act("redo"))
+        settle_quietly()
+        out["redo"] = job_sha256()
+
+        restore(mark)
+        deselect()
+        return {f"rd_sha256_{k}": v for k, v in out.items()}
+
+    return run
+
+
 def copy_100():
     def run():
         items = first_items(COPY_COUNT)
@@ -2323,6 +2384,7 @@ def main():
     restore(mark)
     deselect()
     action("undo_job_bytes", undo_job_bytes(), opt_in=True)
+    action("forward_job_bytes", forward_job_bytes(), opt_in=True)
     if "add_tabs_cardinal" in ONLY:
         select_everything()
         action("add_tabs_cardinal", add_tabs_cardinal(), opt_in=True)

@@ -80,6 +80,7 @@ ACTIONS = (
     "undo_delete",
     "redo_delete",
     "undo_job_bytes",
+    "forward_job_bytes",
     "add_tabs_cardinal",
     "pan_tabs",
     "idle_tabs",
