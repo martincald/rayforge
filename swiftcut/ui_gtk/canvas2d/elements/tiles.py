@@ -47,6 +47,9 @@ PARENT_LEVELS = 3
 # them can hold before the render budget counts it.
 MAX_PENDING_TILES = 64
 _in_flight: set[Future] = set()
+# Canvases that had a tile wait for one of those: drawn again when one
+# is delivered, whatever became of it.
+_waiting: weakref.WeakSet = weakref.WeakSet()
 
 # A tile that holds nothing: drawn as nothing, counted as a few bytes.
 BLANK = None
@@ -71,6 +74,23 @@ class TilePlan:
 def tile_level(device_ppm: float, coarsen: int) -> int:
     """The tile level for a device resolution, coarsen levels coarser."""
     return math.ceil(math.log2(device_ppm) - 1e-9) - coarsen
+
+
+def finer_demand(plan: TilePlan, bounds: tuple) -> int:
+    """
+    The bytes of the tiles in view one level finer than plan, for a
+    layer with content in bounds (u0, v0, u1, v1, in plan's pixels).
+    """
+    u0 = 2 * max(plan.visible[0], bounds[0])
+    v0 = 2 * max(plan.visible[1], bounds[1])
+    u1 = 2 * min(plan.visible[2], bounds[2])
+    v1 = 2 * min(plan.visible[3], bounds[3])
+    if u0 >= u1 or v0 >= v1:
+        return 0
+    t = TILE_PX
+    columns = math.ceil(u1 / t) - math.floor(u0 / t)
+    rows = math.ceil(v1 / t) - math.floor(v0 / t)
+    return columns * rows * TILE_BYTES
 
 
 class TileLayer:
@@ -112,7 +132,8 @@ class TileLayer:
             return
         self._tiles.clear()
         for future in self._pending.values():
-            future.cancel()
+            if future.cancel():
+                _in_flight.discard(future)
         self._pending.clear()
         uid, name = self._uid, self._name
         budget.discard_where(
@@ -137,6 +158,8 @@ class TileLayer:
         the whole buffer, under the tiles missing. With request, missing
         tiles are rendered.
         """
+        if canvas.tile_coarsen:
+            canvas.tile_demand_finer += finer_demand(plan, bounds)
         u0 = max(plan.visible[0], bounds[0])
         v0 = max(plan.visible[1], bounds[1])
         u1 = min(plan.visible[2], bounds[2])
@@ -163,6 +186,13 @@ class TileLayer:
             canvas.tile_demand <= canvas.TILE_DEMAND_HIGH * budget.limit_bytes
         )
 
+        wanted = {key for key, _rect in needed}
+        for key in [k for k in self._pending if k not in wanted]:
+            future = self._pending[key]
+            if future.cancel():
+                _in_flight.discard(future)
+                del self._pending[key]
+
         tiles = self._tiles
         exact, parents, missing = [], [], []
         for key, rect in needed:
@@ -171,12 +201,11 @@ class TileLayer:
             if tile is not None:
                 exact.append((key, rect, tile, 1))
                 continue
-            if (
-                request
-                and key not in self._pending
-                and len(_in_flight) < MAX_PENDING_TILES
-            ):
-                self._submit(key, plan, rect, job)
+            if request and key not in self._pending:
+                if len(_in_flight) < MAX_PENDING_TILES:
+                    self._submit(key, plan, rect, job)
+                else:
+                    _waiting.add(canvas)
             for up in range(1, PARENT_LEVELS + 1):
                 scale = 1 << up
                 parent_key = (
@@ -192,10 +221,6 @@ class TileLayer:
             else:
                 missing.append(rect)
         self.drawn = (len(exact), len(parents), len(missing))
-        wanted = {key for key, _rect in needed}
-        for key in [k for k in self._pending if k not in wanted]:
-            if self._pending[key].cancel():
-                del self._pending[key]
 
         epoch = canvas.render_epoch
         if epoch != self._touch_epoch:
@@ -263,6 +288,10 @@ class TileLayer:
 def _tile_done(ref, key: tuple, rect: Rect, future: Future) -> bool:
     """A tile render finished or was cancelled (main thread)."""
     _in_flight.discard(future)
+    if _waiting and len(_in_flight) < MAX_PENDING_TILES:
+        for canvas in list(_waiting):
+            canvas.queue_draw_coalesced()
+        _waiting.clear()
     layer = ref()
     if layer is None:
         return False

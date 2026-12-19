@@ -144,8 +144,9 @@ class Canvas(Gtk.DrawingArea):
         # canvas2d.elements.tiles and _settle_tile_level).
         self.tile_demand = 0
         self.tile_coarsen = 0
-        # The zoom and size tile_coarsen last went coarser for.
-        self._coarsened_for: tuple | None = None
+        # What the same tiles would need a level finer (counted only
+        # while tile_coarsen > 0).
+        self.tile_demand_finer = 0
 
         # --- Interaction State ---
         self._hovered_elem: CanvasElement | None = None
@@ -393,6 +394,7 @@ class Canvas(Gtk.DrawingArea):
         width, height = self.get_width(), self.get_height()
         scale = self.get_scale_factor()
         self.tile_demand = 0
+        self.tile_demand_finer = 0
         key = None
         if self.view_tiles_allowed():
             key = (width, height, scale, self._content_version)
@@ -461,36 +463,28 @@ class Canvas(Gtk.DrawingArea):
     #: finer grain.
     TOUCH_PERIOD_S = 0.25
     #: Shares of the render budget the shape tiles of a whole frame may
-    #: need before they are drawn a level coarser, and below which they
-    #: go a level finer again: a level is four times the bytes of the
-    #: next coarser, so a change does not undo itself.
+    #: need before they are drawn a level coarser, and that they must
+    #: need a level finer to go back to it: below the first, so a change
+    #: does not undo itself.
     TILE_DEMAND_HIGH = 0.5
-    TILE_DEMAND_LOW = 0.08
+    TILE_DEMAND_LOW = 0.3
 
     def _settle_tile_level(self):
         """
         After a whole frame: draws the shape tiles a level coarser when
         they needed more than TILE_DEMAND_HIGH of the render budget (so
-        they fit, and stop evicting each other), a level finer when they
-        needed less than TILE_DEMAND_LOW, unless that is at the zoom it
-        went coarser for: a coarser level can need no tiles at all (the
-        whole buffers are as sharp), and going back would only go coarser
-        again, frame after frame.
+        they fit, and stop evicting each other), a level finer when that
+        level would need less than TILE_DEMAND_LOW (tile_demand_finer,
+        as a coarser level can need no tiles at all: the whole buffers
+        are as sharp).
         """
         limit = budget.limit_bytes
-        key = (
-            self.view_transform.get_abs_scale(),
-            self.get_width(),
-            self.get_height(),
-        )
         if self.tile_demand > self.TILE_DEMAND_HIGH * limit:
             self.tile_coarsen += 1
-            self._coarsened_for = key
             self.queue_draw()
         elif (
             self.tile_coarsen > 0
-            and self.tile_demand < self.TILE_DEMAND_LOW * limit
-            and key != self._coarsened_for
+            and self.tile_demand_finer < self.TILE_DEMAND_LOW * limit
         ):
             self.tile_coarsen -= 1
             self.queue_draw()

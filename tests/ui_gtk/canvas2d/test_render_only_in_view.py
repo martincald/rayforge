@@ -258,6 +258,32 @@ def test_a_finished_view_is_not_kept_by_a_shape_out_of_view(scene):
     assert elem._ops_surface_data_cache == {}
 
 
+def test_a_view_dropped_before_it_is_drawn_is_asked_for_again(
+    scene, monkeypatch
+):
+    """The budget let go of a finished view before the composite
+    loaded it: the canvas is drawn once more, which asks for it again,
+    not left without the toolpaths until something else redraws it."""
+    from types import SimpleNamespace
+
+    from swiftcut.core.workflow import Workflow
+
+    _editor, s, add = scene
+    wp = add((20, 20))
+    s.update_from_doc()
+    elem = s.find_by_data(wp)
+    monkeypatch.setattr(
+        Workflow, "steps", property(lambda w: [SimpleNamespace(uid="st")])
+    )
+    elem._views_key = ("asked", None, None)
+    elem._composited_dirty = True
+    draws = []
+    s.queue_draw_coalesced = lambda: draws.append(1)
+    elem._rebuild_composited_surface()
+    assert elem._views_key is None
+    assert draws
+
+
 def test_file_new_lets_go_of_every_render(scene):
     editor, s, add = scene
     for i in range(3):

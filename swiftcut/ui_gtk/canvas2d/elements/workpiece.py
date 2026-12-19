@@ -24,7 +24,7 @@ from ....shared.util.render_budget import budget
 from ...canvas import CanvasElement
 from ...canvas.hittest import STROKE_HIT_DISTANCE
 from .tab_handle import TabHandleElement
-from .tiles import BLANK, TileLayer, TilePlan, tile_level
+from .tiles import BLANK, TileLayer, TilePlan, finer_demand, tile_level
 
 if TYPE_CHECKING:
     from ....pipeline.view import ViewManager
@@ -57,7 +57,9 @@ def _on_main_thread(fn, *args):
         fn(*args)
         return False
 
-    GLib.idle_add(call)
+    # Ahead of redraws: what was dropped is freed at once, not when the
+    # main loop is next idle.
+    GLib.idle_add(call, priority=GLib.PRIORITY_DEFAULT)
 
 
 # Workpieces whose element left the canvas, by uid, with the document
@@ -641,8 +643,10 @@ class WorkPieceElement(CanvasElement):
                     is None
                 ):
                     # Not rendered yet, or dropped by the budget: ask
-                    # again when next drawn.
+                    # again, drawn once more.
                     self._views_key = None
+                    if self.canvas is not None:
+                        self.canvas.queue_draw_coalesced()
                 continue
             surf = self._ops_surface_cache.get(step.uid)
             if surf is None:
@@ -1709,6 +1713,11 @@ class WorkPieceElement(CanvasElement):
         width = round(plan.size_px[0])
         height = round(plan.size_px[1])
         if surface is not None and width <= surface.get_width():
+            canvas = cast("WorkSurface", self.canvas)
+            if canvas.tile_coarsen and 2 * width > surface.get_width():
+                canvas.tile_demand_finer += finer_demand(
+                    plan, (0, 0, width, height)
+                )
             return False
         signature = (self.data.size, self._content_version)
         if self._base_tiles_of != signature:
@@ -1749,7 +1758,17 @@ class WorkPieceElement(CanvasElement):
             return False
         plan = self._tile_plan(ctx, device=False)
         bx, by, bw, bh = bbox
-        if plan.ppm * bw <= comp.get_width():
+        p = plan.ppm
+        bounds = (
+            bx * p,
+            (world_h - by - bh) * p,
+            (bx + bw) * p,
+            (world_h - by) * p,
+        )
+        if p * bw <= comp.get_width():
+            canvas = cast("WorkSurface", self.canvas)
+            if canvas.tile_coarsen and 2 * p * bw > comp.get_width():
+                canvas.tile_demand_finer += finer_demand(plan, bounds)
             return False
         job = self._ops_tile_job(workflow)
         if job is None:
@@ -1757,18 +1776,12 @@ class WorkPieceElement(CanvasElement):
         if self._ops_tiles_of != job[0]:
             self._ops_tiles.invalidate()
             self._ops_tiles_of = job[0]
-        p = plan.ppm
         self._ops_tiles.draw(
             ctx,
             self.canvas,
             plan,
             plan.size_px,
-            (
-                bx * p,
-                (world_h - by - bh) * p,
-                (bx + bw) * p,
-                (world_h - by) * p,
-            ),
+            bounds,
             self._paint_composite,
             request,
             job,

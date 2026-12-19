@@ -315,6 +315,71 @@ def test_the_level_holds_when_coarser_needs_no_tiles(scene):
     assert levels[-10:] == [1] * 10, levels
 
 
+def test_the_level_goes_finer_again_where_it_fits(scene):
+    """At one zoom: over four stacked shapes the tiles do not fit and
+    are drawn a level coarser; panned to a shape alone, where the finer
+    level fits, they are drawn at it again."""
+    _editor, s, add = scene
+    stack = [add((40.0, 40.0))[1] for _ in range(4)]
+    _wp, alone = add((140.0, 140.0))
+    _settle(s)
+    zoom = 1.0
+    while not 21 * 40 < _screen_width(s, alone) <= 31 * 40:
+        zoom *= 1.03
+        _zoom_on(s, alone, 0.5, 0.5, zoom)
+    for elem in stack + [alone]:
+        elem.trigger_view_update(s.get_view_scale()[0])
+    _settle(s)
+    one = s.tile_demand
+    assert one > 0 and s.tile_coarsen == 0
+    s.TILE_DEMAND_HIGH = 3 * one / budget.limit_bytes
+    s.TILE_DEMAND_LOW = 2 * one / budget.limit_bytes
+
+    _center_on(s, *stack[0].get_world_transform().transform_point((0.5, 0.5)))
+    _settle(s)
+    assert s.tile_coarsen == 1
+
+    _center_on(s, *alone.get_world_transform().transform_point((0.5, 0.5)))
+    _settle(s)
+    assert s.tile_coarsen == 0
+
+
+def test_a_tile_slot_freed_draws_a_waiting_canvas(scene, monkeypatch):
+    """With every tile render slot taken, a canvas whose tiles wait is
+    drawn again when a slot frees, even when what held it was dropped
+    (its shape changed): else it shows the coarse picture until
+    something else redraws it."""
+    import threading
+
+    monkeypatch.setattr(tiles_module, "MAX_PENDING_TILES", 3)
+    _editor, s, add = scene
+    _wp, elem = add((80.0, 80.0))
+    _settle(s)
+    _zoom_on(s, elem, 0.5, 0.5, 1e6)
+    gate = threading.Event()
+    render = elem._base_tiles._render
+
+    def held(plan, rect, job):
+        gate.wait(10)
+        return render(plan, rect, job)
+
+    elem._base_tiles._render = held
+    _frame(s)
+    assert len(tiles_module._in_flight) == 3
+    elem._base_tiles.invalidate()
+    draws = []
+    monkeypatch.setattr(s, "queue_draw", lambda: draws.append(1))
+    monkeypatch.setattr(s, "queue_draw_coalesced", lambda: draws.append(1))
+    gate.set()
+    deadline = time.monotonic() + 10
+    context = GLib.MainContext.default()
+    while tiles_module._in_flight and time.monotonic() < deadline:
+        context.iteration(False)
+        time.sleep(0.01)
+    assert not tiles_module._in_flight
+    assert draws
+
+
 def test_tile_renders_in_flight_are_bounded(scene, monkeypatch):
     """However many tiles a frame needs, only so many renders are out
     at once; the rest follow as those arrive, and the drawing settles."""
@@ -347,9 +412,15 @@ def test_a_drop_in_another_thread_changes_the_element_on_the_main_one(
     worker.start()
     worker.join()
     assert elem.surface is not None
-    context = GLib.MainContext.default()
-    while context.iteration(False):
-        pass
+    # Frames keep the main loop from being idle: what was dropped is
+    # still freed at once.
+    busy = GLib.idle_add(lambda: True, priority=GLib.PRIORITY_HIGH_IDLE)
+    try:
+        context = GLib.MainContext.default()
+        for _ in range(5):
+            context.iteration(False)
+    finally:
+        GLib.source_remove(busy)
     assert elem.surface is None
 
 
