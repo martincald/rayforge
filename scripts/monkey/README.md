@@ -8,8 +8,9 @@ except the laser: with `--sim` the machine is a Ruida simulator on UDP.
 A finding is any of: a Python exception, a Gtk/GLib/Adwaita CRITICAL or
 WARNING, an assertion, a log line "Unhandled exception", a use of GTK off the
 main thread (`SWIFTCUT_DEBUG_THREADS`, on by default here), a step that takes
-over 10 s (the main loop did not run), a process that exits, or memory over
-`MONKEY_MAX_RSS_MB` (default 40000).
+over 10 s (the main loop did not run), a process that exits, memory over
+`MONKEY_MAX_RSS_MB` (default 3500: the 8 GB Mac), or, with `--memory-max`,
+an OOM kill by the seed's memory scope.
 
 ## Run it
 
@@ -25,13 +26,65 @@ Useful options:
 | --- | --- |
 | `--sim` | the machine is a Ruida simulator (real driver, UDP) |
 | `--quit` | end with quit-while-working instead of a clean settle |
+| `--memory-max 4G` | each seed in a systemd user scope, `MemoryMax=4G`, no swap: an OOM kill is a finding |
+| `--profile zoom` | zoom-heavy: deepest zoom and pans, imports of 300-3000 shapes, big groups ungrouped, documents up to 3000 shapes |
 | `--only a,b` | only these actions (`import_good,undo_spam,wait`, ...) |
 | `--corrupt REL:KIND` | damage a config file first (see `startup_sweep`) |
 | `--no-threads` | turn the off-main-thread GTK guard off |
-| `--max-minutes N` | wall-clock limit per seed (default 30) |
+| `--max-minutes N` | wall-clock limit per seed (default 120) |
 | `--out DIR` | where the runs go |
 
 Keep to at most 3 seeds in parallel: each app takes up to several GB.
+
+## Memory: the 8 GB Mac
+
+`--memory-max 4G` runs each seed in
+`systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=0
+-p OOMPolicy=continue` (the app, its workers and Xvfb). When the app
+ends, for any reason, a wrapper inside the scope writes the scope's
+`memory.max`, `memory.peak` and `memory.events` to `scope-memory.txt`;
+`result.json` has them under `scope` (`memory_peak_mb`, `oom_kill`), and
+an `oom_kill` above 0 is an `oom-kill` finding. The watchdog's own limit,
+`MONKEY_MAX_RSS_MB` (3500), comes first when the main process alone
+grows: a `memory` finding with `memory-diagnosis.txt` and stacks.
+
+## Saved seeds
+
+Seeds that found something, kept as regression runs. Replay one with
+the same options (`replay <out>` does it from a run's `result.json`).
+
+| seeds | what they found | options |
+| --- | --- | --- |
+| 1, 3, 4, 5 | RecursionError in the view render queue (PT-02) | defaults |
+| 11-15 | memory growth to OOM at 66-83 GB (11, 13, 15): removed shapes and New/Open kept artifacts and views | defaults |
+| 31-34 | quit during work | `--quit --steps 600` |
+| 41-45 | ops-cache eviction loop (41); ungroup into hundreds of pieces hangs (44, step 1589); OOM at 33 GB (44) and the memory cap (45) | defaults |
+
+Zoom-heavy seeds (`--profile zoom`): **61-65**. The profile weighs
+`zoom_deep` (to the deepest zoom on a shape, then pans), `zoom_pan`,
+`import_bulk` (the many-shapes bench's DXF, 300, 1000 or 3000 shapes) and
+`ungroup_big` (everything grouped, then the group dissolved) up, and lets
+a document grow to 3000 shapes (`MONKEY_MAX_ITEMS`) before it is
+cleared. Outside the profile the three new actions have weight 0, so
+the saved seeds choose the same actions as before they were added.
+
+The final campaign, at least 50,000 steps under 4 GB, three seeds at a
+time (about 5,000 steps each over 11 seeds, then the zoom seeds):
+
+    export PIXI_NO_TELEMETRY=1 MONKEY_PYTHON=$PWD/.pixi/envs/default/bin/python
+    pixi run python scripts/monkey/run --memory-max 4G --jobs 3 \
+        --seeds 1,3,4,5,11-15,41-45 --steps 3000 --max-minutes 240 --out /tmp/monkey-final
+    pixi run python scripts/monkey/run --memory-max 4G --jobs 3 --quit \
+        --seeds 31-34 --steps 600 --out /tmp/monkey-final
+    pixi run python scripts/monkey/run --memory-max 4G --jobs 3 --profile zoom \
+        --seeds 61-65 --steps 2500 --max-minutes 240 --out /tmp/monkey-final
+
+That is 14 x 3000 + 4 x 600 + 5 x 2500 = 56,900 steps. Afterwards,
+every `result.json` has `scope.oom_kill == 0` and its `memory_peak_mb`
+is the seed's high-water mark under the cap:
+
+    jq -r '[.seed, .steps, .status, .scope.memory_peak_mb, .scope.oom_kill,
+        (.findings | length)] | @tsv' /tmp/monkey-final/*/result.json
 
 ## What a run leaves
 

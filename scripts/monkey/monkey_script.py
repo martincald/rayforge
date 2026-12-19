@@ -35,7 +35,12 @@ STEPS = int(os.environ["MONKEY_STEPS"])
 OUT = Path(os.environ["MONKEY_OUT"])
 SIM = bool(os.environ.get("MONKEY_SIM"))
 QUIT = bool(os.environ.get("MONKEY_QUIT"))
-MAX_ITEMS = int(os.environ.get("MONKEY_MAX_ITEMS", "150"))
+#: "zoom": zoom-heavy (deep zoom and pans, imports of thousands of
+#: shapes, big groups ungrouped), on documents of up to 3000 shapes.
+PROFILE = os.environ.get("MONKEY_PROFILE", "")
+MAX_ITEMS = int(
+    os.environ.get("MONKEY_MAX_ITEMS", "3000" if PROFILE == "zoom" else "150")
+)
 STEP_TIMEOUT = float(os.environ.get("MONKEY_STEP_TIMEOUT", "10"))
 REPLAY = os.environ.get("MONKEY_REPLAY")
 
@@ -65,7 +70,53 @@ def rss_mb():
     return 0
 
 
-DIAG_RSS_MB = int(os.environ.get("MONKEY_DIAG_MB", "6000"))
+def _own_cgroup():
+    try:
+        with open("/proc/self/cgroup") as f:
+            path = Path("/sys/fs/cgroup" + f.read().strip().split(":", 2)[2])
+    except (OSError, IndexError):
+        return None
+    return path if (path / "memory.max").exists() else None
+
+
+#: The seed's memory scope (run --memory-max), else None.
+SCOPE = _own_cgroup() if os.environ.get("MONKEY_SCOPE") else None
+
+
+def scope_memory():
+    """
+    Where the scope's memory is, in MB: all of it (what MemoryMax
+    counts), anonymous, shared memory, page cache, and the resident set
+    of each process in it, by name.
+    """
+    if SCOPE is None:
+        return None
+    try:
+        lines = (SCOPE / "memory.stat").read_text().splitlines()
+        stat = {k: int(v) for k, v in (ln.split() for ln in lines)}
+        out = {
+            "current": int((SCOPE / "memory.current").read_text()) >> 20,
+            "anon": stat.get("anon", 0) >> 20,
+            "shmem": stat.get("shmem", 0) >> 20,
+            "file": stat.get("file", 0) >> 20,
+        }
+        procs = {}
+        for pid in (SCOPE / "cgroup.procs").read_text().split():
+            try:
+                status = Path(f"/proc/{pid}/status").read_text().splitlines()
+            except OSError:
+                continue
+            f = dict(ln.split(":", 1) for ln in status if ":" in ln)
+            name = f.get("Name", "?").strip()
+            kb = int(f.get("VmRSS", "0 kB").split()[0])
+            procs.setdefault(name, []).append(kb >> 10)
+        out["procs"] = procs
+        return out
+    except (OSError, ValueError):
+        return None
+
+
+DIAG_RSS_MB = int(os.environ.get("MONKEY_DIAG_MB", "3000"))
 _diag_done = False
 
 
@@ -163,7 +214,9 @@ def memory_diagnosis(step, name):
     (OUT / "memory-diagnosis.txt").write_text("\n".join(lines))
 
 
-MAX_RSS_MB = int(os.environ.get("MONKEY_MAX_RSS_MB", "40000"))
+#: The 8 GB Mac: past this the app is a finding (diagnosis and stacks
+#: on the way, see memory_diagnosis), before a 4 GB scope kills it.
+MAX_RSS_MB = int(os.environ.get("MONKEY_MAX_RSS_MB", "3500"))
 
 
 def say(msg):
@@ -546,6 +599,61 @@ def a_zoom_pan(r):
     surface.set_pan(r.uniform(-2000, 2000), r.uniform(-2000, 2000))
 
 
+def _center_on(pt):
+    """Pans the view so the world point pt is at the canvas centre."""
+    cx, cy = surface.get_width() / 2.0, surface.get_height() / 2.0
+    for _ in range(6):
+        sx, sy = surface.view_transform.transform_point(pt)
+        if abs(sx - cx) < 2 and abs(sy - cy) < 2:
+            return
+        surface._pan_by_scroll_delta(sx - cx, sy - cy)
+
+
+def a_zoom_deep(r):
+    """To the deepest zoom (or near it) on a shape, then pans about."""
+    cam = surface._camera
+    top = cam._max_zoom if cam._max_zoom < 1e9 else 1e3
+    surface.set_zoom(top * r.choice((1.0, 1.0, 0.5, 0.1)))
+    wps = list(editor.doc.all_workpieces)
+    if wps:
+        wp = r.choice(wps)
+        _center_on((wp.pos[0] + wp.size[0] / 2, wp.pos[1] + wp.size[1] / 2))
+    for _ in range(r.randint(0, 12)):
+        dx, dy = r.uniform(-400, 400), r.uniform(-400, 400)
+        surface._pan_by_scroll_delta(dx, dy)
+    if r.random() < 0.2:
+        surface.zoom_to_fit()
+
+
+def a_import_bulk(r):
+    """An import of hundreds to thousands of shapes (the bench's DXF)."""
+    import mimetypes
+
+    import scaling_fixture
+
+    from swiftcut.core.vectorization_spec import PassthroughSpec
+
+    n = r.choice((300, 1000, 3000))
+    path = FILES / f"bulk-{n}.dxf"
+    if not path.exists():
+        scaling_fixture.make_dxf(path, n)
+    editor.file.load_file_from_path(
+        path, mimetypes.guess_type(path)[0], PassthroughSpec(), None, True
+    )
+
+
+def a_ungroup_big(r):
+    """Everything grouped into one group, then the big group dissolved."""
+    items = []
+    for layer in editor.doc.layers:
+        items += list(layer.get_content_items())
+    if len(items) < 2:
+        return
+    group = editor.group.group_items(items)
+    if group is not None and r.random() < 0.8:
+        editor.group.ungroup_groups([group])
+
+
 def a_move_layer_param(r):
     layers = editor.doc.layers
     if layers:
@@ -777,10 +885,22 @@ ACTIONS = {
     "resize": (1, a_resize),
     "empty_doc_ops": (1, a_empty_doc_ops),
     "wait": (6, a_wait),
+    # Weight 0 outside the zoom profile, and last: the saved seeds choose
+    # the same actions as before they were added.
+    "zoom_deep": (0, a_zoom_deep),
+    "import_bulk": (0, a_import_bulk),
+    "ungroup_big": (0, a_ungroup_big),
 }
+if PROFILE == "zoom":
+    ACTIONS.update(
+        zoom_pan=(10, a_zoom_pan),
+        zoom_deep=(14, a_zoom_deep),
+        import_bulk=(3, a_import_bulk),
+        ungroup_big=(4, a_ungroup_big),
+    )
 _only = {a for a in os.environ.get("MONKEY_ONLY", "").split(",") if a}
 if _only:
-    ACTIONS = {k: v for k, v in ACTIONS.items() if k in _only}
+    ACTIONS = {k: (v[0] or 1, v[1]) for k, v in ACTIONS.items() if k in _only}
 NAMES = list(ACTIONS)
 WEIGHTS = [ACTIONS[n][0] for n in NAMES]
 hostile_files = []
@@ -832,6 +952,7 @@ def run_step(step, name):
                 "workpieces": counts[1],
                 "orphans": counts[2],
                 "held": counts[3] if len(counts) > 3 else None,
+                "scope": scope_memory(),
             }
         )
         + "\n"
