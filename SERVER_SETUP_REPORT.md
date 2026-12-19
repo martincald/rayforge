@@ -164,6 +164,11 @@ and `dpkg-buildpackage` and `dch` are not installed. Not fixed.
 
 ## GitHub Actions Mac build
 
+**Changed for 0.4.0** (`RELEASE_0.4.0_REPORT.md`): `release-pkg.yml` is now
+the one tag-triggered Mac build (tests, PKG, bundle check, install check,
+artifacts, no GitHub Release); `build-mac.yml` below is manual only, and the
+other workflows skip `v*` tags. The overlap described below is resolved.
+
 `.github/workflows/build-mac.yml`: job `test` (`pixi run test` on
 `macos-26`, arm64), then job `pkg` (`pixi run build-pkg`), which needs
 it. No bench, no VERSION bump, tag or push.

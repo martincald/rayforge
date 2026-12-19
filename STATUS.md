@@ -5,7 +5,9 @@ report (`SERVER_SETUP_REPORT.md`, `docs/PERF_AUDIT_SERVER.md`), GitHub
 Actions Mac build (E), faster tests (parallel by default, 281 s to 61 s)
 and faster bench (1824 s to 827 s; open points in the report).
 
-**Blocked:** nothing.
+**Blocked:** the 0.4.0 build. GitHub has switched off workflows on the
+fork; only the owner can turn them back on (Actions tab). Then the steps
+in `RELEASE_0.4.0_REPORT.md`.
 
 **Reviews:** a Codex adversarial review ran on the atomic saves, the
 Ruida USB retry and the bench scheduler; most findings are fixed, the rest
@@ -60,3 +62,13 @@ open .ryp 542 ms; File > New became slower (109-248 ms). Reviewed by Codex,
 Astra and a fresh Fable agent ("Astra vs Fable" section). Final code head
 8d99cbfa4; nothing pushed. Nothing ran on a
 Mac: the Mac checks are listed in order at the end of the report.
+
+**Release 0.4.0: pushed and versioned, not built**, see
+`RELEASE_0.4.0_REPORT.md`. `fix/ruida-driver` was fast-forwarded to the
+smooth-and-lean head and pushed with the five work branches; VERSION 0.4.0
+and its CHANGELOG entry are the branch head, tagged `v0.4.0` on this server
+only. `release-pkg.yml` is now the one tag-triggered Mac build (tests, PKG,
+bundle check, install check, artifacts); the other workflows skip `v*` tags.
+No build ran: GitHub refuses runs on this fork until the owner re-enables
+workflows. Then: a dry run on the branch, push the tag, check the
+artifacts, the first five Mac checks on a lab Mac, then Tech.
