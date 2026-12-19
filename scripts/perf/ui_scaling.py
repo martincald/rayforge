@@ -753,6 +753,29 @@ def take_shots(directory):
     drag_in_steps(gesture)
     time.sleep(0.5)
     save_canvas_png(directory / "6_mid_drag_all.png")
+    if SHOT_DRAG_STEPS > 1:
+        (directory / "6_mid_drag_all.move.json").write_text(
+            json.dumps(on_main(move_layer_shift))
+        )
+
+
+def move_layer_shift():
+    """
+    The moving layers' shift since they were drawn, in device pixels
+    before rounding to the device grid, and whether the frame was
+    composited from move layers.
+    """
+    scale = surface.get_scale_factor()
+    m = surface.view_transform.for_cairo()
+    ox, oy = surface._move_offset
+    bx, by = surface._move_base
+    return {
+        "layered": surface._view_tiles.layer_count >= 2,
+        "shift_device_px": [
+            m[0] * (ox - bx) * scale,
+            m[3] * (oy - by) * scale,
+        ],
+    }
 
 
 def profile_draws():
