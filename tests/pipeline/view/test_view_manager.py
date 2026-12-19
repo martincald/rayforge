@@ -253,6 +253,71 @@ def test_a_render_finishing_after_a_newer_request_is_dropped(
     assert view_manager.get_view_bitmap(wp_uid, step_uid) is None
 
 
+def test_an_empty_view_is_not_rendered_again_for_the_same_artifact(
+    view_manager, mock_store, source_handle, context
+):
+    """The canvas draws once more after an empty view and asks for it
+    again: with the same artifact and context nothing is rendered."""
+    step_uid = str(uuid.uuid4())
+    wp_uid = str(uuid.uuid4())
+    setup_view_manager_with_source(
+        view_manager, wp_uid, source_handle, context, step_uid
+    )
+    run_thread = view_manager._task_manager.run_thread
+    view_manager.ensure_view(wp_uid, step_uid)
+    assert run_thread.call_count == 1
+    run_thread.call_args.kwargs["when_done"](_done_task(None))
+    view_manager.ensure_view(wp_uid, step_uid)
+    view_manager.ensure_view(wp_uid, step_uid)
+    assert run_thread.call_count == 1
+
+
+def test_a_replacement_queued_behind_others_renders_in_the_end(
+    view_manager, mock_store, source_handle, context
+):
+    """A newer artifact asked for while every render slot is taken,
+    behind another view: the older render finishing first is shown
+    until then (as it was before), and the newer one replaces it."""
+    wp_uid, step_uid, old_done = _requested_render(
+        view_manager, source_handle, context
+    )
+    sem = view_manager._render_semaphore
+    taken = 0
+    while sem.acquire(blocking=False):
+        taken += 1
+    other_wp, other_step = str(uuid.uuid4()), str(uuid.uuid4())
+    setup_view_manager_with_source(
+        view_manager, other_wp, source_handle, context, other_step
+    )
+    view_manager.request_view_render(other_wp, other_step)
+    newer = WorkPieceArtifactHandle(
+        key="newer_shm",
+        handle_class_name="WorkPieceArtifactHandle",
+        artifact_type_name="WorkPieceArtifact",
+        is_scalable=True,
+        source_dimensions=(10, 10),
+        generation_size=(10, 10),
+        generation_id=1,
+    )
+    view_manager._source_artifact_handles[(wp_uid, step_uid)] = newer
+    view_manager.request_view_render(wp_uid, step_uid)
+    assert len(view_manager._pending_render_queue) == 2
+
+    old = np.full((20, 20, 4), 1, dtype=np.uint8)
+    old_done(_done_task((old, (0, 0, 10.0, 10.0), (10.0, 10.0))))
+    shown = view_manager.get_view_bitmap(wp_uid, step_uid)
+    assert shown is not None and shown[0] is old
+    for _ in range(taken):
+        sem.release()
+    view_manager._drain_pending_render_queue()
+    calls = view_manager._task_manager.run_thread.call_args_list
+    newer_done = calls[-1].kwargs["when_done"]
+    new = np.full((20, 20, 4), 2, dtype=np.uint8)
+    newer_done(_done_task((new, (0, 0, 10.0, 10.0), (10.0, 10.0))))
+    result = view_manager.get_view_bitmap(wp_uid, step_uid)
+    assert result is not None and result[0] is new
+
+
 def test_multiple_view_artifact_updated_events(
     view_manager,
     mock_store,
