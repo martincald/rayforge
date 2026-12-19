@@ -1288,13 +1288,17 @@ class MainWindow(Adw.ApplicationWindow):
             self._doc_change_due = True
             idle_scheduler.call_soon(self._on_doc_change_due)
 
-    def _on_doc_change_due(self):
+    def _on_doc_change_due(self) -> bool:
         if not self._doc_change_due:
-            return
+            return GLib.SOURCE_REMOVE
         if self.doc_editor.doc.in_batch:
-            idle_scheduler.call_soon(self._on_doc_change_due)
-            return
+            # The main loop runs inside the batch (a dialog, a progress
+            # pump): look again a little later, not at once (the idle
+            # calls would spin until the batch ends).
+            GLib.timeout_add(50, self._on_doc_change_due)
+            return GLib.SOURCE_REMOVE
         self.on_doc_changed(self.doc_editor.doc)
+        return GLib.SOURCE_REMOVE
 
     def on_doc_changed(self, sender, **kwargs):
         self._doc_change_due = False

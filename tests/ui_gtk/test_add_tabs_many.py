@@ -33,6 +33,7 @@ from gi.repository import Adw, GLib
 from raygeo.geo import Geometry
 
 from swiftcut.core.stock import StockItem
+from swiftcut.core.tab import Tab
 from swiftcut.core.workpiece import WorkPiece
 from swiftcut.ui_gtk.canvas2d.surface import WorkSurface
 from swiftcut.ui_gtk.doceditor.layers_tab import LayersTab
@@ -150,11 +151,28 @@ def test_add_cardinal_tabs_is_one_step(win, monkeypatch, selected):
     assert counts.doc_syncs <= 2
     assert history.undo_stack[-1].name == "Add Cardinal Tabs"
 
+    counts.doc_syncs = 0
     history.undo()
+    _iterate()
+    assert counts.doc_syncs == 1
     assert not any(wp.tabs for wp in shapes)
     assert len(history.undo_stack) == depth
     history.redo()
     assert all(len(wp.tabs) == 4 for wp in shapes)
+
+
+def test_a_batch_outside_the_history_syncs_the_window_once(win, monkeypatch):
+    shapes = _shapes(win, SHAPES)
+    doc = win.doc_editor.doc
+    counts = _Counts(win, monkeypatch)
+
+    with doc.batch():
+        for wp in shapes:
+            wp.tabs = [*wp.tabs, Tab(width=1.0, segment_index=0, pos=0.5)]
+        assert counts.doc_syncs == 0
+    _iterate()
+
+    assert counts.doc_syncs == 1
 
 
 def test_convert_to_stock_is_one_step(win, monkeypatch):
