@@ -2,6 +2,8 @@
 that is 4000, and each looked up its three theme colours again (a
 frame of the selection with its handles took about a second)."""
 
+from typing import Any, cast
+
 import cairo
 import pytest
 from gi.repository import Gdk
@@ -62,7 +64,7 @@ def _handles(canvas, n) -> list[TabHandleElement]:
     for _ in range(n):
         handle = TabHandleElement(
             tab_data=Tab(width=2.0, segment_index=0, pos=0.5),
-            parent=_Parent(canvas),
+            parent=cast(Any, _Parent(canvas)),
         )
         handle.canvas = canvas
         handles.append(handle)
