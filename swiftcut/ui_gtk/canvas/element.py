@@ -30,15 +30,6 @@ logger = logging.getLogger(__name__)
 max_workers = max(1, (os.cpu_count() or 1) - 2)
 # Define a maximum dimension for our rendering buffers to prevent cairo errors.
 MAX_BUFFER_DIM = 8192
-# A buffer of 8192 x 8192 is 256 MB, and every element has one (plus a
-# second copy while it is being made): twenty shapes zoomed in on took
-# the process past 30 GB. 16 million pixels (64 MB) is still sharper than
-# the screen shows a single shape at the largest zoom.
-MAX_BUFFER_PIXELS = 4096 * 4096
-# Together the buffers of all the shapes may take this many pixels (2 GB):
-# with 75 shapes at the largest zoom each gets a share, not 64 MB.
-TOTAL_BUFFER_PIXELS = 512 * 1024 * 1024
-MIN_BUFFER_PIXELS = 1024 * 1024
 # An axis whose on-screen extent is smaller than this many pixels is treated
 # as flat for hit-testing, e.g. a perfectly horizontal line has zero height.
 FLAT_HIT_THRESHOLD_PX = 1.0
@@ -357,30 +348,41 @@ class CanvasElement:
         """
         # If this element is buffered, schedule its own surface update.
         if self.buffered:
-            if self._debounce_timer_id is not None:
-                GLib.source_remove(self._debounce_timer_id)
-
-            if self.debounce_ms <= 0:
-                self._start_update()
-            else:
-                self._debounce_timer_id = GLib.timeout_add(
-                    self.debounce_ms, self._start_update
-                )
+            self._schedule_update()
 
         # Always recursively trigger updates for all children, as they might
         # be buffered even if this parent element is not.
         for child in self.children:
             child.trigger_update()
 
-    def _buffer_pixel_budget(self) -> int:
+    def _schedule_update(self):
+        """Starts this element's render after the debounce delay."""
+        if self._debounce_timer_id is not None:
+            GLib.source_remove(self._debounce_timer_id)
+
+        if self.debounce_ms <= 0:
+            self._start_update()
+        else:
+            self._debounce_timer_id = GLib.timeout_add(
+                self.debounce_ms, self._start_update
+            )
+
+    def _render_view(self) -> Matrix:
+        """The view transform a render is made for: the canvas's."""
+        assert self.canvas is not None
+        return self.canvas.view_transform
+
+    def _max_buffer_size(self) -> tuple[int, int]:
         """
-        The most pixels this element's buffer may have: its share of
-        TOTAL_BUFFER_PIXELS among the elements of the canvas that have
-        one, between MIN_BUFFER_PIXELS and MAX_BUFFER_PIXELS.
+        The largest buffer, in pixels each way: the canvas widget's
+        size, as a buffer larger than the view shows more than can be
+        seen (MAX_BUFFER_DIM while the canvas has no size yet).
         """
-        count = self.canvas.buffered_element_count() if self.canvas else 1
-        share = TOTAL_BUFFER_PIXELS // max(1, count)
-        return max(MIN_BUFFER_PIXELS, min(MAX_BUFFER_PIXELS, share))
+        width = self.canvas.get_width() if self.canvas else 0
+        height = self.canvas.get_height() if self.canvas else 0
+        if width <= 0 or height <= 0:
+            return MAX_BUFFER_DIM, MAX_BUFFER_DIM
+        return min(width, MAX_BUFFER_DIM), min(height, MAX_BUFFER_DIM)
 
     def _start_update(self) -> bool:
         """
@@ -397,9 +399,8 @@ class CanvasElement:
 
         # Calculate the total transformation from this element's local space
         # to the final screen (pixel) space.
-        transform_to_screen = (
-            self.canvas.view_transform @ self.get_world_transform()
-        )
+        view = self._render_view()
+        transform_to_screen = view @ self.get_world_transform()
 
         # The absolute scale of this matrix tells us how many pixels one
         # local unit of the element occupies on screen.
@@ -409,20 +410,19 @@ class CanvasElement:
         render_width = round(self.width * scale_x)
         render_height = round(self.height * scale_y)
 
-        # Clamp the render dimensions to the maximum allowed size
+        # Clamp the render dimensions to the maximum allowed size: never
+        # larger than the view, keeping the aspect.
         requested = self.width * scale_x
         unclamped_width = render_width
-        render_width = min(render_width, MAX_BUFFER_DIM)
-        render_height = min(render_height, MAX_BUFFER_DIM)
-        budget = self._buffer_pixel_budget()
-        if render_width * render_height > budget:
-            shrink = (budget / (render_width * render_height)) ** 0.5
+        max_w, max_h = self._max_buffer_size()
+        if render_width > max_w or render_height > max_h:
+            shrink = min(max_w / render_width, max_h / render_height)
             render_width = max(1, int(render_width * shrink))
             render_height = max(1, int(render_height * shrink))
         # The resolution this render is made for, in pixels per world
         # unit of the view (less when the buffer limit cuts it): a caller
         # that would only re-render for a higher one can tell it is current.
-        view_scale = self.canvas.view_transform.get_abs_scale()[0]
+        view_scale = view.get_abs_scale()[0]
         self._rendered_view_scale = (
             view_scale * min(1.0, render_width / unclamped_width)
             if requested > 0 and unclamped_width > 0
@@ -1004,14 +1004,16 @@ class CanvasElement:
         ctx.transform(cairo_content_matrix)
 
         # --- The rest of the drawing logic is now inside this transform ---
-        if not self.buffered or not self.surface:
+        # Read once: the render budget may let go of it from any thread.
+        surface = self.surface
+        if not self.buffered or not surface:
             # Unbuffered: just draw the background.
             ctx.set_source_rgba(*self.background)
             ctx.rectangle(0, 0, self.width, self.height)
             ctx.fill()
         else:
-            source_w = self.surface.get_width()
-            source_h = self.surface.get_height()
+            source_w = surface.get_width()
+            source_h = surface.get_height()
 
             if source_w > 0 and source_h > 0:
                 # Draw the buffered surface. We need to scale it to fit the
@@ -1020,7 +1022,7 @@ class CanvasElement:
                 scale_x = self.width / source_w
                 scale_y = self.height / source_h
                 ctx.scale(scale_x, scale_y)
-                ctx.set_source_surface(self.surface, 0, 0)
+                ctx.set_source_surface(surface, 0, 0)
                 if scale_x < 1.0 or scale_y < 1.0:
                     ctx.get_source().set_filter(cairo.FILTER_BILINEAR)
                 else:
@@ -1204,12 +1206,13 @@ class CanvasElement:
             # by a bounding box check in the calling method.
             return False
 
-        if not self.surface:
+        surface = self.surface
+        if not surface:
             # Cannot perform pixel check if the surface doesn't exist.
             return False
 
         return check_pixel_hit(
-            surface=self.surface,
+            surface=surface,
             content_transform=self.content_transform,
             element_width=self.width,
             element_height=self.height,

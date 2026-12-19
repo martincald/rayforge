@@ -121,20 +121,21 @@ def test_a_zoomed_in_render_stays_under_the_pixel_budget(element):
     assert elem._rendered_view_scale < s.get_view_scale()[0]
 
 
-def test_many_shapes_share_the_buffer_budget(element, monkeypatch):
+def test_a_zoomed_in_render_is_no_larger_than_the_view(element):
     """
-    75 shapes at the largest zoom took 20 GB: each rendered a buffer as
-    if it were the only one. With many, each gets its share.
+    A buffer larger than the canvas holds pixels nobody can see: at the
+    largest zoom each shape took up to 4096 x 4096 (64 MB), and a few
+    hundred zoom levels' worth of them took the process past 30 GB.
     """
     s, elem, renders = element
     elem.data.set_size(120, 80)
     s.set_zoom(1e6)
-    monkeypatch.setattr(s, "buffered_element_count", lambda: 200)
     renders.clear()
 
     elem._start_update()
     elem._update_future.result(5)
 
     width, height = renders[-1]
-    assert width * height <= 512 * 1024 * 1024 // 200 + 1024
-    assert width * height >= 1024 * 1024 // 2  # not shrunk to nothing
+    assert width <= 800 and height <= 600
+    assert max(width, height) >= 400  # not shrunk to nothing
+    assert width / height == pytest.approx(120 / 80, rel=0.01)

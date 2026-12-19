@@ -302,17 +302,16 @@ def test_update_render_context_triggers_renders(view_manager, source_handle):
     assert view_manager._view_generation_id == 1
 
 
-def test_update_render_context_renders_handles_without_entry(
-    view_manager, source_handle
-):
-    """A source artifact delivered before there was a render context has
-    no view entry; the pipeline delivers it once, so the first context
-    must render it (and only it)."""
-    with_entry = ("a", "s")
-    without = ("b", "s")
-    view_manager._source_artifact_handles[with_entry] = source_handle
-    view_manager._source_artifact_handles[without] = source_handle
-    view_manager._view_entries[with_entry] = ViewEntry()
+def test_update_render_context_renders_nothing(view_manager, source_handle):
+    """
+    A new context (a zoom) rendered every view of the document at the
+    new resolution, in view or not: 3000 renders per zoom level at 3000
+    shapes, and gigabytes at the largest zoom. Views render when the
+    canvas draws their workpiece and asks (ensure_view).
+    """
+    for key in (("a", "s"), ("b", "s")):
+        view_manager._source_artifact_handles[key] = source_handle
+    view_manager._view_entries[("a", "s")] = ViewEntry()
     context = RenderContext(
         pixels_per_mm=(10.0, 10.0),
         show_travel_moves=False,
@@ -320,9 +319,37 @@ def test_update_render_context_renders_handles_without_entry(
         color_set_dict={},
     )
     with patch.object(view_manager, "request_view_render") as req:
-        view_manager.update_render_context(context)
-    requested = {c.args for c in req.call_args_list}
-    assert ("b", "s") in requested
+        assert view_manager.update_render_context(context) is True
+        assert view_manager.update_render_context(context) is False
+    req.assert_not_called()
+
+
+def test_ensure_view_renders_once_per_context_and_artifact(
+    view_manager, source_handle
+):
+    """
+    A view asked for by the canvas renders once for a context,
+    resolution and source artifact, also one delivered before there was
+    a context (the pipeline delivers an artifact only once).
+    """
+    key = ("b", "s")
+    view_manager._source_artifact_handles[key] = source_handle
+    view_manager.ensure_view(*key)  # no context yet: nothing to do
+    context = RenderContext(
+        pixels_per_mm=(10.0, 10.0),
+        show_travel_moves=False,
+        margin_px=0,
+        color_set_dict={},
+    )
+    view_manager.update_render_context(context)
+    with patch.object(view_manager, "request_view_render") as req:
+        view_manager.ensure_view(*key)
+        view_manager.ensure_view(*key)
+        view_manager.ensure_view(*key, (4.0, 4.0))
+    assert [c.args for c in req.call_args_list] == [
+        ("b", "s", None),
+        ("b", "s", (4.0, 4.0)),
+    ]
 
 
 def test_on_workpiece_artifact_ready_manages_handles(
@@ -1302,7 +1329,7 @@ def test_draining_many_valid_queued_views_does_not_recurse(
     for i in range(count):
         key = (f"wp{i}", "step")
         view_manager._source_artifact_handles[key] = source_handle
-        view_manager._pending_render_queue.append(key)
+        view_manager._pending_render_queue.append((*key, None, 0))
     view_manager._current_view_context = context
     with patch.object(view_manager, "_is_view_stale", return_value=False):
         view_manager._drain_pending_render_queue()
@@ -1312,6 +1339,29 @@ def test_draining_many_valid_queued_views_does_not_recurse(
     # every slot taken for a valid view was given back
     for _ in range(MAX_CONCURRENT_VIEW_RENDERS):
         assert view_manager._render_semaphore.acquire(blocking=False)
+
+
+def test_a_queued_view_from_an_older_context_is_not_rendered(
+    view_manager, source_handle, context
+):
+    """
+    Views queued behind the render slots at one zoom level rendered
+    after the next zoom, for shapes no longer in view, at the new
+    resolution; the canvas asks again for the ones it still draws.
+    """
+    key = ("wp", "step")
+    view_manager._source_artifact_handles[key] = source_handle
+    view_manager._current_view_context = context
+    view_manager._view_wanted[key] = (0, None, source_handle.key)
+    view_manager._pending_render_queue.append((*key, None, 0))
+    view_manager._view_generation_id = 1
+    with patch.object(
+        view_manager, "_request_view_render_internal"
+    ) as internal:
+        view_manager._drain_pending_render_queue()
+    internal.assert_not_called()
+    assert key not in view_manager._view_wanted
+    assert view_manager._pending_render_queue == []
 
 
 def test_swapping_the_document_lets_go_of_the_old_views(

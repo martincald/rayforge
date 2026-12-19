@@ -124,6 +124,13 @@ class Canvas(Gtk.DrawingArea):
         # Milliseconds the last frame took in do_snapshot (see
         # coalesce_window_ms).
         self._last_draw_ms = 0.0
+        # While the elements are drawn: the world box the drawing can
+        # reach (see draw_content); None otherwise.
+        self.cull_box: tuple[float, float, float, float] | None = None
+        # Bumped at most every TOUCH_PERIOD_S by a frame: drawn elements
+        # mark their render cache entries as used once per epoch.
+        self.render_epoch = 0
+        self._render_epoch_at = 0.0
 
         # --- Interaction State ---
         self._hovered_elem: CanvasElement | None = None
@@ -206,22 +213,6 @@ class Canvas(Gtk.DrawingArea):
 
         self.edit_drag_begin = Signal()
         self.edit_drag_end = Signal()
-
-    def buffered_element_count(self) -> int:
-        """
-        How many elements of the canvas keep a render buffer. Counted
-        again at most every half second: the budget they share does not
-        need to be exact, and every element asks when it renders.
-        """
-        now = time.monotonic()
-        cached = getattr(self, "_buffered_count_cache", None)
-        if cached is not None and now - cached[0] < 0.5:
-            return cached[1]
-        count = sum(
-            1 for e in self.root.get_all_children_recursive() if e.buffered
-        )
-        self._buffered_count_cache = (now, count)
-        return count
 
     def add(self, elem: CanvasElement):
         """Adds a top-level element to the canvas."""
@@ -444,6 +435,14 @@ class Canvas(Gtk.DrawingArea):
         """
         self.draw_content(ctx)
 
+    #: Screen pixels around the drawn area inside which an element still
+    #: counts as visible: what it draws outside its box (ops margins,
+    #: tab handles) stays within them.
+    CULL_MARGIN_PX = 24
+    #: Seconds between two touches of a drawn element's render cache
+    #: entries: the least recently used order needs no finer grain.
+    TOUCH_PERIOD_S = 0.25
+
     def draw_content(self, ctx: cairo.Context):
         """
         Draws the elements under the view transform, then the overlays
@@ -453,23 +452,43 @@ class Canvas(Gtk.DrawingArea):
         ctx.save()
         cairo_matrix = cairo.Matrix(*self.view_transform.for_cairo())
         ctx.transform(cairo_matrix)
-        if self.edit_context:
-            # 1. Render everything with low alpha
-            ctx.push_group()
-            self.root.render(ctx)
-            ctx.pop_group_to_source()
-            ctx.paint_with_alpha(0.3)
-            # 2. Re-render the edit context and its children on top at full
-            #    alpha
-            self.edit_context.render(ctx)
-        else:
-            self.root.render(ctx)
+        self.cull_box = self._drawn_world_box(ctx)
+        now = time.monotonic()
+        if now - self._render_epoch_at >= self.TOUCH_PERIOD_S:
+            self._render_epoch_at = now
+            self.render_epoch += 1
+        try:
+            if self.edit_context:
+                # 1. Render everything with low alpha
+                ctx.push_group()
+                self.root.render(ctx)
+                ctx.pop_group_to_source()
+                ctx.paint_with_alpha(0.3)
+                # 2. Re-render the edit context and its children on top at
+                #    full alpha
+                self.edit_context.render(ctx)
+            else:
+                self.root.render(ctx)
+        finally:
+            self.cull_box = None
         ctx.restore()
 
         # After restoring the context, we are now in pure pixel space.
         # All overlays are drawn here so they are not affected by
         # view zoom/pan.
         self._render_overlays(ctx)
+
+    def _drawn_world_box(
+        self, ctx: cairo.Context
+    ) -> tuple[float, float, float, float]:
+        """
+        The world box (x1, y1, x2, y2) that ctx, under the view
+        transform, can draw into: its clip, widened by CULL_MARGIN_PX.
+        """
+        x1, y1, x2, y2 = ctx.clip_extents()
+        scale = self.view_transform.get_abs_scale()[0]
+        margin = self.CULL_MARGIN_PX / scale if scale > 1e-12 else 0.0
+        return x1 - margin, y1 - margin, x2 + margin, y2 + margin
 
     def _render_element_overlays(
         self, ctx: cairo.Context, elem: CanvasElement
