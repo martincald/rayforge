@@ -158,10 +158,14 @@ def read_scope(out: Path):
 
 
 # Runs in the scope, around the app: when it ends, for any reason (an
-# OOM kill too, with OOMPolicy=continue), writes the scope's memory.peak
-# and memory.events before the scope is gone.
+# OOM kill too, with OOMPolicy=continue; the runner's SIGTERM to the
+# process group at the end of a run, which the wrapper outlives), writes
+# the scope's memory.peak and memory.events before the scope is gone.
 SCOPE_WRAPPER = r"""
-"$@"; rc=$?
+"$@" & pid=$!
+trap 'kill -TERM $pid 2>/dev/null' TERM INT
+wait $pid; rc=$?
+while kill -0 $pid 2>/dev/null; do wait $pid; rc=$?; done
 cg=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)
 { echo "limit $(cat "$cg/memory.max")"; echo "peak $(cat "$cg/memory.peak")"
   cat "$cg/memory.events"; } > "$MONKEY_OUT/scope-memory.txt"
