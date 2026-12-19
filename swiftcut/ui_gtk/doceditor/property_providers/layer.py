@@ -107,6 +107,7 @@ class ChipChooser(LayerChooser):
         )
         self._signature: list[tuple] = []
         self._buttons: dict[str, Gtk.ToggleButton] = {}
+        self._checks: dict[str, Gtk.Image] = {}
 
     def update(self, layers, current):
         signature = [(la.uid, la.name, la.color, la.visible) for la in layers]
@@ -117,10 +118,15 @@ class ChipChooser(LayerChooser):
             button = self._buttons[layer.uid]
             is_current = layer.uid in current
             button.set_active(is_current)
+            if is_current:
+                button.add_css_class("accent")
+            else:
+                button.remove_css_class("accent")
+            self._checks[layer.uid].set_visible(is_current)
             button.set_tooltip_text(_tooltip(layer, is_current))
 
     def _rebuild(self, layers):
-        self._buttons = {}
+        self._buttons, self._checks = {}, {}
         while child := self.widget.get_first_child():
             self.widget.remove(child)
         for layer in layers:
@@ -128,9 +134,14 @@ class ChipChooser(LayerChooser):
             box = Gtk.Box(spacing=COMPACT_SPACE_CONTROL)
             box.append(layer_chip(layer))
             box.append(_layer_label(layer))
-            button.set_child(box)
             if not layer.visible:
                 button.add_css_class("dim-label")
+                box.append(get_icon("visibility-off-symbolic"))
+            check = get_icon("check-symbolic")
+            check.set_visible(False)
+            box.append(check)
+            self._checks[layer.uid] = check
+            button.set_child(box)
             button.connect("clicked", self._on_clicked, layer.uid)
             self.widget.append(button)
             self._buttons[layer.uid] = button
