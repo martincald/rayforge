@@ -8,6 +8,7 @@ import asyncio
 import logging
 import threading
 from collections.abc import Callable, Coroutine, Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
 from multiprocessing import get_context
 from multiprocessing.managers import DictProxy
 from typing import (
@@ -19,6 +20,7 @@ from typing import (
 from blinker import Signal
 
 from ..util import safety_net
+from ..util.memory import register_thread_pool
 from .context import ExecutionContext
 from .pool import WorkerPoolManager
 from .task import Task
@@ -53,11 +55,16 @@ class TaskManager:
         self._lock = threading.RLock()
         self.tasks_updated: Signal = Signal()
         self.loop: asyncio.AbstractEventLoop = asyncio.new_event_loop()
+        # The pool run_in_executor and to_thread use, asyncio's default
+        # made here so that recycle_threads can renew it.
+        self._executor = ThreadPoolExecutor(thread_name_prefix="asyncio")
+        self.loop.set_default_executor(self._executor)
         self._thread: threading.Thread = threading.Thread(
             target=self._run_event_loop, args=(self.loop,), daemon=True
         )
         self._main_thread_scheduler = main_thread_scheduler
         self._thread.start()
+        register_thread_pool(self.recycle_threads)
 
         # Multiprocessing pool is created lazily on first run_process call.
         # This avoids spawning worker processes at app startup.
@@ -316,6 +323,35 @@ class TaskManager:
                     loop.call_soon_threadsafe(h.cancel)
 
         return _CancelHandle()
+
+    def recycle_threads(self) -> Callable[[], None]:
+        """
+        Renews the pool run_in_executor uses, on the loop's thread
+        (where the pool is used): the old threads exit once their work
+        is done, and the allocator memory they keep with them (see
+        memory.recycle_thread_pools). Returns a function that waits,
+        up to 10 s, until they have exited.
+        """
+        swapped: Future[ThreadPoolExecutor] = Future()
+
+        def swap():
+            old = self._executor
+            self._executor = ThreadPoolExecutor(thread_name_prefix="asyncio")
+            self.loop.set_default_executor(self._executor)
+            old.shutdown(wait=False)
+            swapped.set_result(old)
+
+        if self._closed or not self.loop.is_running():
+            return lambda: None
+        self.loop.call_soon_threadsafe(swap)
+
+        def wait():
+            try:
+                swapped.result(timeout=10).shutdown(wait=True)
+            except TimeoutError:
+                pass
+
+        return wait
 
     async def run_in_executor(
         self, func: Callable[..., Any], *args: Any

@@ -142,3 +142,44 @@ def test_a_freed_large_block_goes_back_to_the_system():
     )
     kept_kb = int(proc.stdout.split()[-1])
     assert kept_kb < 4 * 1024, f"{kept_kb} kB of a freed 16 MB stayed"
+
+
+def test_after_a_document_the_worker_threads_are_renewed():
+    """
+    The threads that did a document's work exit after it is released
+    (with the allocator memory they keep), and the pools go on working
+    with new ones.
+    """
+    import asyncio
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from swiftcut.shared.tasker.manager import TaskManager
+
+    class Owner:
+        pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="owned")
+
+        def recycle(self):
+            old, self.pool = self.pool, ThreadPoolExecutor(max_workers=2)
+            old.shutdown(wait=False)
+            return lambda: old.shutdown(wait=True)
+
+    def run_in_threads(tm, owner):
+        async def work():
+            return await asyncio.to_thread(threading.current_thread)
+
+        on_loop = asyncio.run_coroutine_threadsafe(work(), tm.loop)
+        owned = owner.pool.submit(threading.current_thread)
+        return {on_loop.result(10), owned.result(10)}
+
+    tm = TaskManager(main_thread_scheduler=lambda f, *a, **kw: f(*a, **kw))
+    owner = Owner()
+    memory.register_thread_pool(owner.recycle)
+    try:
+        used = run_in_threads(tm, owner)
+        for wait in memory.recycle_thread_pools():
+            wait()
+        assert not any(t.is_alive() for t in used)
+        assert run_in_threads(tm, owner).isdisjoint(used)
+    finally:
+        tm.shutdown()

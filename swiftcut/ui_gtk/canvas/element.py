@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from concurrent.futures import Future, ThreadPoolExecutor
 from copy import deepcopy
 from typing import (
@@ -15,6 +15,7 @@ import numpy as np
 from gi.repository import GLib
 from raygeo.geo import Matrix
 
+from ...shared.util.memory import register_thread_pool
 from ..layout import HANDLE_HIT_SIZE
 from .hittest import check_pixel_hit
 from .region import ElementRegion, check_region_hit, get_region_rect
@@ -52,6 +53,20 @@ class CanvasElement:
     _executor = ThreadPoolExecutor(
         max_workers=max_workers, thread_name_prefix="CanvasElementWorker"
     )
+
+    @classmethod
+    def recycle_executor(cls) -> Callable[[], None]:
+        """
+        Renews the shared pool (memory.recycle_thread_pools): work
+        already given to the old one finishes, then its threads exit.
+        Returns a function that waits for them.
+        """
+        old = cls._executor
+        cls._executor = ThreadPoolExecutor(
+            max_workers=max_workers, thread_name_prefix="CanvasElementWorker"
+        )
+        old.shutdown(wait=False)
+        return lambda: old.shutdown(wait=True)
 
     def __init__(
         self,
@@ -1329,3 +1344,6 @@ class CanvasElement:
             print(f"{pad}  Children ({len(self.children)}):")
             for child in self.children:
                 child.dump(indent + 1)
+
+
+register_thread_pool(CanvasElement.recycle_executor)

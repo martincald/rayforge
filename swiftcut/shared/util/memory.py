@@ -9,6 +9,7 @@ import os
 import sys
 import threading
 import time
+import weakref
 from collections import deque
 from collections.abc import Callable, Iterator
 from typing import Any
@@ -100,18 +101,29 @@ def _find_trim() -> Callable[[], object] | None:
 _trim = _find_trim()
 
 
-def trim_allocator(wait: bool = False) -> None:
+def trim_allocator(
+    wait: bool = False, waits: list[Callable[[], None]] = ()
+) -> None:
     """
-    Returns the C allocator's free pages to the system. It runs in a
-    thread unless wait: it can take 100 ms on a heap a large document
-    left, and ctypes lets go of the GIL while it runs.
+    Returns the C allocator's free pages to the system, after calling
+    each of waits. It runs in a thread unless wait: it can take 100 ms
+    on a heap a large document left, and ctypes lets go of the GIL
+    while it runs.
     """
-    if _trim is None:
-        return
+
+    def run():
+        for w in waits:
+            try:
+                w()
+            except Exception:
+                logger.exception("Waiting before the trim failed")
+        if _trim is not None:
+            _trim()
+
     if wait:
-        _trim()
+        run()
         return
-    threading.Thread(target=_trim, name="trim-allocator", daemon=True).start()
+    threading.Thread(target=run, name="trim-allocator", daemon=True).start()
 
 
 #: Items taken apart between two looks at the clock.
@@ -210,22 +222,57 @@ def release_document(doc: Any) -> None:
 
 
 def _release_memory_step() -> Iterator[None]:
-    release_memory()
+    release_memory(waits=recycle_thread_pools())
     yield
+
+
+#: Each, called, replaces a thread pool with a new, empty one and
+#: returns a function that waits until the old pool's threads exit.
+#: Weak: a pool's owner may go (a task manager in the tests).
+_pool_recyclers: list[weakref.WeakMethod] = []
+
+
+def register_thread_pool(recycle: Callable[[], Callable[[], None]]) -> None:
+    """Lets recycle_thread_pools renew a pool: recycle is a method."""
+    _pool_recyclers.append(weakref.WeakMethod(recycle))  # type: ignore[arg-type]
+
+
+def recycle_thread_pools() -> list[Callable[[], None]]:
+    """
+    Renews the worker thread pools: the old threads exit once their
+    work is done. A thread that did a document's work keeps allocator
+    memory of it until it exits, as the blocks the main thread frees
+    later go back to the thread that allocated them (raygeo's mimalloc
+    heaps, glibc's thread arenas). Measured after the zoom sweep and
+    File > New at 3000 shapes: 52 MB of raygeo's memory and 50
+    threads. Returns what waits for the old threads.
+    """
+    waits = []
+    for ref in list(_pool_recyclers):
+        recycle = ref()
+        if recycle is None:
+            _pool_recyclers.remove(ref)
+            continue
+        try:
+            waits.append(recycle())
+        except Exception:
+            logger.exception("Recycling a thread pool failed")
+    return waits
 
 
 #: What the last release_memory found and took: for the benches.
 last_release: dict[str, float] = {}
 
 
-def release_memory() -> None:
+def release_memory(waits: list[Callable[[], None]] = ()) -> None:
     """
     After a document is dropped (File > New, Open): its objects hold
     one another in cycles, which only a full collection frees; then the
-    allocator gives the pages back.
+    allocator gives the pages back, once whatever waits returned (the
+    exit of recycled threads).
     """
     t = time.perf_counter()
     found = gc.collect()
     last_release.update(found=found, gc_ms=(time.perf_counter() - t) * 1000.0)
     logger.debug(f"Released {found} objects in {last_release['gc_ms']:.0f} ms")
-    trim_allocator()
+    trim_allocator(waits=list(waits))
