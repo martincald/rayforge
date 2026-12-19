@@ -27,6 +27,16 @@ def test_touch_keeps_an_entry_that_is_drawn():
     assert dropped == ["b"]
 
 
+def test_touch_many_keeps_the_entries_drawn_and_skips_unknown_keys():
+    budget = RenderBudget(limit_bytes=100)
+    dropped = []
+    for key in "abc":
+        budget.put(key, 30, _dropper(dropped, key))
+    budget.touch_many(["a", "gone", "b"])
+    budget.put("d", 30, _dropper(dropped, "d"))
+    assert dropped == ["c"]
+
+
 def test_the_entry_put_is_never_dropped_by_its_own_put():
     budget = RenderBudget(limit_bytes=100)
     dropped = []

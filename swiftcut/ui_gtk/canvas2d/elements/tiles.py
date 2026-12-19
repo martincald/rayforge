@@ -185,8 +185,11 @@ class TileLayer:
         epoch = canvas.render_epoch
         if epoch != self._touch_epoch:
             self._touch_epoch = epoch
-            for key, _rect, _tile, _scale in exact + parents:
-                budget.touch(("tile", self._uid, self._name, *key))
+            uid, name = self._uid, self._name
+            canvas.touched.extend(
+                ("tile", uid, name, *key)
+                for key, _rect, _tile, _scale in exact + parents
+            )
 
         local = ctx.get_matrix()
         ctx.save()

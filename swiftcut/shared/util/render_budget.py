@@ -21,7 +21,7 @@ set_limit), outside the lock; they must only let go of references.
 import logging
 import threading
 from collections import OrderedDict
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Iterable
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +85,14 @@ class RenderBudget:
         with self._lock:
             if key in self._entries:
                 self._entries.move_to_end(key)
+
+    def touch_many(self, keys: Iterable[Hashable]) -> None:
+        """Marks the entries of keys as just used, in that order."""
+        with self._lock:
+            entries = self._entries
+            for key in keys:
+                if key in entries:
+                    entries.move_to_end(key)
 
     def discard(self, key: Hashable) -> None:
         """The owner let go of key's entry itself: stop counting it."""

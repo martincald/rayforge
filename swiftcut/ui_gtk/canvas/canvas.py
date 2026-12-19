@@ -17,8 +17,8 @@ from gi.repository import Gdk, GLib, Graphene, Gtk
 from raygeo.geo import Matrix
 
 from ...core.bed_bounds import clamp_offset, inside
-from ...shared.util.render_budget import budget
 from ...doceditor.selection_rules import point_in_polygon
+from ...shared.util.render_budget import budget
 from ..layout import HANDLE_HIT_SIZE, ROTATION_ARC_RADIUS
 from ..shared.keyboard import (
     SNAP_OVERRIDE_MASK,
@@ -128,10 +128,17 @@ class Canvas(Gtk.DrawingArea):
         # While the elements are drawn: the world box the drawing can
         # reach (see draw_content); None otherwise.
         self.cull_box: tuple[float, float, float, float] | None = None
+        # With it, the smallest world span (width plus height of what an
+        # element draws) the view shows larger than the widget: anything
+        # smaller fits a buffer no larger than the view.
+        self.cull_span = 0.0
         # Bumped at most every TOUCH_PERIOD_S by a frame: drawn elements
         # mark their render cache entries as used once per epoch.
         self.render_epoch = 0
         self._render_epoch_at = 0.0
+        # The render budget keys the elements drawn in this frame marked
+        # as used; touched together (one lock) after the frame.
+        self.touched: list = []
         # The bytes of shape tiles the frame being drawn needs, and how
         # many levels coarser than the device's they are drawn (see
         # canvas2d.elements.tiles and _settle_tile_level).
@@ -448,7 +455,8 @@ class Canvas(Gtk.DrawingArea):
     #: tab handles) stays within them.
     CULL_MARGIN_PX = 24
     #: Seconds between two touches of a drawn element's render cache
-    #: entries: the least recently used order needs no finer grain.
+    #: entries (see touched): the least recently used order needs no
+    #: finer grain.
     TOUCH_PERIOD_S = 0.25
     #: Shares of the render budget the shape tiles of a whole frame may
     #: need before they are drawn a level coarser, and below which they
@@ -485,6 +493,12 @@ class Canvas(Gtk.DrawingArea):
         cairo_matrix = cairo.Matrix(*self.view_transform.for_cairo())
         ctx.transform(cairo_matrix)
         self.cull_box = self._drawn_world_box(ctx)
+        scale_x, scale_y = self.view_transform.get_abs_scale()
+        self.cull_span = (
+            min(self.get_width() / scale_x, self.get_height() / scale_y)
+            if scale_x > 1e-12 and scale_y > 1e-12
+            else 0.0
+        )
         now = time.monotonic()
         if now - self._render_epoch_at >= self.TOUCH_PERIOD_S:
             self._render_epoch_at = now
@@ -503,6 +517,9 @@ class Canvas(Gtk.DrawingArea):
                 self.root.render(ctx)
         finally:
             self.cull_box = None
+            if self.touched:
+                budget.touch_many(self.touched)
+                self.touched = []
         ctx.restore()
 
         # After restoring the context, we are now in pure pixel space.

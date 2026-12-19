@@ -226,8 +226,13 @@ class WorkPieceElement(CanvasElement):
         self._artifact_epoch = 0
         # The canvas render epoch the budget entries were last touched in.
         self._touch_epoch = -1
-        # (world transform, composite bbox, world box drawn) for culling.
+        # For culling: (world transform, composite bbox, world box drawn,
+        # its width plus height), and (composite bbox, local box drawn).
         self._cull_cache: tuple | None = None
+        self._local_box: tuple | None = None
+        # Whether the element may be drawn larger than a whole buffer
+        # (then it checks whether to draw tiles); set by render.
+        self._maybe_tiles = True
         # Zoomed in past a whole buffer, the base image and the ops are
         # drawn as tiles (see tiles.py), each layer's tiles made from
         # what the signature beside it names.
@@ -1445,41 +1450,48 @@ class WorkPieceElement(CanvasElement):
         """
         canvas = self.canvas
         box = canvas.cull_box if canvas is not None else None
-        if box is not None and not self._reaches(box):
-            return
+        if box is None:
+            self._maybe_tiles = True
+        else:
+            world = self.get_world_transform()
+            comp = self._composited_bbox_mm
+            cached = self._cull_cache
+            if (
+                cached is None
+                or cached[0] is not world
+                or cached[1] is not comp
+            ):
+                local = self._local_box
+                if local is None or local[0] is not comp:
+                    local = self._drawn_local_box(comp)
+                x0, y0, x1, y1 = local[1]
+                wx, wy, ww, wh = world.transform_rectangle(
+                    (x0, y0, x1 - x0, y1 - y0)
+                )
+                cached = (world, comp, (wx, wy, wx + ww, wy + wh), ww + wh)
+                self._cull_cache = cached
+            ex0, ey0, ex1, ey1 = cached[2]
+            if ex0 > box[2] or ex1 < box[0] or ey0 > box[3] or ey1 < box[1]:
+                return
+            # Smaller than the widget, whatever its rotation: no tiles.
+            self._maybe_tiles = cached[3] > canvas.cull_span
         super().render(ctx)
 
-    def _reaches(self, box: tuple[float, float, float, float]) -> bool:
-        """Whether the world box the element draws in meets box."""
-        world = self.get_world_transform()
-        comp = self._composited_bbox_mm
-        cached = self._cull_cache
-        if cached is None or cached[0] is not world or cached[1] is not comp:
-            x0, y0, x1, y1 = 0.0, 0.0, 1.0, 1.0
-            world_w, world_h = self._composited_wp_size_mm or (0.0, 0.0)
-            if comp is not None and world_w > 1e-9 and world_h > 1e-9:
-                cx, cy, cw, ch = comp
-                x0 = min(x0, cx / world_w)
-                y0 = min(y0, cy / world_h)
-                x1 = max(x1, (cx + cw) / world_w)
-                y1 = max(y1, (cy + ch) / world_h)
-            wx, wy, ww, wh = world.transform_rectangle(
-                (x0, y0, x1 - x0, y1 - y0)
-            )
-            cached = (world, comp, (wx, wy, wx + ww, wy + wh))
-            self._cull_cache = cached
-        ex0, ey0, ex1, ey1 = cached[2]
-        bx0, by0, bx1, by1 = box
-        return ex0 <= bx1 and ex1 >= bx0 and ey0 <= by1 and ey1 >= by0
-
-    def _touch_renders(self, epoch: int):
-        """Marks the budget entries drawn as used, once per epoch."""
-        if self._touch_epoch == epoch:
-            return
-        self._touch_epoch = epoch
-        uid = self.data.uid
-        budget.touch(("base", uid))
-        budget.touch(("comp", uid))
+    def _drawn_local_box(self, comp) -> tuple:
+        """
+        (comp, the local box (x0, y0, x1, y1) the element draws in: its
+        unit square and the ops composite comp around it), kept.
+        """
+        x0, y0, x1, y1 = 0.0, 0.0, 1.0, 1.0
+        world_w, world_h = self._composited_wp_size_mm or (0.0, 0.0)
+        if comp is not None and world_w > 1e-9 and world_h > 1e-9:
+            cx, cy, cw, ch = comp
+            x0 = min(x0, cx / world_w)
+            y0 = min(y0, cy / world_h)
+            x1 = max(x1, (cx + cw) / world_w)
+            y1 = max(y1, (cy + ch) / world_h)
+        self._local_box = (comp, (x0, y0, x1, y1))
+        return self._local_box
 
     def draw(self, ctx: cairo.Context):
         """Draws the element's content and ops overlays.
@@ -1514,8 +1526,10 @@ class WorkPieceElement(CanvasElement):
         if (
             self._base_image_visible
             and not provider_hidden
-            and (
-                worksurface is None or not self._draw_base_tiles(ctx, rebuild)
+            and not (
+                worksurface is not None
+                and self._maybe_tiles
+                and self._draw_base_tiles(ctx, rebuild)
             )
         ):
             # This handles the Y-flip for the base image and restores the
@@ -1525,7 +1539,11 @@ class WorkPieceElement(CanvasElement):
         # Draw Ops (hide during interaction)
         if not worksurface:
             return
-        self._touch_renders(worksurface.render_epoch)
+        if self._touch_epoch != worksurface.render_epoch:
+            # Its budget entries were used, as of this epoch.
+            self._touch_epoch = worksurface.render_epoch
+            uid = self.data.uid
+            worksurface.touched.extend((("base", uid), ("comp", uid)))
         self._draw_ops(ctx, rebuild=rebuild)
 
     def _draw_ops(self, ctx: cairo.Context, rebuild: bool = True):
@@ -1545,7 +1563,10 @@ class WorkPieceElement(CanvasElement):
             if self._composited_dirty and rebuild:
                 self._rebuild_composited_surface()
 
-            if not self._draw_ops_tiles(ctx, rebuild, layer.workflow):
+            if not (
+                self._maybe_tiles
+                and self._draw_ops_tiles(ctx, rebuild, layer.workflow)
+            ):
                 self._paint_composite(ctx)
 
     def _paint_composite(self, ctx: cairo.Context):
