@@ -77,6 +77,10 @@ FRAMES = int(os.environ.get("PERF_FRAMES", "60"))
 IDLE_S = float(os.environ.get("PERF_SCALING_IDLE_S", "10"))
 ONLY = {a for a in os.environ.get("PERF_ACTIONS", "").split(",") if a.strip()}
 TIMEOUT_S = float(os.environ.get("PERF_ACTION_TIMEOUT_S", "120"))
+#: The memory actions (zoom_sweep, file_new) run only with
+#: PERF_MEMORY=1 or when PERF_ACTIONS names them: in the default
+#: sequence they would raise every later action's resident set.
+MEMORY = os.environ.get("PERF_MEMORY") == "1"
 OUT = Path(os.environ["PERF_OUT"])
 _sd = os.environ.get("PERF_STALLDUMP")
 STALLDUMP_FILE = open(_sd, "a", encoding="utf-8") if _sd else None  # noqa: SIM115
@@ -669,6 +673,51 @@ def take_shots(directory):
     on_main(press_and_move)
     time.sleep(0.5)
     save_canvas_png(directory / "4_mid_drag.png")
+    on_main(lambda: surface.on_drag_end(gesture, 30.0, 12.0))
+    settle_quietly()
+    on_main(editor.history_manager.undo)
+    settle_quietly()
+
+    # At rest, zoomed 8x onto the shape nearest the middle of the view.
+    fit()
+    on_main(surface.unselect_all)
+
+    def zoom_on_middle():
+        cx, cy = surface.get_width() / 2.0, surface.get_height() / 2.0
+        surface._zoom_about_point_live(cx, cy, 8.0)
+
+    on_main(zoom_on_middle)
+    settle_quietly()
+    time.sleep(0.5)
+    save_canvas_png(directory / "5_zoom8.png")
+
+    # Mid-drag with everything selected, at fit.
+    fit()
+    on_main(surface.select_all)
+    settle_quietly()
+    gesture = mock_gesture(0, 0)
+
+    def press_all_and_move():
+        cx, cy = surface.get_width() / 2.0, surface.get_height() / 2.0
+        elems = [
+            e for e in surface.find_by_type(WorkPieceElement) if e.selected
+        ]
+        elem = min(
+            elems,
+            key=lambda e: (
+                (screen_center(e)[0] - cx) ** 2
+                + (screen_center(e)[1] - cy) ** 2
+            ),
+        )
+        x, y = screen_center(elem)
+        gesture.get_start_point.return_value = (True, x, y)
+        surface._drag_gesture = gesture
+        surface.on_button_press(gesture, 1, x, y)
+        surface.on_mouse_drag(gesture, 30.0, 12.0)
+
+    on_main(press_all_and_move)
+    time.sleep(0.5)
+    save_canvas_png(directory / "6_mid_drag_all.png")
 
 
 def profile_draws():
@@ -817,14 +866,17 @@ def frame_stats(d):
     }
 
 
-def action(name, fn, always=False):
+def action(name, fn, always=False, opt_in=False):
     """
     One measured action: fn() runs on this thread and does its own
     on_main calls; it returns extra fields, or None. Skipped when
-    $PERF_ACTIONS excludes it, unless `always` (the import).
+    $PERF_ACTIONS excludes it, unless `always` (the import); an
+    `opt_in` one runs only when named or with $PERF_MEMORY=1.
     """
     global dirty
     if ONLY and name not in ONLY and not always:
+        return
+    if opt_in and name not in ONLY and not MEMORY:
         return
     reset_peak()
     tree_peak = TreePeak()
@@ -1221,21 +1273,71 @@ def zoom_sweep():
                 )
         return out
 
+    def targets():
+        """Two shapes to centre on: the one nearest the bed's centre
+        and the first one (a corner of the grid)."""
+        wps = list(editor.doc.all_workpieces)
+        xs = [wp.pos[0] + wp.size[0] / 2 for wp in wps]
+        ys = [wp.pos[1] + wp.size[1] / 2 for wp in wps]
+        mx = (min(xs) + max(xs)) / 2
+        my = (min(ys) + max(ys)) / 2
+        near = min(
+            range(len(wps)),
+            key=lambda i: (xs[i] - mx) ** 2 + (ys[i] - my) ** 2,
+        )
+        return [(xs[near], ys[near]), (xs[0], ys[0])]
+
+    def center_on(pt):
+        cx, cy = surface.get_width() / 2.0, surface.get_height() / 2.0
+        for _ in range(6):
+            sx, sy = surface.view_transform.transform_point(pt)
+            dx, dy = sx - cx, sy - cy
+            if abs(dx) < 2 and abs(dy) < 2:
+                return
+            surface._pan_by_scroll_delta(dx, dy)
+            sx2, sy2 = surface.view_transform.transform_point(pt)
+            if (sx2 - cx) ** 2 + (sy2 - cy) ** 2 > dx * dx + dy * dy:
+                surface._pan_by_scroll_delta(-2 * dx, -2 * dy)
+
+    def visible_count():
+        w, h = surface.get_width(), surface.get_height()
+        count = 0
+        for elem in surface.find_by_type(WorkPieceElement):
+            m = surface.view_transform @ elem.get_world_transform()
+            x, y, ew, eh = m.transform_rectangle(
+                (0, 0, elem.width, elem.height)
+            )
+            if x < w and y < h and x + ew > 0 and y + eh > 0:
+                count += 1
+        return count
+
+    def visit(move):
+        on_main(move)
+        if wait_settled(timeout_s=60) is False:
+            raise TimeoutError("a zoom level never settled")
+        return on_main(visible_count)
+
     def run():
         on_main(surface.unselect_all)
         fit()
         levels = []
         zoom = 1.0
+        shapes = on_main(targets)
         while True:
             on_main(lambda z=zoom: surface.set_zoom(z))
             reached = on_main(lambda: surface.zoom_level)
-            for px, py in on_main(level_positions):
-                on_main(lambda x=px, y=py: surface.set_pan(x, y))
-                if wait_settled(timeout_s=60) is False:
-                    raise TimeoutError(f"zoom {reached:.2f} never settled")
+            seen = [
+                visit(lambda x=px, y=py: surface.set_pan(x, y))
+                for px, py in on_main(level_positions)
+            ]
+            on_shape = [visit(lambda p=pt: center_on(p)) for pt in shapes]
+            if min(on_shape) < 1:
+                raise RuntimeError(f"zoom {reached:.2f}: no shape in view")
             levels.append(
                 {
                     "zoom": reached,
+                    "visible_grid": seen,
+                    "visible_on_shape": on_shape,
                     "rss_mb": read_status("VmRSS:"),
                     "rss_tree_mb": rss_tree_mb(),
                 }
@@ -1243,7 +1345,7 @@ def zoom_sweep():
             if reached < zoom * 0.999:
                 break
             zoom = reached * 2.0
-        on_main(lambda: surface.set_pan(0.0, 0.0))
+        on_main(lambda: center_on(shapes[0]))
         settle_quietly()
         select_everything()
         mark = history_depth()
@@ -1748,7 +1850,7 @@ def main():
     fit()
     action("zoom", frames_of(gesture_zoom))
     fit()
-    action("zoom_sweep", zoom_sweep())
+    action("zoom_sweep", zoom_sweep(), opt_in=True)
     fit()
     action("rubber_band", rubber_band())
     deselect()
@@ -1802,7 +1904,7 @@ def main():
 
     select_everything()
     action("auto_layout", auto_layout())
-    action("file_new", file_new())
+    action("file_new", file_new(), opt_in=True)
 
 
 uiperf.run(main)
