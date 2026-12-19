@@ -210,6 +210,13 @@ def _assert_released(win, doc_ref, wp_refs, keys):
     assert doc_ref() is None, detail
     assert not alive, detail
     assert not keys & set(store._handles), "old artifacts in the store"
+    try:  # P1-A/B may replace the registry
+        from swiftcut.ui_gtk.canvas2d.ops_cache_registry import registry
+    except ImportError:
+        return
+    current = {wp.uid for wp in win.doc_editor.doc.all_workpieces}
+    stale = set(registry._wp_elements) - current
+    assert not stale, f"{len(stale)} old elements in the ops-cache registry"
 
 
 @pytest.mark.ui
