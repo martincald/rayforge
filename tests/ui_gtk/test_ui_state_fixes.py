@@ -10,6 +10,7 @@ import sys
 import time
 from unittest.mock import patch
 
+import cairo
 import pytest
 
 if sys.platform.startswith("linux"):
@@ -29,6 +30,7 @@ from raygeo.geo import Geometry
 
 from swiftcut.core.layer import Layer
 from swiftcut.core.workpiece import WorkPiece
+from swiftcut.ui_gtk.canvas import canvas as canvas_module
 from swiftcut.ui_gtk.mainwindow import MainWindow
 
 pytestmark = pytest.mark.ui
@@ -163,3 +165,38 @@ def test_a_whole_group_is_titled_group_not_multiple_items(win):
         win.item_props_widget._main_expander.title_label.get_text()
         == "Multiple Items"
     )
+
+
+def _selection_drawings(win) -> list[str]:
+    """What the canvas draws of a selection now: frames and handles."""
+    drawn = []
+    target = cairo.ImageSurface(cairo.FORMAT_ARGB32, 64, 64)
+    with (
+        patch.object(
+            canvas_module,
+            "render_selection_frame",
+            side_effect=lambda *a, **k: drawn.append("frame"),
+        ),
+        patch.object(
+            canvas_module,
+            "render_selection_handles",
+            side_effect=lambda *a, **k: drawn.append("handles"),
+        ),
+    ):
+        win.surface._render_overlays(cairo.Context(target))
+    return drawn
+
+
+def test_new_project_leaves_no_selection_frame_behind(win):
+    """The frame around several selected shapes went with them."""
+    doc = win.doc_editor.doc
+    wps = [_square(win, doc.active_layer, (10 + 30 * i, 10)) for i in range(3)]
+    win.surface.select_items(wps)
+    _iterate()
+    assert "handles" in _selection_drawings(win)
+
+    win.project_cmd._do_create_new_project()
+    _iterate()
+
+    assert _selection_drawings(win) == []
+

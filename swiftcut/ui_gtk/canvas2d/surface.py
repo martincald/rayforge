@@ -501,6 +501,11 @@ class WorkSurface(WorldSurface):
     def _on_document_changed(self, sender, **kwargs):
         """Reconnect all doc signals when a new doc is loaded."""
         self._editing_group = None
+        # Nothing of the old document stays selected, nor the frame of
+        # several selected items, whether its elements are gone yet or
+        # not.
+        self.root.unselect_all()
+        self._finalize_selection_state()
         self._disconnect_doc_signals()
         self._connect_doc_signals()
         self._update_pipeline_view_context()
