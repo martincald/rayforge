@@ -39,7 +39,7 @@ QUIT = bool(os.environ.get("MONKEY_QUIT"))
 #: shapes, big groups ungrouped), on documents of up to 3000 shapes.
 PROFILE = os.environ.get("MONKEY_PROFILE", "")
 MAX_ITEMS = int(
-    os.environ.get("MONKEY_MAX_ITEMS", "3000" if PROFILE == "zoom" else "150")
+    os.environ.get("MONKEY_MAX_ITEMS", "4000" if PROFILE == "zoom" else "150")
 )
 STEP_TIMEOUT = float(os.environ.get("MONKEY_STEP_TIMEOUT", "10"))
 REPLAY = os.environ.get("MONKEY_REPLAY")
@@ -637,21 +637,69 @@ def a_import_bulk(r):
     path = FILES / f"bulk-{n}.dxf"
     if not path.exists():
         scaling_fixture.make_dxf(path, n)
+    bulk.update(n=n, before=len(editor.doc.all_workpieces))
     editor.file.load_file_from_path(
         path, mimetypes.guess_type(path)[0], PassthroughSpec(), None, True
     )
 
 
+#: The import_bulk in flight: run_step waits for it to land.
+bulk = {}
+
+
+def settle_bulk(timeout=120.0):
+    """Until the bulk import's shapes are in the document (or it gave
+    up): a later action would cancel it or clear the document first."""
+    from swiftcut.shared.tasker import task_mgr
+
+    want = bulk.pop("before", 0) + bulk.pop("n", 0)
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        time.sleep(0.25)
+        on_main(_scale_to_fit)
+        count, busy = on_main(
+            lambda: (len(editor.doc.all_workpieces), task_mgr.has_tasks())
+        )
+        if count >= want or not busy:
+            return count
+    return -1
+
+
+def _scale_to_fit():
+    """
+    The bench's DXF is larger than the test machine's bed: the import
+    asks "Larger Than the Bed" in an Adw.AlertDialog, a sheet inside
+    the window that dialogs() (top-level windows) does not list, and
+    waits for the answer. Scale to fit, as the default response does.
+    """
+    from gi.repository import Adw
+
+    d = win.get_visible_dialog()
+    if isinstance(d, Adw.AlertDialog) and d.has_response("scale"):
+        d.emit("response", "scale")
+        d.force_close()
+
+
 def a_ungroup_big(r):
-    """Everything grouped into one group, then the big group dissolved."""
+    """
+    The user's Group, Combine and Ungroup over the whole document,
+    through the actions (up to 500 items selected): grouped, then
+    ungrouped; or combined into one shape of many paths (a task); or
+    ungrouped, which splits such a shape back into hundreds of pieces
+    (what seed 44 hung in).
+    """
     items = []
     for layer in editor.doc.layers:
         items += list(layer.get_content_items())
-    if len(items) < 2:
+    if not items:
         return
-    group = editor.group.group_items(items)
-    if group is not None and r.random() < 0.8:
-        editor.group.ungroup_groups([group])
+    surface.select_items(items[:500])
+    mode = r.random()
+    if mode < 0.45:
+        return "group:" + gio_action("group") + "," + gio_action("ungroup")
+    if mode < 0.7:
+        return "combine:" + gio_action("combine")
+    return "ungroup:" + gio_action("ungroup")
 
 
 def a_move_layer_param(r):
@@ -924,6 +972,8 @@ def run_step(step, name):
         if on_main(lambda: len(editor.doc.all_workpieces)) > MAX_ITEMS:
             on_main(editor.edit.clear_all_items)
         on_main(fn, r)
+        if bulk:
+            say(f"  bulk import: {settle_bulk()} shapes")
     except BaseException:  # noqa: BLE001
         finding("exception", traceback.format_exc())
     if os.environ.get("MONKEY_TRIM") and step % 100 == 99:

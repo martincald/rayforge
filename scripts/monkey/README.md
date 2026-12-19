@@ -62,14 +62,19 @@ the same options (`replay <out>` does it from a run's `result.json`).
 
 Zoom-heavy seeds (`--profile zoom`): **61-65**. The profile weighs
 `zoom_deep` (to the deepest zoom on a shape, then pans), `zoom_pan`,
-`import_bulk` (the many-shapes bench's DXF, 300, 1000 or 3000 shapes) and
-`ungroup_big` (everything grouped, then the group dissolved) up, and lets
-a document grow to 3000 shapes (`MONKEY_MAX_ITEMS`) before it is
-cleared. Outside the profile the three new actions have weight 0, so
+`import_bulk` and `ungroup_big` up, and lets a document grow to 4000
+shapes (`MONKEY_MAX_ITEMS`) before it is cleared. `import_bulk` imports
+the many-shapes bench's DXF (300, 1000 or 3000 shapes), answers "Larger
+Than the Bed" with Scale to fit, and waits until the shapes are in the
+document. `ungroup_big` selects up to 500 items and runs the user's
+actions: Group then Ungroup, Combine (one shape of many paths), or
+Ungroup (which splits such a shape into hundreds of pieces, what seed 44
+hung in). Outside the profile the three new actions have weight 0, so
 the saved seeds choose the same actions as before they were added.
 
 The final campaign, at least 50,000 steps under 4 GB, three seeds at a
-time (about 5,000 steps each over 11 seeds, then the zoom seeds):
+time (3000 steps each for 14 seeds, 600 for the quit seeds, 2500 for
+the zoom seeds):
 
     export PIXI_NO_TELEMETRY=1 MONKEY_PYTHON=$PWD/.pixi/envs/default/bin/python
     pixi run python scripts/monkey/run --memory-max 4G --jobs 3 \

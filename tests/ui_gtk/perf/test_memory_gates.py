@@ -105,13 +105,19 @@ def _run(n, tmp_path):
     run = None
     if out.exists():
         run = json.loads(out.read_text())["by_n"][str(n)]["runs"][0]
-    if scope.get("oom_kill") or run is None or run.get("in_progress"):
-        doing = (run or {}).get("in_progress", {}).get("action", "?")
+    doing = (run or {}).get("in_progress", {}).get("action", "?")
+    if scope.get("oom_kill"):
         pytest.fail(
             f"N={n}: killed by the memory scope during {doing} "
             f"(MemoryMax={cap_mb} MB, gate {gate_mb} MB; scope peak "
-            f"{scope.get('peak', 0) >> 20} MB, {scope.get('oom_kill', 0)} "
-            f"OOM kill(s)): the app went past {cap_mb} MB.\n{tail}"
+            f"{scope.get('peak', 0) >> 20} MB, {scope['oom_kill']} OOM "
+            f"kill(s)): the app went past {cap_mb} MB.\n{tail}"
+        )
+    if run is None or run.get("in_progress"):
+        pytest.fail(
+            f"N={n}: no result, or {doing} never finished, without an "
+            f"OOM kill (exit {proc.returncode}; scope peak "
+            f"{scope.get('peak', 0) >> 20} MB).\n{tail}"
         )
     assert proc.returncode == 0, tail
     return run
