@@ -124,7 +124,7 @@ class JobHistoryWindow(PatchedDialogWindow):
         title.add_css_class("sc-title")
         info.append(title)
         facts = [
-            entry.date.astimezone().strftime("%Y-%m-%d %H:%M"),
+            entry.date.astimezone().strftime("%Y-%m-%d %H:%M:%S"),
             format_clock(entry.duration_s),
             entry.machine,
         ]
@@ -147,10 +147,16 @@ class JobHistoryWindow(PatchedDialogWindow):
             orientation=Gtk.Orientation.VERTICAL, spacing=SPACE_CONTROL
         )
         buttons.set_valign(Gtk.Align.CENTER)
-        load = Gtk.Button(label=_("Load"))
+        load = Gtk.Button(label=_("Open Copy"))
+        load.set_tooltip_text(
+            _("Replace the current project with a copy of this job's project")
+        )
         load.connect("clicked", self._on_load_clicked, entry)
         buttons.append(load)
         run_again = Gtk.Button(label=_("Run Again"))
+        run_again.set_tooltip_text(
+            _("Open a copy of this job's project and start it now")
+        )
         run_again.connect("clicked", self._on_run_again_clicked, entry)
         buttons.append(run_again)
         self._run_buttons.append((entry, run_again))
@@ -211,7 +217,7 @@ class JobHistoryWindow(PatchedDialogWindow):
             then()
 
         self._win.project_cmd.load_project_copy(
-            entry.project_path, then=loaded
+            entry.project_path, then=loaded, document=entry.document
         )
 
     def _on_load_clicked(self, button, entry: JobHistoryEntry):

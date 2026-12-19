@@ -25,16 +25,20 @@ class ProjectCmd:
         self._win = win
         self._editor = editor
 
-    def show_unsaved_changes_dialog(self, callback: Callable[[str], None]):
+    def show_unsaved_changes_dialog(
+        self, callback: Callable[[str], None], body: str | None = None
+    ):
         """
         Shows a dialog asking the user what to do with unsaved changes.
         The callback will be called with the response: 'save', 'discard',
-        or 'cancel'.
+        or 'cancel'. body replaces the usual question when what is about
+        to replace the project needs naming.
         """
         dialog = Adw.MessageDialog(
             transient_for=self._win,
             heading=_("Unsaved Changes"),
-            body=_(
+            body=body
+            or _(
                 "The current project has unsaved changes. "
                 "Do you want to save them?"
             ),
@@ -193,13 +197,17 @@ class ProjectCmd:
             context.config.set_last_opened_project(file_path)
 
     def load_project_copy(
-        self, file_path: Path, then: Callable[[], None] | None = None
+        self,
+        file_path: Path,
+        then: Callable[[], None] | None = None,
+        document: str | None = None,
     ):
         """
         Loads a project as an untitled, unchanged document, after the
         unsaved-changes prompt; job history's Load. Recent files and
         the last opened project are left alone, and then runs once the
-        copy is loaded.
+        copy is loaded. document names the job in the unsaved-changes
+        prompt.
         """
         if self._editor.is_saved:
             self._load_project_copy(file_path, then)
@@ -214,7 +222,14 @@ class ProjectCmd:
                     return
             self._load_project_copy(file_path, then)
 
-        self.show_unsaved_changes_dialog(on_response)
+        body = None
+        if document:
+            body = _(
+                'The job "{document}" from the job history will replace '
+                "the current project, which has unsaved changes. "
+                "Do you want to save them?"
+            ).format(document=document)
+        self.show_unsaved_changes_dialog(on_response, body=body)
 
     def _load_project_copy(
         self, file_path: Path, then: Callable[[], None] | None
