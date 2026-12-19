@@ -26,8 +26,14 @@ if TYPE_CHECKING:
 
 
 logger = logging.getLogger(__name__)
-# Reserve 2 threads for UI responsiveness
-max_workers = max(1, (os.cpu_count() or 1) - 2)
+# Two render threads at most. A render is mostly Python (the pyvips calls
+# and the cairo setup around them), so more threads add no speed: they
+# only queue for the GIL with the main thread, which gives it up in every
+# cairo call of a frame. On a 24-thread machine (22 threads) the longest
+# main-loop stall at 1000 shapes was 347 ms for an undo, 291 ms for an
+# array, 267 ms for a zoom sweep; with 2: 101, 140 and 65 ms, and the
+# renders settle no later (scripts/perf/scaling.py, two runs each).
+max_workers = max(1, min(2, (os.cpu_count() or 1) - 2))
 # Define a maximum dimension for our rendering buffers to prevent cairo errors.
 MAX_BUFFER_DIM = 8192
 # An axis whose on-screen extent is smaller than this many pixels is treated
