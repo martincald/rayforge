@@ -1609,3 +1609,28 @@ def test_a_view_is_rendered_again_after_a_failed_render(
     finished.assert_not_called()
     view_manager.ensure_view(wp_uid, step_uid)
     assert run_thread.call_count == 3
+
+
+def test_a_queued_render_of_a_removed_view_is_not_run(
+    view_manager, mock_store, source_handle, context
+):
+    """
+    Earlier Codex item (c): a render queued behind the slot limit whose
+    view was removed meanwhile (deleted, File > New) is skipped when the
+    queue drains, not rendered for nobody.
+    """
+    sem = view_manager._render_semaphore
+    while sem.acquire(blocking=False):
+        pass
+    wp_uid, step_uid = str(uuid.uuid4()), str(uuid.uuid4())
+    setup_view_manager_with_source(
+        view_manager, wp_uid, source_handle, context, step_uid
+    )
+    view_manager.request_view_render(wp_uid, step_uid)
+    assert len(view_manager._pending_render_queue) == 1
+    view_manager._remove_view_entry((wp_uid, step_uid))
+    for _ in range(MAX_CONCURRENT_VIEW_RENDERS):
+        sem.release()
+    view_manager._drain_pending_render_queue()
+    view_manager._task_manager.run_thread.assert_not_called()
+    assert view_manager._pending_render_queue == []
