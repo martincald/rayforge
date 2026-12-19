@@ -6,6 +6,8 @@ on:
     tags:
       - "*.*.*"
       - "*.*"
+      # SwiftCut's v* release tags build in release-pkg.yml.
+      - "!v*"
     # Trigger on pushes to the main branch to update existing docs
     branches:
       - main
