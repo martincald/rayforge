@@ -1400,6 +1400,10 @@ class WorkPieceElement(CanvasElement):
         """
         logger.debug(f"Clearing ops surface for step '{step_uid}'")
         self._remove_ops_surface(step_uid)
+        # Its artifact too, here and in the model's cache (a copy of
+        # it once hydrated): kept, it stayed resident for good.
+        self._artifact_cache.pop(step_uid, None)
+        self.data._view_cache.get("artifact_cache", {}).pop(step_uid, None)
         self._composited_dirty = True
         if self.canvas:
             self.canvas.queue_draw()
