@@ -235,3 +235,33 @@ def test_the_pieces_of_a_split_shape_keep_the_tabs(bench, how):
     assert len(pieces) == 2
     assert [len(piece.tabs) for piece in pieces] == [1, 1]
     assert np.allclose(places(pieces), before)
+
+
+@pytest.mark.parametrize("tabbed", ["left", "right"])
+def test_a_tab_on_a_shared_edge_stays_with_its_own_outline(bench, tabbed):
+    """Two plates side by side, drawn both up along the edge they share.
+    The one with the tab has to stay held once they are apart."""
+    editor, machine, layer = bench
+    left = ((0.5, 0.0), (0.5, 1.0), (0.0, 1.0), (0.0, 0.0))
+    right = ((0.5, 0.0), (0.5, 1.0), (1.0, 1.0), (1.0, 0.0))
+    pair = add_shape(
+        layer, "pair", place(100, 100, 100, 100), polygons(left, right)
+    )
+    edge = {"left": 1, "right": 6}[tabbed]
+    pair.tabs = [Tab(width=WIDTH, segment_index=edge, pos=0.5)]
+
+    pieces = editor.group.ungroup_items([pair])
+
+    assert len(pieces) == 2
+    held = {}
+    for name, piece in zip(("left", "right"), sorted(pieces, key=_left_edge)):
+        layer.set_children([layer.workflow, piece])
+        held[name] = 2 * (50 + 100) - burnt_length(
+            job_bytes(editor.doc, machine)
+        )
+    expected = {"left": 0.0, "right": 0.0} | {tabbed: WIDTH}
+    assert held == pytest.approx(expected, abs=0.2)
+
+
+def _left_edge(shape) -> float:
+    return shape.pos[0]

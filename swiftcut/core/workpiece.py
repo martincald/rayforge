@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import math
 import warnings
+from collections import defaultdict
 from collections.abc import Generator
 from copy import deepcopy
 from dataclasses import asdict, replace
@@ -1693,34 +1694,50 @@ class WorkPiece(DocItem):
     ) -> dict[int, list[Tab]]:
         """
         This workpiece's tabs, by the number of the fragment that has
-        their segment, and renumbered to it.
+        their contour, and renumbered to it. Contours are matched whole:
+        outlines side by side can have a line in common.
         """
         boundaries = self.boundaries
         if not self._tabs or boundaries is None:
             return {}
 
-        def place(geometry: Geometry, index: int) -> tuple | None:
-            """Where a segment runs: its start, middle and end."""
-            points = [geometry.get_point_at(index, t) for t in (0, 0.5, 1)]
-            if any(p is None for p in points):
-                return None
-            return tuple(round(c, 9) for p in points if p for c in p[:2])
+        def places(contour: Geometry) -> tuple:
+            """Where each segment runs: its start, middle and end."""
+            points = (
+                contour.get_point_at(index, t)
+                for index in range(len(contour))
+                for t in (0, 0.5, 1)
+            )
+            return tuple(
+                p and (round(p[0], 9), round(p[1], 9)) for p in points
+            )
 
-        found: dict[tuple, tuple[int, int]] = {}
+        # Each contour's fragment and its first segment's number there.
+        # Of two contours that are the same, the first is used first.
+        found: defaultdict[tuple, list[tuple[int, int]]] = defaultdict(list)
         for number, fragment in enumerate(fragments):
-            for index in range(len(fragment)):
-                at = place(fragment, index)
-                if at is not None:
-                    found.setdefault(at, (number, index))
+            start = 0
+            for contour in fragment.split_into_contours():
+                found[places(contour)].append((number, start))
+                start += len(contour)
 
         result: dict[int, list[Tab]] = {}
-        for tab in self._tabs:
-            at = place(boundaries, tab.segment_index)
-            if at in found:
-                number, index = found[at]
-                result.setdefault(number, []).append(
-                    replace(tab, segment_index=index)
-                )
+        start = 0
+        for contour in boundaries.split_into_contours():
+            end = start + len(contour)
+            matches = found.get(places(contour))
+            if matches:
+                number, first = matches.pop(0)
+                tabs = [
+                    replace(
+                        tab, segment_index=tab.segment_index - start + first
+                    )
+                    for tab in self._tabs
+                    if start <= tab.segment_index < end
+                ]
+                if tabs:
+                    result.setdefault(number, []).extend(tabs)
+            start = end
         return result
 
     def _path_fills_index(self) -> ContourIndex | None:
