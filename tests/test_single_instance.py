@@ -6,9 +6,18 @@ ever created here, per the guard's own design goal of detecting a
 duplicate launch before any GTK object exists.
 """
 
+import errno
+import os
+import signal
 import socket
+import subprocess
+import sys
+import tempfile
 import threading
 
+import pytest
+
+from swiftcut import single_instance
 from swiftcut.single_instance import SingleInstanceGuard
 
 
@@ -60,3 +69,185 @@ def test_notify_primary_does_not_raise_when_nothing_is_listening():
     port = _free_port()
     guard = SingleInstanceGuard(port=port)
     guard.notify_primary()
+
+
+@pytest.fixture
+def held_port():
+    """
+    A port somebody else has. Give it what that program does with a
+    connection; without, it never answers.
+    """
+    listener = socket.create_server(("127.0.0.1", 0))
+
+    def serve(handle):
+        def run():
+            while True:
+                try:
+                    conn, _address = listener.accept()
+                except OSError:
+                    return
+                with conn:
+                    handle(conn)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    yield listener.getsockname()[1], serve
+    listener.close()
+
+
+def _close(*guards):
+    for guard in guards:
+        guard._release_lock()
+        if guard._sock is not None:
+            guard._sock.close()
+
+
+def _answer(text):
+    def handle(conn):
+        conn.recv(64)
+        conn.sendall(text)
+
+    return handle
+
+
+@pytest.mark.parametrize(
+    "handle",
+    [
+        None,
+        _answer(b"swiftcut somebody-else"),
+        _answer(b"HTTP/1.1 400 Bad Request"),
+    ],
+    ids=["silent", "another user's SwiftCut", "another program"],
+)
+def test_a_port_somebody_else_has_does_not_stop_swiftcut(
+    held_port, monkeypatch, handle
+):
+    monkeypatch.setattr(single_instance, "_ANSWER_TIMEOUT_S", 0.2)
+    port, serve = held_port
+    if handle is not None:
+        serve(handle)
+    first = SingleInstanceGuard(port)
+    second = SingleInstanceGuard(port)
+    presented = threading.Event()
+    try:
+        assert first.acquire() is True
+        first.listen(presented.set)
+
+        # This user's own second launch still finds the first.
+        assert second.acquire() is False
+        second.notify_primary()
+        assert presented.wait(2)
+    finally:
+        _close(first, second)
+
+
+def test_a_swiftcut_from_before_the_lock_file_is_still_found(held_port):
+    """It has the port, no lock, and closes without an answer."""
+    port, serve = held_port
+    heard = []
+    serve(lambda conn: heard.append(conn.recv(64)))
+    guard = SingleInstanceGuard(port)
+
+    assert guard.acquire() is False
+    guard.notify_primary()
+
+    assert guard._lock_fd is None
+    assert heard[0] == b"who"
+
+
+def test_this_users_swiftcut_is_found_without_its_lock_file(
+    monkeypatch, tmp_path
+):
+    """Its folder was cleaned, or the two were started with another
+    folder for temporary files each."""
+    port = _free_port()
+    first = SingleInstanceGuard(port)
+    presented = threading.Event()
+    try:
+        assert first.acquire() is True
+        first.listen(presented.set)
+        monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path))
+
+        assert SingleInstanceGuard(port).acquire() is False
+
+        # Being asked is not being opened a second time.
+        assert not presented.wait(0.2)
+    finally:
+        _close(first)
+
+
+def test_without_a_lock_file_the_port_decides(
+    held_port, monkeypatch, tmp_path
+):
+    """As before there was one: a second SwiftCut never opens."""
+    missing = tmp_path / "missing"
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(missing))
+    port, _serve = held_port
+    guard = SingleInstanceGuard(_free_port())
+    try:
+        assert guard.acquire() is True
+        assert SingleInstanceGuard(port).acquire() is False
+    finally:
+        _close(guard)
+
+
+def test_a_failed_connection_does_not_end_the_guard(monkeypatch):
+    """The lock must not be given back while the window is open."""
+    port = _free_port()
+    first = SingleInstanceGuard(port)
+    second = SingleInstanceGuard(port)
+    assert first.acquire() is True
+    listener = first._sock
+    assert listener is not None
+
+    class _Flaky:
+        failures = 1
+
+        def accept(self):
+            if self.failures:
+                self.failures -= 1
+                raise OSError(errno.EMFILE, "Too many open files")
+            return listener.accept()
+
+    first._sock = _Flaky()  # type: ignore[assignment]
+    presented = threading.Event()
+    first.listen(presented.set)
+    first._sock = listener
+    try:
+        assert second.acquire() is False
+        second.notify_primary()
+        assert presented.wait(2)
+    finally:
+        _close(first, second)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="ends it by a signal")
+def test_a_killed_swiftcut_leaves_nothing_that_stops_the_next():
+    """Not even with a child process of its own still running."""
+    port = _free_port()
+    child = "import time; time.sleep(60)"
+    code = f"""
+import subprocess, sys, time
+from swiftcut.single_instance import SingleInstanceGuard
+guard = SingleInstanceGuard({port})
+assert guard.acquire()
+print(subprocess.Popen([sys.executable, "-c", {child!r}]).pid, flush=True)
+time.sleep(60)
+"""
+    running = subprocess.Popen(
+        [sys.executable, "-c", code], stdout=subprocess.PIPE, text=True
+    )
+    assert running.stdout is not None
+    worker = int(running.stdout.readline())
+    guard = SingleInstanceGuard(port)
+    try:
+        assert SingleInstanceGuard(port).acquire() is False
+        running.kill()
+        running.wait(10)
+
+        assert guard.acquire() is True
+    finally:
+        running.kill()
+        running.stdout.close()
+        os.kill(worker, signal.SIGKILL)
+        _close(guard)

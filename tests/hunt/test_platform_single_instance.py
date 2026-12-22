@@ -13,18 +13,7 @@ def port():
         return free.getsockname()[1]
 
 
-@pytest.mark.parametrize(
-    "opened_twice",
-    [
-        False,
-        pytest.param(
-            True,
-            marks=pytest.mark.xfail(
-                strict=True, reason="the closed connection holds the port"
-            ),
-        ),
-    ],
-)
+@pytest.mark.parametrize("opened_twice", [False, True])
 def test_swiftcut_opens_again_once_it_was_closed(port, opened_twice):
     """The student may have opened it twice before closing the window.
 

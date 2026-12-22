@@ -102,7 +102,6 @@ def test_the_window_opens_when_a_folder_cannot_be_written(
         locked.chmod(0o700)
 
 
-@pytest.mark.xfail(strict=True, reason="whoever has the port is SwiftCut")
 def test_the_window_opens_when_someone_else_has_the_port(start):
     """Another program, or the SwiftCut of another user of this Mac who
     is still logged in: neither can show this student a window."""
