@@ -109,3 +109,42 @@ def test_a_card_under_the_pointer_does_not_slide_away(tab, monkeypatch):
     _settle()
 
     assert tab.scrolled.get_hadjustment().get_value() == before
+
+
+def _labels(widget):
+    if isinstance(widget, Gtk.Label):
+        yield widget
+    child = widget.get_first_child()
+    while child is not None:
+        yield from _labels(child)
+        child = child.get_next_sibling()
+
+
+def test_the_material_list_shows_every_name_whole(tab, monkeypatch):
+    editor = tab.editor
+    monkeypatch.setattr(
+        type(editor.context.recipe_mgr),
+        "material_choices",
+        lambda _self, _machine: [("mdf", 3.0), ("mdf", 6.0)],
+    )
+    picker = tab._columns[0].material_picker
+    picker.sync()
+    names = [
+        picker.get_model().get_string(i)
+        for i in range(picker.get_model().get_n_items())
+    ]
+    assert "Medium-Density" in names[1]
+
+    picker.activate()
+    _settle()
+
+    popover = picker.get_last_child()
+    assert isinstance(popover, Gtk.Popover)
+    listed = [
+        label
+        for label in _labels(popover)
+        if label.get_ancestor(Gtk.ListView) is not None
+    ]
+    assert [label.get_text() for label in listed] == names
+    assert not any(label.get_layout().is_ellipsized() for label in listed)
+    assert picker.get_tooltip_text() == "Material: Manual"
