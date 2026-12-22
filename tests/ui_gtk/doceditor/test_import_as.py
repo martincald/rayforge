@@ -585,6 +585,18 @@ class TestLayerOperations:
     file's layers stay layers.
     """
 
+    def test_every_operation_is_as_wide_as_the_widest(self, open_dialog):
+        """So "Cut" and "No operation" start at one edge."""
+        dialog, _responses = open_dialog(NAMED, SvgImporter)
+
+        rows = dialog._operation_rows.values()
+        assert len({_choices(d)[d.get_selected()] for _r, d, *_ in rows}) > 2
+        widths = {
+            dropdown.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
+            for _row, dropdown, *_ in rows
+        }
+        assert len(widths) == 1
+
     def test_rows_show_what_each_name_gives(self, open_dialog, lab_recipes):
         dialog, responses = open_dialog(NAMED, SvgImporter)
 
