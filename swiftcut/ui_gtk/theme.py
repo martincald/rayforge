@@ -42,6 +42,7 @@ _LIGHT_TOKENS = """
 @define-color sc_hairline_soft rgba(0, 0, 0, 0.08);
 @define-color sc_fg #1D1D1F;
 @define-color sc_fg_dim rgba(60, 60, 67, 0.6);
+@define-color sc_fg_disabled rgba(29, 29, 31, 0.55);
 @define-color sc_accent_text #0B3BD1;
 @define-color sc_accent_soft rgba(47, 123, 255, 0.14);
 @define-color sc_fill_subtle rgba(0, 0, 0, 0.03);
@@ -65,6 +66,7 @@ _DARK_TOKENS = """
 @define-color sc_hairline_soft rgba(255, 255, 255, 0.10);
 @define-color sc_fg #F5F5F7;
 @define-color sc_fg_dim rgba(235, 235, 245, 0.6);
+@define-color sc_fg_disabled rgba(245, 245, 247, 0.45);
 @define-color sc_accent_text #7CBEFF;
 @define-color sc_accent_soft rgba(47, 123, 255, 0.28);
 @define-color sc_fill_subtle rgba(255, 255, 255, 0.035);
@@ -198,18 +200,6 @@ _RULES = stylesheet("""
     background-color: @sc_button_hover;
 }
 
-/* Without the .sc-split arms here, a disabled split button keeps
-   libadwaita's insensitive grey fill while every disabled button
-   beside it fades - which is what made undo, redo, align and tabs
-   read as a different family of button in an empty document. */
-.sc-toolbar > button:disabled,
-.sc-toolbar > togglebutton:disabled,
-.sc-split > button:disabled,
-.sc-split > menubutton > button:disabled,
-.sc-jog button:disabled {
-    opacity: 0.4;
-}
-
 /* Blue is selection, focus and the one primary action. */
 .sc-toolbar > togglebutton:checked,
 .sc-jog togglebutton:checked {
@@ -232,6 +222,38 @@ _RULES = stylesheet("""
     background-color: @sc_button_bg;
     border-color: @sc_bezel;
     color: @sc_danger;
+}
+
+/* A disabled button keeps its edge and its place, loses its raised
+   fill, and draws its glyph and caption in one ink at 3:1 or better:
+   with no laser connected this is most of the machine panel, and a
+   student has to be able to read what is there. An ink, not an
+   opacity: libadwaita dims a disabled button already (flat ones to
+   30%), and a second dim multiplies with the first. */
+.sc-toolbar > button:disabled,
+.sc-split > button:disabled,
+.sc-split > menubutton > button:disabled,
+.sc-jog button:disabled,
+.sc-jog button.destructive-action:disabled,
+.sc-icon-button:disabled {
+    filter: none;
+    background-color: transparent;
+    color: @sc_fg_disabled;
+}
+
+.sc-split > menubutton:disabled {
+    filter: none;
+}
+
+.sc-toolbar > button.suggested-action:disabled,
+.sc-jog button.suggested-action:disabled {
+    background-color: @sc_accent_soft;
+    border-color: transparent;
+    color: @sc_fg_disabled;
+}
+
+.sc-jog button:disabled label {
+    color: @sc_fg_disabled;
 }
 
 .sc-toolbar > button:focus-visible,

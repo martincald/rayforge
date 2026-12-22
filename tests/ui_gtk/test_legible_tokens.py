@@ -1,0 +1,85 @@
+"""Everything a student has to read clears a WCAG contrast.
+
+The ratios are worked out from the theme's own tokens, composited over
+every surface the text or glyph is drawn on, in both themes: small text
+4.5:1, glyphs and disabled controls 3:1 (docs/design/swift-cut-tokens.md,
+section 1.6).
+"""
+
+import re
+
+import pytest
+
+from swiftcut.ui_gtk import theme
+from tests.ui_gtk.test_overlay_material import (
+    _contrast,
+    _over,
+    _resolve,
+    _tokens,
+)
+
+pytestmark = pytest.mark.ui
+
+BLACK, WHITE = (0, 0, 0), (255, 255, 255)
+BOTH_THEMES = pytest.mark.parametrize("dark", (False, True))
+
+
+def _surfaces(tokens) -> dict[str, tuple[float, ...]]:
+    """The colours text and glyphs sit on, each composited opaque."""
+    window = _resolve("@sc_window_bg", tokens)[:3]
+    panel = _resolve("@sc_panel_bg", tokens)[:3]
+
+    def on(name, below):
+        return _over(_resolve(f"@{name}", tokens), below)
+
+    return {
+        "toolbar": on("sc_header_bg", window),
+        "panel": panel,
+        "rail": _resolve("@sc_rail_bg", tokens)[:3],
+        "card": on("sc_card_bg", panel),
+        "overlay over black": on("sc_overlay_bg", BLACK),
+        "overlay over white": on("sc_overlay_bg", WHITE),
+    }
+
+
+@BOTH_THEMES
+def test_a_disabled_control_is_readable_and_looks_disabled(dark):
+    tokens = _tokens(dark)
+    surfaces = _surfaces(tokens)
+    # Start keeps a tint of the accent while it is off.
+    surfaces["disabled Start"] = _over(
+        _resolve("@sc_accent_soft", tokens), surfaces["panel"]
+    )
+    for name, surface in surfaces.items():
+        off = _over(_resolve("@sc_fg_disabled", tokens), surface)
+        on = _over(_resolve("@sc_fg", tokens), surface)
+
+        assert _contrast(off, surface) >= 3, name
+        assert _contrast(off, surface) <= _contrast(on, surface) / 2, name
+
+
+def test_no_rule_dims_a_disabled_control_a_second_time():
+    # libadwaita fades a disabled button itself; an opacity here
+    # multiplies with it, which left the jog pad at 1.2:1.
+    for match in re.finditer(r"([^{}]+)\{([^}]*)\}", theme._css_for(False)):
+        if ":disabled" in match.group(1):
+            assert "opacity" not in match.group(2), match.group(1).strip()
+
+
+def test_a_disabled_jog_button_takes_the_disabled_ink(ui_context_initializer):
+    from gi.repository import Gtk
+
+    from swiftcut.ui_gtk.machine.jog_widget import JogWidget
+
+    theme.install()
+    jog = JogWidget()
+    window = Gtk.Window(child=jog)
+    dark = theme.Adw.StyleManager.get_default().get_dark()
+    r, g, b, a = _resolve("@sc_fg_disabled", _tokens(dark))
+    for button in (jog.east_btn, jog.home_all_btn, jog.stop_btn):
+        button.set_sensitive(False)
+        color = button.get_color()
+        found = (color.red * 255, color.green * 255, color.blue * 255)
+        assert found == pytest.approx((r, g, b), abs=1)
+        assert color.alpha == pytest.approx(a, abs=0.01)
+    window.destroy()

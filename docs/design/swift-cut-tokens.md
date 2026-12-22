@@ -54,6 +54,7 @@ are swapped wholesale when the colour scheme changes (§3.4).
 | `sc_hairline_soft` | `rgba(0,0,0,0.08)` | `rgba(255,255,255,0.10)` |
 | `sc_fg` | `#1D1D1F` | `#F5F5F7` |
 | `sc_fg_dim` | `rgba(60,60,67,0.6)` | `rgba(235,235,245,0.6)` |
+| `sc_fg_disabled` | `rgba(29,29,31,0.55)` | `rgba(245,245,247,0.45)` |
 | `sc_fg_faint` | `rgba(60,60,67,0.5)` | `rgba(235,235,245,0.5)` |
 | `sc_accent` | `#2F7BFF` | `#2F7BFF` |
 | `sc_accent_text` | `#0B3BD1` | `#7CBEFF` |
@@ -125,6 +126,18 @@ No accent lines and no decorative bars anywhere.
 
 ---
 
+### 1.6 Legibility
+
+What a student has to read clears WCAG AA on every surface it is drawn
+on, in both themes. Dimming is an ink, not an `opacity`: libadwaita
+dims a disabled button itself (flat ones to 30%), and a second dim
+multiplies with the first. `tests/ui_gtk/test_legible_tokens.py`
+works the ratios out from the tokens.
+
+| What | Floor | Was | Is (worst surface, light / dark) |
+| --- | --- | --- | --- |
+| Disabled control (`sc_fg_disabled`) | 3:1 | 1.2:1 / 1.4:1 | 3.5:1 / 3.4:1 |
+
 ## 2. Icon map
 
 ### 2.1 What the design actually ships
@@ -165,7 +178,7 @@ icons via the CSS `color` property.
 | `-w` (`#FFFFFF`) | Icon on a filled blue/magenta chip | `color: #fff` on `.suggested-action`, active toggle |
 | `-b` (`#2F7BFF`) | Icon in an *active* toggle | `color: @sc_accent` on `:checked` |
 | `-r` (`#FF3B30`) | Stop only | `color: @sc_danger` on `.destructive-action` |
-| `-g` | Disabled / rail | `:disabled` at theme alpha |
+| `-g` | Disabled / rail | `color: @sc_fg_disabled` on `:disabled`, never an `opacity` (§1.6) |
 
 ### 2.4 Per-widget map
 
