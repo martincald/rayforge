@@ -38,8 +38,7 @@
 
 - **`bughunt/0.4.x`: safe to merge, not yet to ship.** It cures 118 faults, the
   whole suite and all UI files pass, and nothing I know of is worse than
-  0.4.0 in a normal lesson. The three things that are new and wrong are rare
-  (item 3 above). Before a build goes to the lab: cut the F (JOB-01), approve
+  0.4.0 in a normal lesson. What is new and wrong is rare (item 3 above). Before a build goes to the lab: cut the F (JOB-01), approve
   the changed job content, and try sketch dimensions on a Mac (PLT-01).
 - **`ui/smoother` (`390b54854`): do not ship without this branch.** It still
   has the undo fault (UIS-04): 6 of 6 tests for it fail there.
@@ -145,8 +144,9 @@ Until then nothing in the bytes should be changed.
 
 ## What my own fixes had broken
 
-Three rounds of reviews found these. All are fixed; no fix was reverted,
-because each cured something worse than it broke and the repair was small.
+Three rounds of reviews found these. All are repaired, with the rests named in
+the table; no fix was reverted, because each cured something worse than it
+broke and the repair was small.
 
 | What went wrong | Came with | Now |
 |---|---|---|
@@ -161,8 +161,8 @@ because each cured something worse than it broke and the repair was small.
 | A renamed sketch set its parts back to its own size; then, with the first repair, a changed fill did not reach them | FIL-01 | fixed `74f1b0257`, `e604ae24f` |
 | A color with an Engrave rule was cut | IMP-15 | fixed `54a412dd3` |
 | A turned engraving started up to 14 mm off its corner | RAS-01 | fixed `f7c839d0f`; specks left, RAS-12 |
-| Clones that show were dropped, clones that do not were cut | IMP-48, IMP-49 | fixed `7d1977fdd`, `1d82660af` |
-| A stretched circle took on the CSS for paths; then, with the first repair, lost its color | IMP-50 | fixed `6f858e589`, `7c9b24dbf` |
+| Clones that show were dropped, clones that do not were cut | IMP-48, IMP-49 | fixed `7d1977fdd`, `1d82660af`; one case left, IMP-57 |
+| A stretched circle took on the CSS for paths; then, with the first repair, lost its color | IMP-50 | fixed `6f858e589`, `7c9b24dbf`; one case left, IMP-58 |
 
 **The two S1 claims you asked about.**
 (a) *Min Power lost on save:* real, both ways. With Power equal to the pick
@@ -777,7 +777,7 @@ is tests and this report.
 | Every UI test file | 184 of 184: the 144 marked files of `tests/ui_gtk` and 20 of the add-ons, one display each, and the 20 files of `tests/ui_gtk` without the "ui" mark, which neither `pixi run test` nor `pixi run uitest` runs (460 tests) |
 | Four job hashes against `many-shapes-baseline.json` | All the same: 100, 300, 1000 and 3000 shapes |
 | 21 documents against 0.4.0 | 8 the same, 13 different: the table above, each with its reason |
-| Monkey, 4 GB cap, saved seeds | still running when this was written |
+| Monkey, 4 GB cap, saved seeds | 30,000 reached: 33,395 steps over all 26 saved seeds, no run killed for memory, no crash. Highest peak 3837 MB. Two seeds stopped early, and both do exactly the same on the code of 0.4.0: 101 at step 827 (a burst of duplicates makes 305 large pieces and passes the monkey's own 3.5 GB line; with that line moved it finishes under 4 GB) and 65 at step 964 (emptying a project of 3000 shapes freezes the window for over 30 s; known, see `SMOOTH_AND_LEAN_REPORT.md`). The errors it logged are refused hostile files and Home without a machine |
 | Review of the complete diff `783677c3a..84e2c5ef1` | GPT 6.3 astra (Codex, effort high), in two halves. Verdict of both: hold the merge. 23 findings: 12 fixed (of two of them a rest is listed), 11 listed |
 | Read of the fixes after it | GPT 6.3 astra up to `9e31be801`, cut off by its usage limit before it could write its answer. Its scripts and notes showed four regressions: three fixed, one listed (RAS-12) |
 | Read of all fixes up to `ec8bf994c` | Claude Opus 5.6, an agent that wrote none of them. Two rare regressions (IMP-57, IMP-58) and two older bugs (IMP-56, and a wider case of RAS-11), all listed |
