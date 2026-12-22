@@ -4,6 +4,7 @@ cut read it alike."""
 from xml.etree import ElementTree as ET
 
 import pytest
+import pyvips
 
 from swiftcut.core.layer import Layer
 from swiftcut.core.vectorization_spec import LayerImportMode, PassthroughSpec
@@ -26,6 +27,28 @@ def _paths(data: bytes, ppi: float | None = None):
         [round(v * tree.unit_to_mm, 6) for v in path.geometry.rect()]
         for path in tree.root.paths()
     ]
+
+
+def _drawn(data: bytes) -> list[float]:
+    """The box of what is rendered of a PAGE of black, in mm."""
+    image = pyvips.Image.new_from_buffer(plain_svg(data, 96), "", dpi=96)
+    left, top, width, height = image[3].find_trim(background=0, threshold=127)
+    scale = 200 / image.width
+    return [v * scale for v in (left, top, left + width, top + height)]
+
+
+def _on_the_page(boxes):
+    """The box round boxes, cut to the PAGE."""
+    left, top, right, bottom = zip(*boxes, strict=True)
+    return pytest.approx(
+        [
+            max(0, min(left)),
+            max(0, min(top)),
+            min(200, max(right)),
+            min(100, max(bottom)),
+        ],
+        abs=0.5,
+    )
 
 
 def test_an_ordinary_file_is_left_as_it_is():
@@ -252,7 +275,10 @@ BOX = '<rect width="10" height="10"/>'
     ],
 )
 def test_a_nested_svg_is_a_viewport(body, expected):
-    assert _paths(_svg(body)) == expected
+    data = _svg(body)
+
+    assert _paths(data) == expected
+    assert _drawn(data) == _on_the_page(expected)
 
 
 def test_each_use_of_a_symbol_has_its_size():
@@ -265,12 +291,14 @@ def test_each_use_of_a_symbol_has_its_size():
         '<use href="#s" x="100"/>'  # 100 % of the page
     )
 
-    assert _paths(data) == [
+    boxes = [
         [0, 0, 10, 10],
         [50, 0, 70, 20],
         [20, 40, 40, 60],
         [150, 0, 200, 50],
     ]
+    assert _paths(data) == boxes
+    assert _drawn(data) == _on_the_page(boxes)
 
 
 def test_a_nested_svg_is_no_layer():
@@ -281,3 +309,52 @@ def test_a_nested_svg_is_no_layer():
         )
 
         assert importer.scan().layers == []
+
+
+@pytest.mark.parametrize(
+    ("attributes", "expected"),
+    [
+        ('style="transform:translate(50px)"', [50, 0, 60, 10]),
+        ('style="transform: translate(5%, 1in)"', [10, 96, 20, 106]),
+        ('style="transform:translateX(9px)translateY(8px)"', [9, 8, 19, 18]),
+        ('style="transform:scale(2)"', [0, 0, 20, 20]),
+        ('style="transform:scale(200%, 3)"', [0, 0, 20, 30]),
+        ('style="transform:translate(9px,9px)rotate(.5turn)"', [-1, -1, 9, 9]),
+        ('style="transform:rotate(-100grad)translateX(-9px)"', [0, -1, 10, 9]),
+        ('style="transform:skewX(45deg)"', [0, 0, 20, 10]),
+        ('style="transform:matrix(1,0,0,1,5,6)"', [5, 6, 15, 16]),
+        # The style is over the attribute, for "none" too.
+        ('transform="scale(9)" style="transform:none"', [0, 0, 10, 10]),
+        ('class="far" transform="scale(9)"', [70, 0, 80, 10]),
+        ('transform="rotate(180)" transform-origin="5 5"', [0, 0, 10, 10]),
+        (
+            'transform="scale(-1 1)" style="transform-origin:center"',
+            [190, 0, 200, 10],
+        ),
+        (
+            'style="transform:scale(1,.2);transform-origin:bottom left"',
+            [0, 80, 10, 82],
+        ),
+        ('transform="scale(.5)" transform-origin="top"', [50, 0, 55, 5]),
+        # An origin alone does nothing; what is not known stays unread.
+        ('style="transform-origin:center"', [0, 0, 10, 10]),
+        ('style="transform:rotate3d(1,1,1,9deg)"', [0, 0, 10, 10]),
+        ('style="transform:translate(1em)"', [0, 0, 10, 10]),
+        (
+            (
+                'transform="scale(2)" '
+                'style="transform-origin:center;transform-box:fill-box"'
+            ),
+            [0, 0, 20, 20],
+        ),
+    ],
+)
+def test_a_transform_in_css_and_its_origin(attributes, expected):
+    data = _svg(
+        "<style>.far{transform:translate(70px,0)}</style>"
+        f'<rect width="10" height="10" {attributes}/>'
+    )
+
+    assert _paths(data) == [expected]
+    if "rotate3d" not in attributes:
+        assert _drawn(data) == _on_the_page([expected])

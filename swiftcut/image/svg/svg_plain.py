@@ -15,7 +15,15 @@ import math
 import re
 from xml.etree import ElementTree as ET
 
-from .svg_tree import XLINK_HREF, _has_stroke, _local, _props, _viewbox
+from .svg_tree import (
+    XLINK_HREF,
+    _has_stroke,
+    _local,
+    _parse_declarations,
+    _props,
+    _style_rules,
+    _viewbox,
+)
 from .svgutil import INKSCAPE_NS, PPI, _draws
 
 _LENGTH = re.compile(
@@ -30,6 +38,31 @@ _ROUNDED = 1e-3
 
 # Where preserveAspectRatio puts a drawing in the space left over.
 _ALIGN = {"Min": 0.0, "Mid": 0.5, "Max": 1.0}
+
+# The functions of a CSS transform, each as in a transform attribute,
+# and what its values are: a length across or down, an angle or a
+# number.
+_FUNCTION = re.compile(r"\s*([a-z]+)\(([^()]*)\)\s*", re.IGNORECASE)
+_FUNCTIONS = {
+    "matrix": ("matrix({} {} {} {} {} {})", "nnnnnn"),
+    "translate": ("translate({} {})", "ad"),
+    "translatex": ("translate({} 0)", "a"),
+    "translatey": ("translate(0 {})", "d"),
+    "scale": ("scale({} {})", "nn"),
+    "scalex": ("scale({} 1)", "n"),
+    "scaley": ("scale(1 {})", "n"),
+    "rotate": ("rotate({})", "r"),
+    "skewx": ("skewX({})", "r"),
+    "skewy": ("skewY({})", "r"),
+}
+_DEGREES = {"": 1, "deg": 1, "rad": 180 / math.pi, "grad": 0.9, "turn": 360}
+_SIDES = {
+    "left": "0",
+    "top": "0",
+    "center": "50%",
+    "right": "100%",
+    "bottom": "100%",
+}
 
 # A width and a height in user units, None where not known.
 _Area = tuple[float | None, float | None]
@@ -119,6 +152,58 @@ def _fit(
     return scale, scale, left, top
 
 
+def _css_transform(text: str, area: _Area) -> str | None:
+    """
+    A CSS transform as a transform attribute's text, "" for none; None
+    when it has something this does not know (a 3D function).
+    """
+    if text.strip().lower() == "none":
+        return ""
+    if _FUNCTION.sub("", text):
+        return None
+    functions = []
+    for name, values in _FUNCTION.findall(text):
+        form, kinds = _FUNCTIONS.get(name.lower(), ("", ""))
+        words = values.replace(",", " ").split()
+        if name.lower() == "translate" and len(words) == 1:
+            words.append("0")
+        elif name.lower() == "scale" and len(words) == 1:
+            words *= 2
+        numbers = [
+            _css_number(word, kind, area)
+            for word, kind in zip(words, kinds, strict=False)
+        ]
+        if not form or len(words) != len(kinds) or None in numbers:
+            return None
+        functions.append(form.format(*map(repr, numbers)))
+    return " ".join(functions)
+
+
+def _css_number(text: str, kind: str, area: _Area) -> float | None:
+    """A value of a function in _FUNCTIONS, None for a bad one."""
+    if kind in "ad":
+        return _user_units(text, area["ad".index(kind)])
+    match = _LENGTH.fullmatch(text)
+    if match is None:
+        return None
+    value, unit = float(match.group(1)), match.group(2).lower()
+    if kind == "r":
+        return value * _DEGREES[unit] if unit in _DEGREES else None
+    return {"": value, "%": value / 100}.get(unit)
+
+
+def _css_origin(text: str, area: _Area) -> tuple[float, float] | None:
+    """A transform-origin in user units, None for one not known."""
+    words = [*text.lower().split(), "center"][:2]
+    if words[0] in ("top", "bottom") or words[1] in ("left", "right"):
+        words.reverse()
+    x, y = (
+        _user_units(_SIDES.get(word, word), whole)
+        for word, whole in zip(words, area, strict=True)
+    )
+    return None if x is None or y is None else (x, y)
+
+
 def _viewport(area: _Area, *elements: ET.Element) -> _Area:
     """The width and height the first of the elements to have one sets."""
     width, height = (
@@ -149,6 +234,7 @@ class _PlainWriter:
 
     def __init__(self, root: ET.Element):
         self.changed = False
+        self.rules = _style_rules(root)
         self.symbols = {
             f"#{element.get('id')}": element
             for element in root.iter()
@@ -261,6 +347,7 @@ class _PlainWriter:
         for child in parent:
             if _is_paper(child):
                 continue
+            self._write_transform(child, area)
             tag = _local(child)
             if tag in _PLACED:
                 self._write_lengths(child, area)
@@ -278,6 +365,41 @@ class _PlainWriter:
         for symbol in self.placed_symbols:
             symbol.attrib.pop("viewBox", None)
             symbol.set("overflow", "visible")
+
+    def _write_transform(self, element: ET.Element, area: _Area) -> None:
+        """
+        The transform an element's CSS sets, and the origin of its
+        transform, in its transform attribute. One about the element's
+        own box (transform-box) is left unread.
+        """
+        css = {
+            **self.rules.get(element, {}),
+            **_parse_declarations(element.get("style")),
+        }
+        origin = css.get("transform-origin", element.get("transform-origin"))
+        transform = element.get("transform")
+        if "transform" in css:
+            transform = _css_transform(css["transform"], area)
+        elif origin is None:
+            return
+        box = css.get("transform-box", element.get("transform-box"))
+        place = _css_origin(origin, area) if origin else (0.0, 0.0)
+        if transform is None or place is None or box not in (None, "view-box"):
+            return
+        x, y = place
+        if transform and (x or y):
+            back = f"translate({-x!r} {-y!r})"
+            transform = f"translate({x!r} {y!r}) {transform} {back}"
+        self._set(element, "transform", transform)
+        element.attrib.pop("transform-origin", None)
+        if "style" in element.attrib:
+            kept = [
+                item
+                for item in element.get("style", "").split(";")
+                if item.partition(":")[0].strip().lower()
+                not in ("transform", "transform-origin")
+            ]
+            element.set("style", ";".join(kept))
 
     def _write_nested(self, element: ET.Element, area: _Area) -> _Area:
         """

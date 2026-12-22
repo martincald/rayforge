@@ -105,7 +105,6 @@ L_SHAPE = ((0, 0), (20, 0), (20, 30), (10, 30), (10, 10), (0, 10))
 """Y down, as in the file."""
 L_PATH = f'<path d="M0 0H20V30H10V10H0Z" {LINE}/>'
 
-css = bug("a transform in a style attribute is not read")
 origin = bug("transform-origin is not read")
 switched = bug("every branch of a <switch> is imported")
 
@@ -150,10 +149,9 @@ def placed(x, y, scale=1.0):
             ),
             placed(50, 20, 2),
         ),
-        pytest.param(
+        (
             f'<g style="transform:translate(50px,20px)">{L_PATH}</g>',
             placed(50, 20),
-            marks=css,
         ),
         pytest.param(
             f'<g transform="translate(50 20)"><g transform="scale(2)" '
