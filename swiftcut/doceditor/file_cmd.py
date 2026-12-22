@@ -663,9 +663,9 @@ class FileCmd:
             and item.workflow is not None
             and item.workflow.has_steps()
         }
-        pairs = self._resolve_destinations(
-            items, mode, own_layers=own_layers.union(operations)
-        )
+        own_layers.update(operations)
+        own_layers.update(self._layers_a_color_rule_keeps_apart(items))
+        pairs = self._resolve_destinations(items, mode, own_layers=own_layers)
         pairs = materialize(pairs, source, prepared, doc)
         order = dict(operations)
         if prepared.interior_layer is not None:
@@ -705,6 +705,27 @@ class FileCmd:
                 dest_layers.append(_item)
                 seen.add(_item.uid)
         return dest_layers, content
+
+    def _layers_a_color_rule_keeps_apart(
+        self, items: list[DocItem]
+    ) -> list[str]:
+        """
+        The uids of an import's color layers that a color rule gives
+        another operation than the layer of the document they would go
+        to: what is there already decides, so the rule would be lost.
+        """
+        found = []
+        for item, existing in zip(
+            items, self._editor.doc.layers, strict=False
+        ):
+            workflow = existing.workflow
+            if not isinstance(item, Layer) or workflow is None:
+                continue
+            rule = self._editor.step.color_rule(item)
+            kinds = {type(step) for step in workflow.steps}
+            if rule is not None and kinds and rule not in kinds:
+                found.append(item.uid)
+        return found
 
     def _add_operation_step(
         self, layer: Layer, operation: str, transaction: Any

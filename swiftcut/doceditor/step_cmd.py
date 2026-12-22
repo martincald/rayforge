@@ -473,7 +473,7 @@ class StepCmd:
             if not workflow or workflow.has_steps():
                 continue
 
-            rule_cls = self._step_class_from_color_rule(layer)
+            rule_cls = self.color_rule(layer)
             if rule_cls is not None:
                 step = rule_cls.create(self._context)
                 self.apply_best_recipe_to_step(step)
@@ -502,7 +502,7 @@ class StepCmd:
                     f"layer '{layer.name}' (has fills)."
                 )
 
-    def _step_class_from_color_rule(self, layer) -> type[Step] | None:
+    def color_rule(self, layer) -> type[Step] | None:
         """
         Resolve the step class a color rule maps to for a layer.
 
