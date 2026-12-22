@@ -1,72 +1,220 @@
 # SwiftCut 0.4.0 bug hunt
 
-**NOT FINISHED. The account's usage limit was reached. The fixes are
-committed, but the proof on the final head was not run and the last reviews
-left open regressions. Do not merge or ship this branch yet.**
+## Not done, and still broken
 
-- Branch `bughunt/0.4.x`, from `783677c3a` (0.4.0 is `30ccfbf8b`). Local,
-  nothing pushed.
-- Model: Claude Opus 5.6 in Claude Code 2.1.354, with ultracode on. The
-  independent reads and two of the reviews are by GPT 6.3 astra (Codex).
-- No laser and no Mac were used: only fakes, the simulator and bytes.
+1. **Which way up is a job? (JOB-01.) Not settled, and only you can settle
+   it**, with one letter F on scrap (check 1 below). I changed no bytes.
+2. **27 S1 bugs are known and not fixed.** Each needs your decision, a
+   real controller or a newer raygeo, or was found too late in this round to
+   be fixed with care. The ones I would worry about:
+
+   | What happens | Id |
+   |---|---|
+   | A job larger than the bed, or placed over its edge, starts anyway | owner decision |
+   | A hidden layer is still cut | owner decision |
+   | Holes are cut after the outline, so the part can drop first | JOB-12 |
+   | After a cable bump SwiftCut says idle while the laser cuts, and takes a new Start | LNK-05, LNK-08 |
+   | Start pressed while Home still drives the head to its corner cuts the job on the way | LNK-24 |
+   | A Start waits through a lost connection and then moves and cuts | LNK-23 |
+   | Of two outlines in a PDF that touch at a corner, one is not cut | IMP-56 |
+   | LightBurn layers with Output off are cut; a LightBurn cut's Min Power is dropped | IMP-05, IMP-52 |
+   | A material test grid of 12 x 12 or more is a job the controller cannot read | ENC-02 |
+
+3. **New with my fixes, small, and left:** a speck finer than the laser's dot
+   can shift where an engraving starts by a few mm (RAS-12); two SVG cases
+   that need CSS drawing programs do not write (IMP-57, IMP-58); a save drops
+   Finder tags (FIL-20); a second window can still open when the lock file is
+   made unreadable while SwiftCut runs (PLT-18).
+4. **Never tried:** a real laser, a Mac, Windows. The most important fix for
+   the lab, sketch dimensions on the Mac (PLT-01), needs a new Mac build to
+   be proven.
+5. **The last fixes were read by a weaker second pair of eyes.** GPT 6.3 astra
+   read the complete diff up to `84e2c5ef1`. It then hit its usage limit half
+   way through its read of the fixes that followed (back at 6:23). What it
+   had found by then is fixed. A Claude Opus 5.6 agent that wrote none of the
+   code read the rest.
+
+## Safe to merge?
+
+- **`bughunt/0.4.x`: safe to merge, not yet to ship.** It cures 118 faults, the
+  whole suite and all UI files pass, and nothing I know of is worse than
+  0.4.0 in a normal lesson. The three things that are new and wrong are rare
+  (item 3 above). Before a build goes to the lab: cut the F (JOB-01), approve
+  the changed job content, and try sketch dimensions on a Mac (PLT-01).
+- **`ui/smoother` (`390b54854`): do not ship without this branch.** It still
+  has the undo fault (UIS-04): 6 of 6 tests for it fail there.
+- **Both together: safe to merge.** One conflict, in `STATUS.md`: keep both
+  texts. The undo fix `8e04213c7` works in the merged code (the same 6 tests
+  pass). Merge this branch first, then `ui/smoother`. The trial merge is in a
+  scratch folder and committed nowhere.
 
 | Severity | Fixed | Reported |
 |---|---|---|
-| S1 | 51 | 15 |
-| S2 | 27 | 6 |
-| S3 | 30 | 15 |
-| S4 | 4 | 24 |
-| All | 112 | 60 |
+| S1 | 56 | 27 |
+| S2 | 28 | 7 |
+| S3 | 30 | 22 |
+| S4 | 4 | 28 |
+| All | 118 | 84 |
 
-## Still broken by the fixes: do these first
+- Branch `bughunt/0.4.x`, from `783677c3a`. The code of 0.4.0 (`30ccfbf8b`)
+  is the same as of that commit; only documents differ. Local, nothing
+  pushed.
+- Work by Claude Opus 5.6 in Claude Code. Reviews by GPT 6.3 astra (Codex)
+  and, where it says so, Claude Opus 5.6.
+- No laser and no Mac were used: only fakes, the simulator and bytes.
 
-Found by the last reviews. All but the last two are new with a fix; the
-tests are in `~/projects/.worktrees/swiftcut/bughunt-notes/unfixed-tests`.
+## What this means for the released 0.4.0
 
-| What goes wrong | From | Test |
+I ran the tests of the findings on the code of the tag `v0.4.0`. **All S1 and
+S2 findings in the tables below are in the shipped PKG**, with these
+exceptions: EDT-21, IMP-57 and IMP-58 came with my fixes; so did the machine
+switch in JOB-18 (a project opened before the driver is ready had the fault
+before; no test shows that half); and UIS-06 is a bug of GTK on Linux, not seen on a Mac.
+
+### Tell the lab now
+
+0.4.0 has not reached the lab yet as far as `STATUS.md` says. If it has, or
+if it must be used before a new build, these are worth a note on the wall.
+The first five spoil parts in a normal lesson.
+
+| Tell them | Because |
+|---|---|
+| **Do not set sizes in the sketcher.** Draw in another program, or measure the result with calipers before cutting material that matters. | PLT-01: the Mac app lacks a library, so dimensions and constraints are never applied |
+| **For photos, set Scan Mode to Full Sweep.** | RAS-01: every other row is burnt mirrored. Tried on the code of 0.4.0: 25 of 50 rows mirrored with the default, none with Full Sweep |
+| **Do not use tabs or perforation on imported drawings.** | EDT-01: the laser cuts across the part |
+| **Switch Optimize off for plates with holes.** | JOB-12: holes are cut after the outline. Tried on 0.4.0: with Optimize off they come first |
+| **After changing the layer order, an engraving setting, or Undo: save, quit, open again, then Start.** | JOB-04, JOB-05, THR-01, UIS-04: Start can send the job from before the change |
+| **Check power, speed and operation of every layer after a LightBurn import**, and count the shapes after a DXF import. | IMP-01, IMP-02, IMP-05, IMP-06, IMP-07 |
+| **After opening a saved project, look at Min Power before raising Power.** | RAS-02, RAS-10 |
+| **While a job runs, touch only Stop. After Move To or Home, wait until the head stands still before Start.** | LNK-02, LNK-03, LNK-04, LNK-24 |
+| **Stop pressed before the head moves does not cancel the job.** Watch the machine; press Stop again, or the machine's own stop. | LNK-01 |
+| **If the USB cable came loose, do not press Start until the machine itself is still.** | LNK-05, LNK-08 |
+| **Press Finish in the sketcher before New, Open or closing the window.** | FIL-02: the drawing is lost without a question |
+| **Hidden layers are cut, and a job over the edge of the bed starts.** Delete what must not be cut; look at Go Scale first. | owner decisions |
+
+### How likely?
+
+The S1 bugs a normal lesson runs into: **JOB-01**, JOB-04, JOB-05, **JOB-12**,
+RAS-01, RAS-02, **RAS-03**, RAS-04, RAS-07, EDT-01, IMP-01, IMP-02, IMP-06,
+IMP-07, IMP-08, IMP-15 and PLT-01; of the S2 ones IMP-11, IMP-35 and
+**FIL-02**. Bold ids are not fixed on the branch either. All others, by
+likelihood, are under "Every S1 and S2 bug in 0.4.0" further down.
+
+## JOB-01: what is known, and the test that settles it
+
+**The finding.** On both lab profiles the job's bytes carry the drawing turned
+by 180° against the direction the jog keys, Home, Go Scale and Test Cut move
+the head: screen right is +X in a job and −X for the jog keys, and the same
+for up and down. The controller only sees coordinates from the job's own
+corner, so this shows as a part that comes out turned, never mirrored.
+
+**Is that consistent with 0.2.0 and 0.4.0 cutting correctly on the real 614
+and 626?** Yes, it can be, and the history does not refute it:
+
+- 0.2.0 (`292bd2ae4`) sends the same orientation as 0.4.0: the same tests
+  fail there. So nothing broke in between.
+- Your start-corner checks tell something, if they were made with a **cut**
+  job: the box of a job lands beside the head as its start corner says only
+  if the job's axes run the way the jog keys move the head. If one axis ran
+  the other way, the job would land a whole width or height off
+  (`test_pipeline_orientation.py`). So the box is in the right place, and the
+  "origin setting makes both agree" explanation is out: what is *inside* the
+  box is then turned.
+- A turned part is still a right part. A box, a gear or a coaster looks the
+  same, and lettering is right as soon as you pick it up. It would not have
+  been noticed unless someone compared it with the screen before lifting it.
+- `rdworks_reference.rd` cannot decide it: it holds one oval of 17.04 x
+  19.96 mm, which looks the same turned by 180°.
+- If the corners were only checked with Go Scale, none of this follows: Go
+  Scale is moves of the head, not a job.
+
+I have not seen notes of how the October and November checks were made, so
+the second point rests on an "if".
+
+**The test.** An F of about 40 mm, on scrap, on both lasers. Jog the head to
+the middle, Go Scale, Start, and look **before lifting it**. The jog panel's
+right arrow says which way "right" is.
+
+| The F, seen with the right arrow's direction as right | It means |
+|---|---|
+| Inside the Go Scale trace, turned upside down | The finding is real. Parts are right but turned; material with a grain, a print or an edge to match comes out wrong, and Test Cut's Choose Spot can land on the part |
+| Inside the trace, as on the screen | My model of the machine is wrong and JOB-01 is no bug |
+| A whole width and height away from the trace, as on the screen | The job's axes run against the jog keys: the start corner is wrong |
+
+Until then nothing in the bytes should be changed.
+
+## What my own fixes had broken
+
+Three rounds of reviews found these. All are fixed; no fix was reverted,
+because each cured something worse than it broke and the repair was small.
+
+| What went wrong | Came with | Now |
 |---|---|---|
-| Opening the same sketch again before Finish or Cancel loses what was drawn (S2) | `fix(sketch): Cancel leaves the sketch as it was` | `test_review_b.py::test_drawing` |
-| A project in a folder that takes no new files can no longer be saved | `fix(project): a save that fails leaves the old project` | `test_review_imp_files.py` |
-| A project with two names (hard link) is only saved under one of them | the same | `test_review_student.py::test_shared` |
-| A second window can open: read-only lock file, all four ports taken and the lock file lost, or an answer that arrives in two pieces (S3) | the two `fix(app)` commits on the port and the lock file | `test_review_b.py`, `test_review_student.py::test_lost_lock` |
-| A failure late in Open still drops the unsaved drawing. Only shown with a made-up error | `fix(project): a project that fails to open replaces nothing` | `test_review_student.py::test_late_failure` |
-| Windows: two accounts with one name (school and local) are taken for one user | older | `test_review_b.py::test_windows_domains` |
+| Opening a sketch again before Finish lost what was drawn | FIL-01 | fixed `f96e15aea` |
+| A project in a folder that takes no new files could not be saved; one with two names was saved under one | FIL-03 | fixed `f45f58aea` |
+| Four ways to a second window (read-only lock file, four ports taken, an answer in two pieces, two Windows accounts with one name; the last is older) | PLT fixes on the port and lock file | fixed `1c1b4a862`, `5ee42be63` |
+| "Load failed" though the project was open (only with a made-up error) | the fix that keeps the old project | fixed `5a9cf0a6c`; one path left, FIL-18 |
+| A picked Min Power lost on save when Power **equals** it | RAS-02 | fixed `f92b18ebe` (RAS-10) |
+| Undo of a recipe forgot that Min Power was picked | RAS-02 | fixed `142d51f2f` |
+| Ungroup put a tab on the neighbour's outline | EDT-06 | fixed `b5ff3c97d` (EDT-21) |
+| A long formula in a sketch was refused | the limit on powers | fixed `c2b98440f`, `bf598e543` |
+| A renamed sketch set its parts back to its own size; then, with the first repair, a changed fill did not reach them | FIL-01 | fixed `74f1b0257`, `e604ae24f` |
+| A color with an Engrave rule was cut | IMP-15 | fixed `54a412dd3` |
+| A turned engraving started up to 14 mm off its corner | RAS-01 | fixed `f7c839d0f`; specks left, RAS-12 |
+| Clones that show were dropped, clones that do not were cut | IMP-48, IMP-49 | fixed `7d1977fdd`, `1d82660af` |
+| A stretched circle took on the CSS for paths; then, with the first repair, lost its color | IMP-50 | fixed `6f858e589`, `7c9b24dbf` |
 
-The reviewer of the importers was stopped half way. Its three SVG tests in
-`test_review_imp_svg.py` (a layer of only clones, a stretched circle, hidden
-parts of a clone) are its claims; I have not checked them.
+**The two S1 claims you asked about.**
+(a) *Min Power lost on save:* real, both ways. With Power equal to the pick
+it came with my RAS-02 fix; with Power below the pick it is in 0.4.0 too.
+(b) *Ungroup puts a tab on the wrong outline:* real, and came with my EDT-06
+fix. 0.4.0 dropped both tabs instead. Both are fixed, with tests that failed
+before.
+
+**The three SVG claims of the unfinished review.** All three are real and as
+old as 0.4.0 (16 of 21 new tests fail on its code): a layer of only clones
+is left out (IMP-48), what a clone hides is cut (IMP-49), a stretched circle
+is cut as a circle (IMP-50). Fixed.
+
 
 ## Job content that is different now: please approve
 
 No opcode was added and no number is scaled differently. The one change in
 `ruida_encoder.py` cuts Bezier curves as short lines, the way it already did
 arcs. The tests against `rdworks_reference.rd` pass unchanged, and the four
-job hashes of `docs/perf/many-shapes-baseline.json` were the same on an
-older head (see Proof).
+job hashes of `docs/perf/many-shapes-baseline.json` are the same on the final
+head: no difference, so nothing to approve there.
 What changed is what a job holds, where 0.4.0 cut something else than the
-screen showed. Same document, before and after, ilab-614 (ilab-626 gives the
-same differences); the documents are in `tests/hunt/job_corpus.py`.
+screen showed. Same document, before and after, measured again on
+`ec8bf994c`, ilab-614 (ilab-626 gives the same differences where it ran; the
+four SVG files ran on 614 only). The documents are in
+`tests/hunt/job_corpus.py`.
 
-| Document | Bytes | Laser path, mm | Highest power | SHA-256 before, after | Because of |
-|---|---|---|---|---|---|
-| plain, settings, far_apart, engrave_constant, engrave_dither, engrave_invert | same | same | same | identical | |
-| shear | 705, 705 | 339.8, 341.5 | 45 % | `9d571294`, `54a5b336` | JOB-03: the shear was left out |
-| nested_groups | 695, 695 | 302.9, 330.3 | 45 % | `7bd68c8d`, `3bbfdff5` | JOB-03: turned part in a stretched group |
-| tabs | 15990, 15974 | 386.4, 330.6 | 45 % | `1456e680`, `f81535fb` | EDT-01: 56 mm of cuts across the part are gone |
-| engrave_default | 3494, 3998 | 1908, 1910 | 20.8, 20.0 % | `9ce2cd9e`, `60e0924c` | RAS-01 rows, ENC-01 power |
-| engrave_power_51 | 3494, 3998 | 1908, 1910 | 50.2, 51.0 % | `0b017f99`, `9f6b79fe` | RAS-01, ENC-01 |
-| engrave_cross_hatch | 5291, 7509 | 3828, 3830 | 20.8, 20.0 % | `2d510d41`, `23d85591` | RAS-01, ENC-01 |
-| engrave_45 | 6454, 6582 | 1884, 1887 | 20.8, 20.0 % | `e8343442`, `ede219a3` | RAS-01, ENC-01 |
-| two_layers | 7398, 8838 | 5122, 5126 | 60 % | `452b69f4`, `28a6187a` | RAS-01, ENC-01; the traced outline is 32.01 instead of 32.05 mm wide (true: 32) |
-| material_test | 7168, 17271 | 1379, 1677 | 100 % | `6d1a54a9`, `e436795a` | RAS-04: the labels have their curves back |
+| Document | Bytes | Laser on, mm | Head path, mm | Highest power | SHA-256 before, after | Because of |
+|---|---|---|---|---|---|---|
+| plain, settings, far_apart, engrave_constant, engrave_dither, engrave_invert, reopened_min_power, svg_round_circle | same | same | same | same | identical | |
+| shear | 705, 705 | 339.8, 341.5 | 340, 342 | 45 % | `9d571294`, `54a5b336` | JOB-03: the shear was left out |
+| nested_groups | 695, 695 | 302.9, 330.3 | 303, 330 | 45 % | `7bd68c8d`, `3bbfdff5` | JOB-03: turned part in a stretched group |
+| tabs | 15990, 15974 | 386.4, 330.6 | 386, 331 | 45 % | `1456e680`, `f81535fb` | EDT-01: 56 mm of cuts across the part are gone |
+| ungrouped_tab | 611, 625 | 600.0, 597.0 | 600, 597 | 45 % | `6d20c368`, `89d13bff` | EDT-06, EDT-21: the 3 mm tab is kept |
+| engrave_default | 3494, 3880 | 1908.0, 1908.2 | 1920, 2919 | 20.8, 20.0 % | `9ce2cd9e`, `83e30e1f` | RAS-01 rows, ENC-01 power |
+| engrave_power_51 | 3494, 3880 | 1908.0, 1908.2 | 1920, 2919 | 50.2, 51.0 % | `0b017f99`, `133a9e89` | RAS-01, ENC-01 |
+| engrave_cross_hatch | 5291, 6973 | 3828.0, 3828.1 | 3840, 5837 | 20.8, 20.0 % | `2d510d41`, `eadf4ead` | RAS-01, ENC-01 |
+| engrave_45 | 6454, 6156 | 1884.2, 1886.8 | 1915, 2893 | 20.8, 20.0 % | `e8343442`, `2944eb82` | RAS-01, ENC-01 |
+| two_layers | 7398, 8604 | 5122.3, 5123.7 | 5152, 7603 | 60 % | `452b69f4`, `5ddf9e61` | RAS-01, ENC-01; the traced outline is 32.01 instead of 32.05 mm wide (true: 32) |
+| material_test | 7168, 17271 | 1379.1, 1676.7 | 1379, 1677 | 100 % | `6d1a54a9`, `e436795a` | RAS-04: the labels have their curves back |
+| svg_stretched_circle | 9931, 11657 | 188.5, 222.6 | 188, 223 | 45 % | `d1960cd1`, `3b849981` | IMP-50: an oval on screen is cut as that oval, not as a circle |
+| svg_hidden_in_symbol | 669, 614 | 396.0, 196.0 | 396, 196 | 45 % | `012797d7`, `556bc992` | IMP-49: an invisible box is no longer cut |
+| svg_clone_layer | 614, 831 | 196.0, 256.0 | 196, 256 | 45 % | `f316b0fe`, `69e98938` | IMP-48: **adds** cuts: a layer of clones that 0.4.0 left out without a word |
 
 **The price of RAS-01.** raygeo 1.38 mirrors every other row of a photo in
 the default engraving mode. Its full sweep does not, so that mode always
-sweeps from the first to the last burnt spot of the picture now. The laser is on for the same length, but the head
-also travels over the white: 3846 mm instead of 1920 mm in
-`engrave_default`, a drawing with much white. Photos that fill their box
-cost little. If that is too slow for line art, Constant Power still skips
-the white. A raygeo with the row fixed would give the speed back.
+sweeps now, over the outline around all that is burnt. The laser is on for the
+same length, but the head also travels over the white inside that outline:
+2919 mm instead of 1920 mm in `engrave_default`, a drawing with much white.
+Photos that fill their box cost little. If that is too slow for line art,
+Constant Power still skips the white. A raygeo with the row fixed would give
+the speed back.
 
 **Settings that changed a job only in some cases** have no row above:
 
@@ -94,14 +242,9 @@ same. Some are no longer sent:
 Most dangerous first. Stay next to the laser with the lid closed and a hand
 at the stop button.
 
-1. **Which way up is a job? (JOB-01, before any other cut.)** The job's
-   bytes are turned by 180° against the jog keys, Home, Go Scale and Test
-   Cut. Draw a letter F of about 40 mm near one corner of the bed, on scrap.
-   Press Go Scale and watch which corner the head goes round. Then cut it,
-   on both lasers. If the F is upright and inside the Go Scale box, nothing
-   is wrong in practice. If it is turned or somewhere else, do not cut near
-   an edge until this is fixed. An imported `.rd` file (JOB-02) follows the
-   same answer.
+1. **Which way up is a job? (JOB-01, before any other cut.)** The section
+   above has the test: an F of 40 mm on scrap, looked at before it is lifted.
+   An imported `.rd` file (JOB-02) follows the same answer.
 2. **Stop.** Press Stop while a large drawing is still being prepared, while
    the head moves to the start, and during the cut. Nothing may move or
    burn afterwards. Do it over USB and, if you use it, over Ethernet.
@@ -127,6 +270,132 @@ at the stop button.
     it to 80 and finish: the canvas must show 80. Until then, **do not use
     sketch dimensions in the released 0.4.0 app**: they are not applied.
     Check the Windows build the same way.
+
+## Every S1 and S2 bug in 0.4.0, by likelihood
+
+"Common" is a normal lesson, "occasional" some students in a term, "rare"
+needs bad luck. This is my judgement from what it takes to get there, not a
+count. Bold ids are **not fixed** on the branch either.
+
+| S1: how likely | Finding |
+|---|---|
+| common | **JOB-01** Job content is sent 180 degrees turned from the direction the jog keys, Home, Go Scale and Test Cut use |
+| common | JOB-04 Reordering layers does not change the job: Start cuts in the old layer order |
+| common | JOB-05 Six Engrave settings do not reach the job once it has been generated |
+| common | **JOB-12** Holes are cut after the outline although Cut Order is Inside-Outside |
+| common | RAS-01 Every other row of a photo engraving is burnt mirrored (default engraving mode) |
+| common | RAS-02 Raising Power after reopening a project or applying a shipped recipe leaves Min Power at the old value, and no step setting shows it |
+| common | **RAS-03** Dither mode loses the light and middle tones: a 29 % gray burns nothing at all |
+| common | RAS-04 The labels of a material test grid lose every curve and get stray straight lines |
+| common | RAS-07 Constant Power and Multiple Depths burn ghost lines in the white beside every black edge |
+| common | EDT-01 Tabs or perforation make the laser cut across the part and leave a side uncut |
+| common | IMP-01 LightBurn Fill layers (type Scan and Scan+Cut) are imported as Cut |
+| common | IMP-02 The first layer of a LightBurn project loses its power, speed and operation |
+| common | IMP-06 DXF shapes inside a block vanish when the block draws on another layer than its insert |
+| common | IMP-07 What a DXF block draws on layer 0 does not take the layer of its insert |
+| common | IMP-08 Engraving one layer of a PDF or AI also engraves what the other layers draw there |
+| common | IMP-15 An SVG shape with a fill and another stroke colour is cut twice |
+| common | PLT-01 The Mac app has no scipy, so sketch dimensions and constraints are never applied |
+| occasional | LNK-01 Stop pressed while the job is still being prepared does not cancel Start: the job is cut anyway |
+| occasional | LNK-02 The jog panel's Home button sends a home into a running job, and into a running Go Scale |
+| occasional | LNK-03 Move To and Zero Here in the bottom panel work during a job: a rapid move or a work-zero write goes into the running job |
+| occasional | LNK-04 Start pressed while a Move To is still travelling cuts the job at a place on the way |
+| occasional | **LNK-05** After a cable bump mid-job the app treats the still-cutting machine as free: it polls positions, says idle, and a new Start is sent into the running job |
+| occasional | **JOB-02** An imported .rd file is cut as its mirror image |
+| occasional | JOB-03 A sheared part, or a turned part in a stretched selection or group, is cut without the shear |
+| occasional | JOB-09 Opening another version of a project cuts the shapes of the version opened before |
+| occasional | **JOB-13** Inside-Outside looks at one nesting level only: a part inside a hole is cut after the hole |
+| occasional | ENC-01 Engraving pixels are sent above the power that was set (51 % with 2 power levels goes out as 100 %) |
+| occasional | **ENC-02** A material test grid of 12 x 12 or more becomes a job the controller cannot read |
+| occasional | **RAS-05** Material test grid 'Speed vs Offset' burns far above its Fixed Power |
+| occasional | **RAS-06** More than 128 parts is reachable from the UI; the first unreadable grid is 8 x 16 with labels |
+| occasional | **RAS-08** Multiple Depths and the Engrave-type material grid get no overscan run-up |
+| occasional | EDT-02 Deleting a line in vector edit mode adds a cut that was never drawn |
+| occasional | EDT-03 A shape whose lines were all deleted is still cut |
+| occasional | EDT-04 A step copied to another layer shares its post-processing settings with the original |
+| occasional | EDT-05 Tabs move to another line or stop working when lines are deleted |
+| occasional | EDT-06 Split and Ungroup into paths drop every tab without a word |
+| occasional | IMP-03 A picture in a LightBurn project is engraved as a solid rectangle |
+| occasional | IMP-04 The power of a LightBurn image layer is applied twice |
+| occasional | **IMP-05** LightBurn layers with Output off, and tool layers, are cut |
+| occasional | IMP-14 SVG lengths with a unit in a shape's attributes are read as 0 |
+| occasional | **IMP-40** Map to Existing puts the second layer of a file on the document's second layer, whatever that does |
+| occasional | **IMP-45** All layers of an .rd file become one shape on one Cut layer |
+| occasional | THR-01 A setting changed while the job is being worked out never reaches the laser |
+| occasional | FIL-01 Cancel in the sketch editor keeps the edits, and they are cut |
+| occasional | UIS-04 Undo 0.1 to 1 s after a resize: the job engraves the old size until the next edit |
+| occasional | JOB-18 A project opened before the machine's driver is ready: the engraving lands 22.5 mm off (the half of JOB-18 that is in 0.4.0; not shown by a test) |
+| occasional | IMP-49 What a cloned group or symbol hides is cut, an Illustrator symbol's invisible box for one |
+| occasional | IMP-50 A circle, arc or rounded corner that an SVG stretches is cut as a circle, though the screen shows an oval |
+| occasional | **LNK-24** Start is taken while Home still drives the head to the start corner: the job is cut on the way there, up to 700 mm off |
+| occasional | **RAS-11** Undo of a recipe leaves Min Power at the recipe's Power when that is the lower one: a step at 80 % comes back as 65 to 80 % |
+| occasional | **RAS-13** See-through black in a PNG is burnt about half as strong as the gray it looks like |
+| occasional | **IMP-52** The Min Power of a LightBurn Cut layer is not read: 80 to 80 % instead of 15 to 80 % |
+| occasional | **IMP-56** Of two outlines in a PDF or AI that touch at a corner, one is not cut, without a word (two triangles side by side: 80 of 160 mm). Half a millimetre apart, both are |
+| rare | LNK-06 Home parks the head with a rapid move even when it never learned that the homing ended |
+| rare | LNK-07 A head move can still go out after Stop was pressed, when Stop lands just before the move is sent |
+| rare | **LNK-08** One failed USB read during a job greys out Stop while the laser is still cutting, and later the job is reported as finished |
+| rare | JOB-06 Rescan Content and Tracing Threshold on a Cut do not reach the job once it has been generated |
+| rare | JOB-07 Moving a combined group keeps the crop of its old place |
+| rare | JOB-08 Switching to the other laser keeps the first laser's crop |
+| rare | JOB-15 One tab switches the perforation off: the line is cut right through |
+| rare | EDT-07 Convert to Stock turns a turned shape twice and moves a mirrored one |
+| rare | IMP-39 HPGL: the text of a comment (CO"...") is read as instructions |
+| rare | THR-02 Stop waits until the drawing has been worked out (USB) |
+| rare | JOB-17 The engraving made before a change of the head's spot size is sent |
+| rare | LNK-20 Stop pressed while Home is still sending its speed: the head homes after the Stop |
+| rare | LNK-21 Home, Stop, Move To, Start: the job starts on the way to the place. Stop, Start, Stop while a reply is lost: the second Stop is swallowed |
+| rare | RAS-10 A Min Power the student picked is lost when Power is at or below it while the project is saved and opened again |
+| rare | IMP-51 In a PDF or AI, a line after a closed outline in the same path is joined to it: the laser burns the way there |
+| rare | **LNK-23** A Start outlives a lost connection while the job is prepared: after the reconnect the head moves and the job is cut |
+| rare | **JOB-21** A circle sheared on the canvas is cut 0.15 to 0.7 mm off its oval. 0.4.0: 3 to 70 mm off (JOB-03) |
+| rare | **EDT-22** A sketch copied from a newer version of a project and pasted into an older one is drawn as the older one |
+| rare | **IMP-54** A stretched arc or rounded corner with one radius of 0 is drawn as a curve or cut short |
+| needs unusual steps or settings | LNK-17 Over Ethernet, a job chunk whose reply was lost is sent again after Stop |
+| needs unusual steps or settings | JOB-10 Choosing another laser head keeps the first head in the job |
+| needs unusual steps or settings | JOB-11 With Auto-update operations off, Export .rd writes the job from before the last edits and reports success |
+| needs unusual steps or settings | **ENC-03** Machine > Frame sends moves and laser-on cuts with no job header |
+| needs unusual steps or settings | THR-03 After a failed build Start waits for ever, and a later edit starts the laser by itself (reached by fault injection only) |
+| needs unusual steps or settings | JOB-19 A resize, group or combine on the canvas leaves Start on offer, and it cuts the old outline |
+| needs unusual steps or settings | JOB-20 The jog panel's Start is never greyed out and cuts the job from before the edit (80 % after the step was set to 20 %) |
+| needs unusual steps or settings | **JOB-22** An edit made while F5 works the job out is not in the job Start then sends (80 % after 35 % was set) |
+
+| S2: how likely | Finding |
+|---|---|
+| common | IMP-11 A .pdf gives none of the warnings an .ai gives (text not outlined, hidden layers) |
+| common | IMP-35 LightBurn circles are imported as 32 straight lines |
+| common | **FIL-02** An open sketch is not unsaved work: closing the window, New or Open drops the drawing without asking |
+| occasional | **JOB-16** Lead-In/Out makes three parts of every outline: 86 shapes give no job at all, 43 pass the 128-part limit |
+| occasional | EDT-08 Deleted lines come back in Export and in Convert to Stock |
+| occasional | EDT-09 Undo of a sketch parameter loses the size the student had set |
+| occasional | IMP-09 A closed four-line shape in a PDF or AI is dropped |
+| occasional | IMP-10 A dashed rectangle stops the import of the whole PDF or AI |
+| occasional | IMP-12 What is on no layer of a layered PDF or AI is left out silently |
+| occasional | IMP-17 SVG width="100%" height="100%" is read as 100 px |
+| occasional | IMP-21 SVG: nested <svg>, symbol viewBox, CSS transform, transform-origin and <switch> are not applied |
+| occasional | **IMP-23** A clip path on a drawn SVG shape is ignored without a word |
+| occasional | IMP-26 A DXF layer that is not in the LAYER table is left out silently |
+| occasional | IMP-27 A DXF block array (INSERT with rows and columns) gives only its first copy |
+| occasional | IMP-28 A DXF without a HEADER section is read as metres |
+| occasional | **IMP-30** DXF layers that are off or frozen, and invisible entities, are cut |
+| occasional | IMP-31 DXF MTEXT and block attributes are dropped without a word |
+| occasional | IMP-33 LightBurn polygons and text without a backup path are dropped without a word |
+| occasional | IMP-37 Importer warnings never reach the student (HPGL scaling is not applied and nobody is told) |
+| occasional | IMP-48 An SVG layer that holds only clones (`<use>`) is left out without a word |
+| rare | **EDT-10** Cut in the asset browser leaves shapes with nothing in them |
+| rare | IMP-16 An SVG viewBox with commas is not read |
+| rare | IMP-19 An SVG whose width/height and viewBox have different proportions is scaled by the width only |
+| rare | IMP-22 SVG shapes hidden by a CSS rule on an id or a descendant are cut |
+| rare | IMP-24 Two SVG layers with the same id each get the shapes of both |
+| rare | IMP-32 DXF gaps are closed up to 0.01 drawing units, not 0.01 mm |
+| rare | IMP-34 Paths of an older LightBurn project (.lbrn) are dropped |
+| rare | IMP-38 HPGL: a label swallows the rest of the file when DT changes its terminator |
+| rare | FIL-03 A save that fails halfway destroys the project that was there |
+| rare | FIL-04 Quitting while the settings cannot be written closes the window without the unsaved question |
+| rare | **FIL-17** If SwiftCut is killed in the middle of a save in a folder that takes no new files, or of a project with two names, the project is destroyed |
+| needs unusual steps or settings | IMP-44 Tracing a drawing gives the wrong size for an SVG without viewBox, a PDF page with UserUnit and a LightBurn picture |
+| needs unusual steps or settings | PLT-10 Opening a sketch or project calls any Python function the file names |
+| needs unusual steps or settings | PLT-12 An SVG with very many nested groups crashes SwiftCut |
 
 ## Findings
 
@@ -246,7 +515,7 @@ files, PLT platform, UIS found by the UI session or by the lead.
 | IMP-37 | S2 | occasional | Importer warnings never reach the student (HPGL scaling is not applied and nobody is told) | Import a .plt that uses IP and SC user units (common in CAD plots). | `test_import_hpgl.py::test_a_scale_that_is_not_applied_is_reported` | FIXED `64e714221` |
 | IMP-38 | S2 | rare | HPGL: a label swallows the rest of the file when DT changes its terminator | Import a plot with DT#;...LBpart 1#... | `test_import_hpgl.py::test_a_label_ends_where_dt_says` | FIXED `fc2ce86a1` |
 | IMP-39 | S1 | rare | HPGL: the text of a comment (CO"...") is read as instructions | Import a plot whose comment contains something that reads as an instruction, for example CO"test plot, PD 0,0,4000,4000". | `test_import_hpgl.py::test_a_comment_draws_nothing` | FIXED `fc2ce86a1` |
-| IMP-40 | S1 | occasional | Map to Existing puts the second layer of a file on the document's second layer, whatever that does | Import an SVG with Engrave and Cut layers, then a two-pen .plt (or a two-layer .lbrn2, or a .pdf with unnamed layers) with the dialog's defaults, start the job. | `test_import_hpgl.py::test_the_pens_of_a_plot_are_cut_alike` | REPORTED, xfail. Owner decision: match by name, colour or place. |
+| IMP-40 | S1 | occasional | Map to Existing puts the second layer of a file on the document's second layer, whatever that does | Import an SVG with Engrave and Cut layers, then a two-pen .plt (or a two-layer .lbrn2, or a .pdf with unnamed layers) with the dialog's defaults, start the job. | `test_import_hpgl.py::test_the_pens_of_a_plot_are_cut_alike` | REPORTED, xfail. Owner decision: match by name, colour or place. The same question: a color with an Engrave rule that lands on a layer with an Engrave and a Cut step is engraved and cut. |
 | IMP-41 | S3 | common | The orientation a camera writes in a photo is not applied | Import a portrait photo from a phone. | `test_import_pictures.py::test_a_photo_is_the_way_up_it_was_taken` | FIXED `b38c7475e` |
 | IMP-42 | S3 | common | A picture over 1.2 megapixels is traced too large | Trace a scan or photo of 360 mm width. | `test_import_pictures.py::test_a_large_picture_is_traced_at_its_size` | FIXED `b38c7475e` |
 | IMP-43 | S4 | occasional | A picture without a resolution has another size as PNG or JPEG than as GIF or BMP | Import the same screenshot once as PNG and once as BMP. | `test_import_pictures.py::test_the_file_type_does_not_change_the_size` | REPORTED, xfail. S4. |
@@ -314,10 +583,47 @@ Found outside the hunters' lists, by the lead or from
 | LNK-20 | S1 | rare | Stop pressed while Home is still sending its speed: the head homes after the Stop | `test_link_interlock.py` | FIXED `e022c6882` |
 | LNK-21 | S1 | rare | Home, Stop, Move To, Start: the job starts on the way to the place (LNK-04 again). Stop, Start, Stop while a position reply is lost: the second Stop is swallowed and the job is cut | `test_link_interlock.py` | FIXED `e022c6882` |
 | LNK-22 | S3 | Ethernet only | A Stop waits up to 4 s behind a lost reply to a job chunk | `test_link_udp.py` | REPORTED. Whether the controller takes a Stop before that has to be seen on a real one |
-| IMP-45 | S3 | occasional | An SVG from an older Illustrator that names its namespaces in the DOCTYPE is refused ("SVG contains no geometry or dimensions.") | `test_import_svg_open.py` | REPORTED. Old behaviour; reading its entities safely is more than a small change |
+| IMP-47 | S3 | occasional | An SVG from an older Illustrator that names its namespaces in the DOCTYPE is refused ("SVG contains no geometry or dimensions.") | `test_import_svg_open.py` | REPORTED. Old behaviour; reading its entities safely is more than a small change |
 | IMP-46 | S4 | rare | An SVG without width, height and viewBox is refused | `test_import_svg_open.py` | REPORTED |
 | PLT-16 | S4 | needs unusual input | `factorial(9**9)` in a sketch dimension freezes the program. Powers have a limit now, other functions do not | `test_platform_untrusted_files.py` | REPORTED |
 | PLT-17 | S4 | needs a crafted file | A project's drawing recipe may name any Python function; it is called with fixed arguments | `test_platform_untrusted_files.py` | REPORTED. Which recipes older projects use decides what may be allowed |
+
+Found while closing out. "Final" is `test_final_review.py`, where each has a
+strict xfail; "script" means it was shown once by a reviewer's script, kept
+in the notes folder.
+
+| Id | Sev | Likelihood | Finding | Test | Status |
+|---|---|---|---|---|---|
+| RAS-10 | S1 | rare | A Min Power the student picked is lost when Power is at or below it while the project is saved and opened again | `test_raster_min_power.py` | FIXED `f92b18ebe` |
+| EDT-21 | S1 | rare | Ungroup puts a tab on the other outline where two share an edge. Not in 0.4.0, which dropped both tabs | `test_edits_tabs.py` | FIXED `b5ff3c97d` |
+| IMP-48 | S2 | occasional | An SVG layer that holds only clones (`<use>`) is left out without a word | `test_import_svg_clones.py` | FIXED `7988b36f2` |
+| IMP-49 | S1 | occasional | What a cloned group or symbol hides is cut, an Illustrator symbol's invisible box for one | `test_import_svg_clones.py` | FIXED `7522610be` |
+| IMP-50 | S1 | occasional | A circle, arc or rounded corner that an SVG stretches is cut as a circle, though the screen shows an oval | `test_import_svg_curves.py` | FIXED `ba33856e0` |
+| IMP-51 | S1 | rare | In a PDF or AI, a line after a closed outline in the same path is joined to it: the laser burns the way there | `test_import_pdf.py` | FIXED `6e104703d` |
+| LNK-23 | S1 | rare | A Start outlives a lost connection while the job is prepared: after the reconnect the head moves and the job is cut | final | REPORTED, xfail. Protected path; needs care, not haste |
+| LNK-24 | S1 | occasional | Start is taken while Home still drives the head to the start corner: the job is cut on the way there, up to 700 mm off | final | REPORTED, xfail. As above. Home should hold Start back until the head has landed, as Move To does since LNK-04 |
+| JOB-22 | S1 | needs Auto-update off | An edit made while F5 works the job out is not in the job Start then sends (80 % after 35 % was set) | final | REPORTED, xfail |
+| JOB-21 | S1 | rare | A circle sheared on the canvas is cut 0.15 to 0.7 mm off its oval. 0.4.0: 3 to 70 mm off (JOB-03) | final | REPORTED, xfail. raygeo's arcs |
+| RAS-11 | S1 | occasional | Undo of a recipe leaves Min Power at the recipe's Power when that is the lower one: a step at 80 % comes back as 65 to 80 % | final | REPORTED, xfail. Undo sets Power last. A small fix, found too late |
+| RAS-13 | S1 | occasional | See-through black in a PNG is burnt about half as strong as the gray it looks like | final | REPORTED, xfail. Not one answer: some may use it as it is |
+| RAS-12 | S3 | rare | A speck finer than the laser's dot counts to the outline of an engraving but is not burnt: the engraving starts a few mm off its corner. New with RAS-01 | final | REPORTED, xfail |
+| EDT-22 | S1 | rare | A sketch copied from a newer version of a project and pasted into an older one is drawn as the older one | final | REPORTED, xfail |
+| EDT-23 | S3 | rare | New Sketch, then Cancel, throws away the steps left to redo | final | REPORTED, xfail |
+| IMP-52 | S1 | occasional | The Min Power of a LightBurn Cut layer is not read: 80 to 80 % instead of 15 to 80 % | final | REPORTED, xfail. Do this one first: a small change in the importer |
+| IMP-53 | S3 | rare | The dashes of a dashed PDF rectangle start at another corner than in the drawing | final | REPORTED, xfail |
+| IMP-54 | S1 | rare | A stretched arc or rounded corner with one radius of 0 is drawn as a curve or cut short | final | REPORTED, xfail. raygeo |
+| IMP-55 | S3 | rare | A shape that one clone shows and another hides is cut in both places; a clone of a clone that shows nothing is cut | script | REPORTED. raygeo reads one shape for all its places |
+| IMP-56 | S1 | occasional | Of two outlines in a PDF or AI that touch at a corner, one is not cut, without a word (two triangles side by side: 80 of 160 mm). Half a millimetre apart, both are | final | REPORTED, xfail. Cause not found yet |
+| IMP-57 | S1 | rare | An SVG with a CSS rule SwiftCut cannot read (`a:hover`) keeps clones that show nothing, and they are cut. New with IMP-48, for a layer of only such clones | final | REPORTED, xfail |
+| IMP-58 | S1 | rare | A stretched circle loses its color rule in an SVG whose CSS says `!important` about paths. New with IMP-50 | final | REPORTED, xfail |
+| LNK-25 | S3 | rare | Stop pressed in the instant the job is encoded: the head still makes its move to the start corner, laser off, and nothing is cut. Seen once in the merged suite, not in 800 more tries | `test_link_stop.py::test_a_stop_while_the_job_is_encoded_moves_nothing` | REPORTED. A matter of a moment: it takes a Stop just as the encoding ends |
+| FIL-17 | S2 | rare | If SwiftCut is killed in the middle of a save in a folder that takes no new files, or of a project with two names, the project is destroyed | script | REPORTED. Everywhere else FIL-03 protects it |
+| FIL-18 | S3 | needs a made-up error | Open says "Load failed" though the project is open, when the first redraw fails | script | REPORTED |
+| FIL-19 | S4 | rare | A project with two names that may be written but not read can no longer be saved. New with FIL-03 | script | REPORTED. It cannot be opened either |
+| FIL-20 | S4 | occasional | A save drops extra file attributes, such as Finder tags. New with FIL-03 | script | REPORTED. Shown on Linux |
+| PLT-18 | S3 | rare | A second window opens when the lock file is made unreadable while SwiftCut runs; with a read-only one a second launch may not bring the first window to the front. New with the port fixes | script | REPORTED |
+| PLT-19 | S4 | rare | Another program that sits on SwiftCut's port and says nothing is taken for a running 0.4.0, so SwiftCut does not open. The price of recognising a 0.4.0 | script | REPORTED |
+| THR-13 | S4 | not reached | A background task given a named argument fails. No code in SwiftCut does that | script | REPORTED |
 
 ## Left to the owner
 
@@ -460,18 +766,31 @@ Two of our own hunters were wrong as well. One reported that 300 random tab
 cases held while EDT-01 was there (it only looked at simple outlines), and
 one called the head spot size clean while JOB-17 was there.
 
-## Proof: incomplete
+## Proof
+
+On `ec8bf994c`, the last commit that changes SwiftCut's code; what came after
+is tests and this report.
 
 | Check | Result |
 |---|---|
-| Full `pixi run test` on the final head | NOT RUN |
-| Every `tests/ui_gtk` file on the final head | NOT RUN |
-| Job hashes against `many-shapes-baseline.json` | Same for 100, 300, 1000 and 3000 shapes, on the older head `7443574f7`. Later commits change the job path: run again |
-| 15 test documents against 0.4.x | Run on `78d7a9cb4`; the table above |
-| Monkey, 4 GB cap | On `7443574f7`: 17 of the saved seeds were started for 1200 steps each, 16 finished, about 19,000 steps, none out of memory. Seed 43 crashed in GTK's file dialog (UIS-06). The quit and zoom seeds were not finished, so 30,000 steps were not reached |
-| Tests of the areas touched last | Green: machine and link 2663 passed; pipeline, documents and hunt 1646 passed (before the last five commits) |
-| Review of the fixes | Job, link, raster and edits: Claude Opus 5.6, complete; its S1 findings are fixed. Link, files and start-up: GPT 6.3 astra, partial. Importers: stopped. What a job contains (GPT): started, not read; `gptrev/c.answer.md` |
-| Review of the final diff | NOT DONE |
+| Full suite, as `pixi run test` runs it | 8661 passed, 0 failed, 12 skipped, 99 expected failures |
+| Every UI test file | 184 of 184: the 144 marked files of `tests/ui_gtk` and 20 of the add-ons, one display each, and the 20 files of `tests/ui_gtk` without the "ui" mark, which neither `pixi run test` nor `pixi run uitest` runs (460 tests) |
+| Four job hashes against `many-shapes-baseline.json` | All the same: 100, 300, 1000 and 3000 shapes |
+| 21 documents against 0.4.0 | 8 the same, 13 different: the table above, each with its reason |
+| Monkey, 4 GB cap, saved seeds | still running when this was written |
+| Review of the complete diff `783677c3a..84e2c5ef1` | GPT 6.3 astra (Codex, effort high), in two halves. Verdict of both: hold the merge. 23 findings: 12 fixed (of two of them a rest is listed), 11 listed |
+| Read of the fixes after it | GPT 6.3 astra up to `9e31be801`, cut off by its usage limit before it could write its answer. Its scripts and notes showed four regressions: three fixed, one listed (RAS-12) |
+| Read of all fixes up to `ec8bf994c` | Claude Opus 5.6, an agent that wrote none of them. Two rare regressions (IMP-57, IMP-58) and two older bugs (IMP-56, and a wider case of RAS-11), all listed |
+
+**The trial merge with `ui/smoother` (`390b54854`)**, on the same commit:
+
+| Check | Result |
+|---|---|
+| Conflicts | `STATUS.md` only |
+| Full suite | 8669 passed, 0 failed, 12 skipped, 99 expected failures. A first run had one failure, LNK-25, which 800 repeats under load did not show again |
+| Every UI test file | 187 of 187 (167 with the "ui" mark, 20 without) |
+| Undo within a second of a resize | 6 of 6 pass; on `ui/smoother` alone 6 of 6 fail |
+
 
 ## Texts a student can now see
 
@@ -516,5 +835,6 @@ Mode, because that mode now always sweeps whole rows (RAS-01).
   two findings had one cause.
 - The fixes were made by Claude Opus 5.6 helpers and by me, never more than
   three at once, and I read and tested each one before keeping it.
-- Notes, scripts and unread reviews are kept in
-  `~/projects/.worktrees/swiftcut/bughunt-notes`.
+- Notes, scripts and all reviews are kept in
+  `~/projects/.worktrees/swiftcut/bughunt-notes`; the final one in
+  `final-review`.
