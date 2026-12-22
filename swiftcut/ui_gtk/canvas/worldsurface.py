@@ -27,6 +27,11 @@ TRACKPAD_ZOOM_SENSITIVITY = 0.1
 INERTIA_DECAY = 0.92
 INERTIA_STOP_THRESHOLD_PX_PER_FRAME = 0.5
 
+# A shape smaller than this on screen is a speck; revealed, it fills
+# this much of the view, with room around it to see where it is.
+_SPECK_PX = 100
+_REVEALED_FRACTION = 1 / 3
+
 # How much of the text colour the grid lines keep.
 _GRID_ALPHA = 0.18
 
@@ -434,20 +439,56 @@ class WorldSurface(Canvas):
         if self.haptic_hook is not None:
             self.haptic_hook("generic")
 
-    def reveal_world_point(self, x_mm: float, y_mm: float) -> bool:
+    def reveal_world_box(
+        self,
+        x0: float,
+        y0: float,
+        x1: float,
+        y1: float,
+        covered_right: float = 0,
+    ) -> bool:
         """
-        Eases the view back to the whole bed if the world point is not
-        inside the widget, as the view stands now (its size, pan and
-        zoom as of this call, so a window just resized to or from full
-        screen counts). Returns True if the view had to move.
+        Eases the view to a box of the world that is hard to find as the
+        view stands now (its size, pan and zoom as of this call, so a
+        window just resized to or from full screen counts): its centre
+        out of view, or the whole of it a speck. A box too big to zoom
+        in on brings the whole bed back. ``covered_right`` is the width
+        in px that panels cover. Returns True if the view had to move.
         """
-        width, height = self.get_width(), self.get_height()
+        width, height = self.get_width() - covered_right, self.get_height()
         if width <= 0 or height <= 0:
             return False
-        px, py = self.view_transform.transform_point((x_mm, y_mm))
-        if 0 <= px <= width and 0 <= py <= height:
+        middle = ((x0 + x1) / 2, (y0 + y1) / 2)
+        px, py = self.view_transform.transform_point(middle)
+        scale_x, scale_y = map(abs, self.view_transform.get_scale())
+        longest_px = max((x1 - x0) * scale_x, (y1 - y0) * scale_y)
+        in_view = 0 <= px <= self.get_width() and 0 <= py <= height
+        if in_view and longest_px >= _SPECK_PX:
             return False
-        self.zoom_to_fit()
+
+        self._update_zoom_bounds()
+        content_x, content_y, content_w, content_h = (
+            self._axis_renderer.get_content_layout(self.get_width(), height)
+        )
+        # Pixels per mm at zoom 1, as _rebuild_view_transform has them.
+        base_x = content_w / self.width_mm
+        base_y = content_h / self._axis_renderer.get_effective_height()
+        zoom = self._camera.clamped_zoom(
+            _REVEALED_FRACTION
+            * min(
+                width / max((x1 - x0) * base_x, 1e-6),
+                height / max((y1 - y0) * base_y, 1e-6),
+            )
+        )
+        if zoom <= 1.0:
+            self.zoom_to_fit()
+            return True
+        self._start_camera_animation(
+            zoom,
+            middle[0] - (width / 2 - content_x) / (zoom * base_x),
+            middle[1]
+            - (content_y + zoom * content_h - height / 2) / (zoom * base_y),
+        )
         return True
 
     def zoom_to_actual_size(self) -> None:

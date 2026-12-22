@@ -360,6 +360,11 @@ button.suggested-action,
     background: linear-gradient(to top, @sc_more, transparent $space_group);
 }
 
+/* A floating card's own corners. */
+.sc-overlay .sc-more > undershoot.bottom {
+    border-radius: 0 0 $radius_overlay $radius_overlay;
+}
+
 /* --- Cut Scale sheet --------------------------------------------- */
 /* The deck fires a solid red Cut. libadwaita tints destructive
    responses instead, which reads as one more row rather than as
