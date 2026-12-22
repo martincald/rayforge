@@ -128,9 +128,7 @@ def write_project(file_path: Path, text: str) -> None:
     save that fails leaves the project that was there.
     """
     content = io.BytesIO()
-    with zipfile.ZipFile(
-        content, "w", compression=zipfile.ZIP_DEFLATED
-    ) as zf:
+    with zipfile.ZipFile(content, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("project.json", text.encode("utf-8"))
     atomic_write_bytes(file_path.resolve(), content.getvalue())
 
@@ -1590,8 +1588,6 @@ class FileCmd:
                 self._editor.notification_requested.send(self, message=msg)
                 return False
 
-            from ..core.asset import UnknownAsset
-
             new_doc, stamp = build()
 
             old_doc, was_saved = self._editor.doc, self._editor.is_saved
@@ -1609,44 +1605,11 @@ class FileCmd:
             self._editor.mark_as_saved()
             self._editor.doc.updated.send(self._editor.doc)
 
-            if new_doc.converted_step_types:
-                self._editor.notification_requested.send(
-                    self,
-                    message=_(
-                        "Shrink Wrap and Wavefront steps are no longer "
-                        "available; they were converted to Cut."
-                    ),
-                    persistent=True,
-                )
-
-            labels = _unsupported_coolant_labels(
-                new_doc, self._editor.context.machine
-            )
-            if labels:
-                self._editor.notification_requested.send(
-                    self,
-                    message=_(
-                        "This project uses cooling methods not supported by "
-                        "the current machine: {methods}"
-                    ).format(methods=", ".join(labels)),
-                    persistent=True,
-                )
-
-            unknown_assets = [
-                asset
-                for asset in new_doc.get_all_assets()
-                if isinstance(asset, UnknownAsset)
-            ]
-            if unknown_assets:
-                self._editor.notification_requested.send(
-                    self,
-                    message=_(
-                        "{count} asset(s) require disabled addon(s)"
-                    ).format(count=len(unknown_assets)),
-                    persistent=True,
-                )
-
-            self.check_machine_fit()
+            try:
+                self._report_opened(new_doc)
+            except Exception:
+                # The project is open by now, whatever became of these.
+                logger.exception("Could not tell what the load found")
 
             logger.info(f"Successfully loaded project from {file_path}")
             return True
@@ -1667,6 +1630,49 @@ class FileCmd:
                 self, message=_("Load failed: {error}").format(error=str(e))
             )
             return False
+
+    def _report_opened(self, new_doc) -> None:
+        """Says what the project just opened has that needs a look."""
+        from ..core.asset import UnknownAsset
+
+        if new_doc.converted_step_types:
+            self._editor.notification_requested.send(
+                self,
+                message=_(
+                    "Shrink Wrap and Wavefront steps are no longer "
+                    "available; they were converted to Cut."
+                ),
+                persistent=True,
+            )
+
+        labels = _unsupported_coolant_labels(
+            new_doc, self._editor.context.machine
+        )
+        if labels:
+            self._editor.notification_requested.send(
+                self,
+                message=_(
+                    "This project uses cooling methods not supported by "
+                    "the current machine: {methods}"
+                ).format(methods=", ".join(labels)),
+                persistent=True,
+            )
+
+        unknown_assets = [
+            asset
+            for asset in new_doc.get_all_assets()
+            if isinstance(asset, UnknownAsset)
+        ]
+        if unknown_assets:
+            self._editor.notification_requested.send(
+                self,
+                message=_("{count} asset(s) require disabled addon(s)").format(
+                    count=len(unknown_assets)
+                ),
+                persistent=True,
+            )
+
+        self.check_machine_fit()
 
     def off_bed_workpieces(self) -> list[WorkPiece]:
         """The workpieces that lie outside the active machine's bed."""
