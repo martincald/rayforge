@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import cast
 
 from raygeo.geo.shape.text import FontConfig
@@ -107,10 +107,11 @@ def test_resolve_date_today():
     """today() is available as a template function."""
     s = Sketch()
     box = _add_text_box(s, "{today()}")
+    before = datetime.now().astimezone().date()
     s.solve()
     resolved = s._resolve_text_content(box)
-    assert resolved is not None
-    assert datetime.now(tz=timezone.utc).date().isoformat() in resolved
+    after = datetime.now().astimezone().date()
+    assert resolved in (before.isoformat(), after.isoformat())
 
 
 def test_resolve_uuid4():

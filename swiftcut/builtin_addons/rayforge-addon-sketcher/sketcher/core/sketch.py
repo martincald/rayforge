@@ -3,7 +3,7 @@ import logging
 import math
 import uuid
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime
 from gettext import gettext as _
 from pathlib import Path
 from typing import Any, ClassVar
@@ -1299,8 +1299,8 @@ class Sketch(IAsset, IGeometryProvider):
                 initial_values.update(self.input_parameters.get_values())
             solve_params.evaluate_all(initial_values=initial_values)
             ctx = solve_params.get_all_values()
-            ctx["today"] = lambda: datetime.now(tz=timezone.utc).date()
-            ctx["now"] = lambda: datetime.now(tz=timezone.utc)
+            ctx["today"] = lambda: datetime.now().astimezone().date()
+            ctx["now"] = lambda: datetime.now().astimezone()
             ctx["uuid4"] = lambda: str(uuid.uuid4())[:8]
             expr_map = ExpressionMap(ctx)
             resolved = expr_map.format(entity.content)
