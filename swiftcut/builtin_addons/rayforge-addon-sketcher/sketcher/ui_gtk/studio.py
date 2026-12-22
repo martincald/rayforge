@@ -76,6 +76,7 @@ class SketchStudio(Gtk.Box):
         self.append(toolbar)
 
         self.constraints_button = Gtk.ToggleButton()
+        self.constraints_button.add_css_class("sc-choice")
         self.constraints_button.set_child(
             get_icon("sketch-constrain-point-symbolic")
         )
@@ -85,6 +86,7 @@ class SketchStudio(Gtk.Box):
         toolbar.append(self.constraints_button)
 
         self.construction_button = Gtk.ToggleButton()
+        self.construction_button.add_css_class("sc-choice")
         self.construction_button.set_child(
             get_icon("sketch-construction-symbolic")
         )

@@ -157,8 +157,8 @@ Ratios are light / dark, each on its worst surface, rounded down.
 
 One look means "on": the soft accent, `sc_accent_text` and a
 `sc_accent_edge` hairline, on toolbar toggles, the canvas toggles, the
-preview's buttons, the chosen start corner (`.sc-choice`) and the open
-dock tab. Solid accent is kept for the one primary action. GTK's CSS
+preview's buttons, the chosen start corner (`.sc-choice`), the open
+dock tab and the open page of a dialog. Solid accent is kept for the one primary action. GTK's CSS
 node for a toggle button is `button`; a `togglebutton` selector never
 matches.
 

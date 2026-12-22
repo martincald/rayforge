@@ -175,7 +175,9 @@ def test_a_selected_control_stands_out(dark):
         assert _contrast(ink, fill) >= 4.5, name
 
 
-@pytest.mark.parametrize("host", ("sc-toolbar", "visibility-overlay"))
+@pytest.mark.parametrize(
+    "host", ("sc-toolbar", "visibility-overlay", "linked")
+)
 def test_a_live_toggle_wears_the_selected_look(ui_context_initializer, host):
     theme.install()
     box = Gtk.Box()

@@ -223,16 +223,17 @@ _RULES = stylesheet("""
 }
 
 /* Blue is selection, focus and the one primary action. A toggle that
-   is on, the chosen one of a set and the open dock tab all wear the
-   same three things: the soft accent, the accent text colour and an
-   accent edge, so none of them reads as merely hovered. GTK names a
-   toggle button's node `button` and gives it the .toggle class; there
-   is no `togglebutton` node. */
+   is on, the chosen one of a set, the open dock tab and the open page
+   of a dialog all wear the same three things: the soft accent, the
+   accent text colour and an accent edge, so none of them reads as
+   merely hovered. GTK names a toggle button's node `button` and gives
+   it the .toggle class; there is no `togglebutton` node. */
 .sc-toolbar > button.toggle:checked,
 .sc-choice:checked,
 box.dock-area > box.dock-icon-strip button.active-tab,
 .visibility-overlay button:checked,
-.time-estimate-overlay button.toggle:checked {
+.time-estimate-overlay button.toggle:checked,
+.linked > button.toggle:checked {
     background-color: @sc_accent_soft;
     color: @sc_accent_text;
     box-shadow: inset 0 0 0 $hairline @sc_accent_edge;

@@ -92,6 +92,7 @@ class Console(Gtk.Box):
         )
 
         self.verbose_toggle = Gtk.ToggleButton()
+        self.verbose_toggle.add_css_class("sc-choice")
         self.verbose_toggle.set_active(False)
         self.verbose_toggle.set_tooltip_text(
             _("Show verbose output (status polls)")
