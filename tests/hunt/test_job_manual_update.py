@@ -59,3 +59,24 @@ async def test_a_resize_without_auto_update_greys_start_out(
         f"Start is on offer and cuts a part {y1 - y0:.1f} mm high; the "
         f"canvas shows 60"
     )
+
+
+@pytest.mark.asyncio
+async def test_a_job_is_never_of_the_drawing_before_the_edit(
+    task_mgr, context_initializer
+):
+    """The jog panel's Start, Export and Go Scale stay on offer without
+    Auto-update; what they get must be the drawing as it is."""
+    bench = Bench(task_mgr, context_initializer, "ContourStep")
+    pipeline = bench.editor.pipeline
+    context_initializer.config.set_auto_pipeline(False)
+    pipeline.recalculate()
+    await _built(pipeline)
+
+    for i, shape in enumerate(bench.shapes):
+        shape.matrix = place(20 + 60 * i, 30, 40, 60)
+    assert pipeline.is_data_stale
+
+    _x0, y0, _x1, y1 = (await sent_ops(pipeline)).rect()
+    assert y1 - y0 == pytest.approx(60, abs=0.5)
+    assert not pipeline.is_data_stale

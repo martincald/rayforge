@@ -378,11 +378,6 @@ async def test_the_other_laser_head_is_selected(bench):
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="export writes the job from before the last edits",
-)
 async def test_an_exported_job_is_the_document_on_the_canvas(
     bench, tmp_path, task_mgr
 ):
