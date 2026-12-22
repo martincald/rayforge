@@ -76,27 +76,40 @@ class UpdateAssetCommand(Command):
         if not asset_class:
             raise TypeError(f"Unknown asset type '{self.asset_type_name}'")
         asset_instance = asset_class.from_dict(data)
+        before = self.doc.assets.get(self.asset_uid)
         self.doc.assets[self.asset_uid] = asset_instance
 
         # 2. If this is a geometry provider, update dependent workpieces
         from ..core.geometry_provider import IGeometryProvider
 
         if isinstance(asset_instance, IGeometryProvider):
-            self._update_dependent_workpieces(asset_instance)
+            self._update_dependent_workpieces(
+                asset_instance,
+                before if isinstance(before, IGeometryProvider) else None,
+            )
 
         # 3. Send a general doc update signal for pipeline, etc.
         self.doc.updated.send(self.doc)
 
     def _update_dependent_workpieces(
-        self, provider: IGeometryProvider
+        self, provider: IGeometryProvider, before: IGeometryProvider | None
     ) -> None:
-        """Update all workpieces that depend on this geometry provider."""
+        """
+        Update all workpieces that depend on this geometry provider, for
+        what it draws now instead of what it drew before.
+        """
         for workpiece in self.doc.all_workpieces:
             if workpiece.geometry_provider_uid != self.asset_uid:
                 continue
 
             params = workpiece.geometry_provider_params or {}
             geometry, _ = provider.get_geometry(params=params)
+            if before is not None:
+                drawn, _ = before.get_geometry(params=params)
+                if drawn.to_dict() == geometry.to_dict():
+                    # Only another name: it keeps the size it was given
+                    # on the canvas.
+                    continue
 
             if geometry.is_empty():
                 new_width = 0.0

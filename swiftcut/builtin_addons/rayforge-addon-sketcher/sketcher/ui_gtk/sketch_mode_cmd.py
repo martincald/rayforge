@@ -133,6 +133,8 @@ class SketchModeCmd:
         self.active_sketch_workpiece = None
         self._is_editing_new_sketch = False
         self._open_sketch = None
+        self._opened_as = {}
+        self._opened_from = None
 
     def enter_sketch_definition_mode(self, sketch: Sketch):
         """Switches to SketchStudio to edit a sketch definition directly."""

@@ -21,6 +21,7 @@ from swiftcut.core.asset_registry import asset_type_registry
 from swiftcut.core.group import Group
 from swiftcut.core.layer import Layer
 from swiftcut.core.undo import command as command_module
+from swiftcut.doceditor.asset_cmd import UpdateAssetCommand
 
 
 @pytest.fixture
@@ -133,6 +134,27 @@ def test_undo_of_a_sketch_parameter_restores_a_resized_sketch(bench):
     editor.history_manager.redo()
 
     assert job_bytes(editor.doc, machine) == changed
+
+
+def test_a_new_name_leaves_a_sketch_at_its_size(bench):
+    """Finish, also when another sketch is opened, writes back the sketch:
+    with the same lines the part stays as large as it was made."""
+    editor, machine, _layer, _other = bench
+    sketch = _sketch()
+    editor.doc.add_asset(sketch)
+    shape = editor.edit.add_geometry_provider_instance(sketch.uid, (300, 300))
+    editor.transform.set_size([shape], 200, 100)
+    before = job_bytes(editor.doc, machine)
+
+    editor.history_manager.execute(
+        UpdateAssetCommand(
+            editor.doc, sketch.uid, sketch.to_dict() | {"name": "Lid"}
+        )
+    )
+
+    assert editor.doc.get_asset_by_uid(sketch.uid).name == "Lid"
+    assert shape.size == pytest.approx((200, 100))
+    assert job_bytes(editor.doc, machine) == before
 
 
 def test_undo_of_duplicating_stock_removes_its_material_entry(bench):
