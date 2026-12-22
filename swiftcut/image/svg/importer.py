@@ -22,10 +22,11 @@ from ..structures import (
     ParsingResult,
     VectorizationResult,
 )
+from .svg_plain import plain_svg
 from .svg_trace import SvgTraceImporter
 from .svg_tree import build_svg_tree
 from .svg_vector import SvgVectorImporter
-from .svgutil import SvgzError, strip_doctype, unpack_svgz
+from .svgutil import SvgzError, strip_doctype, units_per_inch, unpack_svgz
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +64,9 @@ class SvgImporter(Importer):
             self.add_error(error)
 
     def build_tree(self, ppi: float | None = None) -> ImportTree | None:
-        return build_svg_tree(self.raw_data, self.source_file, ppi)
+        ppi = units_per_inch(self.raw_data, ppi)
+        data = plain_svg(self.raw_data, ppi)
+        return build_svg_tree(data, self.source_file, ppi)
 
     def scan(self) -> ImportManifest:
         if self._errors:

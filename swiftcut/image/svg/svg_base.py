@@ -22,6 +22,7 @@ from ..structures import (
     ParsingResult,
 )
 from .renderer import SVG_RENDERER
+from .svg_plain import plain_svg
 from .svg_tree import visible_svg
 from .svgutil import (
     extract_color_manifest,
@@ -49,6 +50,7 @@ class SvgImporterBase(Importer):
         super().__init__(strip_doctype(data), source_file)
         self.trimmed_data: bytes | None = None
         self._ppi_cache: dict[float | None, float] = {}
+        self._plain_cache: dict[float, bytes] = {}
 
     def _get_ppi(self) -> float:
         """
@@ -61,6 +63,13 @@ class SvgImporterBase(Importer):
             ppi = units_per_inch(self.raw_data, override)
             self._ppi_cache[override] = ppi
         return self._ppi_cache[override]
+
+    def _plain_data(self) -> bytes:
+        """The file as it is read (plain_svg); raw_data is what is saved."""
+        ppi = self._get_ppi()
+        if ppi not in self._plain_cache:
+            self._plain_cache[ppi] = plain_svg(self.raw_data, ppi)
+        return self._plain_cache[ppi]
 
     def scan(self) -> ImportManifest:
         """Shared scan logic."""
@@ -75,9 +84,10 @@ class SvgImporterBase(Importer):
             except ET.ParseError as e:
                 raise ET.ParseError(f"XML Parse Error: {e}")
 
-            size_mm = get_natural_size(self.raw_data, self._get_ppi())
+            plain = self._plain_data()
+            size_mm = get_natural_size(plain, self._get_ppi())
             # Only what shows is listed (a hidden layer is not).
-            visible = visible_svg(self.raw_data)
+            visible = visible_svg(plain)
             layer_data = extract_layer_manifest(visible)
             layers = [
                 LayerInfo(
@@ -117,7 +127,7 @@ class SvgImporterBase(Importer):
             natural_size_mm=size_mm,
             warnings=self._warnings,
             errors=self._errors,
-            is_unitless=is_unitless_svg(self.raw_data),
+            is_unitless=is_unitless_svg(self._plain_data()),
         )
 
     def create_source_asset(self, parse_result: ParsingResult) -> SourceAsset:
@@ -152,7 +162,7 @@ class SvgImporterBase(Importer):
         metadata: dict[str, Any] = {}
         try:
             ppi = self._get_ppi()
-            untrimmed_size = get_natural_size(source.original_data, ppi=ppi)
+            untrimmed_size = get_natural_size(self._plain_data(), ppi=ppi)
             if untrimmed_size:
                 metadata["untrimmed_width_mm"] = untrimmed_size[0]
                 metadata["untrimmed_height_mm"] = untrimmed_size[1]
@@ -195,7 +205,9 @@ class SvgImporterBase(Importer):
         """
         # What draws nothing is no geometry: trimmed_data, and every
         # read of geometry after it, holds only what shows.
-        self.trimmed_data = self._analytical_trim(visible_svg(self.raw_data))
+        self.trimmed_data = self._analytical_trim(
+            visible_svg(self._plain_data())
+        )
         if not self.trimmed_data:
             logger.error("Failed to prepare trimmed SVG data.")
             self.add_error(_("Failed to prepare trimmed SVG data."))
@@ -249,7 +261,7 @@ class SvgImporterBase(Importer):
         # First, try to get the authoritative untrimmed viewbox by parsing
         # the original, untrimmed SVG data. This is the correct frame of
         # reference for positioning.
-        untrimmed_facts = self._get_svg_parsing_facts(self.raw_data)
+        untrimmed_facts = self._get_svg_parsing_facts(self._plain_data())
         if untrimmed_facts:
             _w, _h, untrimmed_vb = untrimmed_facts
             if untrimmed_vb:
@@ -269,7 +281,7 @@ class SvgImporterBase(Importer):
 
         # If parsing failed, fall back to calculating from physical size
         if not untrimmed_document_bounds:
-            untrimmed_size_mm = get_natural_size(self.raw_data, ppi=ppi)
+            untrimmed_size_mm = get_natural_size(self._plain_data(), ppi=ppi)
             if untrimmed_size_mm and unit_to_mm > 0:
                 untrimmed_w = untrimmed_size_mm[0] / unit_to_mm
                 untrimmed_h = untrimmed_size_mm[1] / unit_to_mm

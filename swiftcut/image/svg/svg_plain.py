@@ -1,0 +1,136 @@
+"""
+An SVG written so that everything that reads it reads the same.
+
+raygeo makes the geometry of a file and librsvg its pictures, and
+raygeo reads less of what SVG allows: a length with a unit, for one,
+is 0 to it. plain_svg writes such things in the way both understand,
+once, before either sees the file, so that what is shown, engraved and
+cut is the same shape in the same place.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from xml.etree import ElementTree as ET
+
+from .svg_tree import _has_stroke, _local, _props
+from .svgutil import PPI
+
+_LENGTH = re.compile(
+    r"\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*([a-z]*|%)\s*",
+    re.IGNORECASE,
+)
+_PER_INCH = {"in": 1, "cm": 2.54, "mm": 25.4, "pt": 72, "pc": 6}
+
+# A width and a height in user units, None where not known.
+_Area = tuple[float | None, float | None]
+
+# The elements placed by lengths, and those lengths by what a
+# percentage of them is of: the width of the drawing area or its height
+# (r: of both).
+_PLACED = {"rect", "circle", "ellipse", "line", "image", "use"}
+_ACROSS = ("x", "width", "cx", "rx", "x1", "x2")
+_DOWN = ("y", "height", "cy", "ry", "y1", "y2")
+
+
+def plain_svg(data: bytes, ppi: float) -> bytes:
+    """
+    The SVG with every length of its shapes, images and <use> in user
+    units: 96 an inch, as in a browser, so that the drawing is the same
+    at any ppi, the units per inch of the page (units_per_inch). Data
+    that is not an SVG, or an SVG with nothing to rewrite, comes back
+    unchanged.
+    """
+    try:
+        root = ET.fromstring(data)
+    except ET.ParseError:
+        return data
+    if _local(root) != "svg":
+        return data
+    writer = _PlainWriter()
+    writer.write(root, _drawing_area(root, ppi))
+    if not writer.changed:
+        return data
+    return ET.tostring(root, encoding="utf-8")
+
+
+def _user_units(
+    text: str | None, whole: float | None = None, ppi: float = PPI
+) -> float | None:
+    """
+    A length in user units; a percentage is of whole. None for one that
+    is not known (absent, bad, relative to a font, of an unknown whole).
+    """
+    match = _LENGTH.fullmatch(text or "")
+    if not match:
+        return None
+    value, unit = float(match.group(1)), match.group(2).lower()
+    if unit in ("", "px"):
+        return value
+    if unit == "%":
+        return None if whole is None else value * whole / 100
+    if unit in _PER_INCH:
+        return value * ppi / _PER_INCH[unit]
+    return None
+
+
+def _drawing_area(root: ET.Element, ppi: float) -> _Area:
+    """What percentages are of: the viewBox's size, else the page's."""
+    box = (root.get("viewBox") or "").replace(",", " ").split()
+    if len(box) == 4:
+        return _user_units(box[2]), _user_units(box[3])
+    return (
+        _user_units(root.get("width"), ppi=ppi),
+        _user_units(root.get("height"), ppi=ppi),
+    )
+
+
+class _PlainWriter:
+    """Rewrites a parsed SVG in place."""
+
+    def __init__(self):
+        self.changed = False
+
+    def write(self, parent: ET.Element, area: _Area) -> None:
+        for child in parent:
+            if _is_paper(child):
+                continue
+            if _local(child) in _PLACED:
+                self._write_lengths(child, area)
+            self.write(child, area)
+
+    def _write_lengths(self, element: ET.Element, area: _Area) -> None:
+        width, height = area
+        both = None
+        if width is not None and height is not None:
+            both = math.hypot(width, height) / math.sqrt(2)
+        wholes = dict.fromkeys(_ACROSS, width) | dict.fromkeys(_DOWN, height)
+        for name, whole in (wholes | {"r": both}).items():
+            text = element.get(name)
+            if text is None or _is_number(text):
+                continue
+            value = _user_units(text, whole)
+            if value is not None:
+                element.set(name, repr(value))
+                self.changed = True
+
+
+def _is_number(text: str) -> bool:
+    """Whether a length is a bare number, which raygeo reads."""
+    match = _LENGTH.fullmatch(text)
+    return bool(match) and match.group(1) == text
+
+
+def _is_paper(element: ET.Element) -> bool:
+    """
+    Whether an element is the paper programs for the web draw under a
+    picture, a rect of 100 % by 100 % without an outline: it is not a
+    part, and stays unread as it always was.
+    """
+    return (
+        _local(element) == "rect"
+        and element.get("width", "").strip() == "100%"
+        and element.get("height", "").strip() == "100%"
+        and not _has_stroke(_props(element, [], {}))
+    )

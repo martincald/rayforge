@@ -83,25 +83,13 @@ async def test_the_drawing_is_cut_at_its_size(
     assert wrong(found.strokes(), [letter_f()]) is None
 
 
-units_in_shapes = bug("a length with a unit in a shape is read as 0")
-
-
 @pytest.mark.parametrize(
     "shape",
     [
         '<rect x="50" y="20" width="40" height="30" {}/>',
-        pytest.param(
-            '<rect x="50" y="20" width="40px" height="30px" {}/>',
-            marks=units_in_shapes,
-        ),
-        pytest.param(
-            '<rect x="50px" y="20px" width="40" height="30" {}/>',
-            marks=units_in_shapes,
-        ),
-        pytest.param(
-            '<rect x="25%" y="20%" width="20%" height="30%" {}/>',
-            marks=units_in_shapes,
-        ),
+        '<rect x="50" y="20" width="40px" height="30px" {}/>',
+        '<rect x="50px" y="20px" width="40" height="30" {}/>',
+        '<rect x="25%" y="20%" width="20%" height="30%" {}/>',
     ],
 )
 async def test_a_shape_is_where_its_attributes_say(
@@ -115,11 +103,9 @@ async def test_a_shape_is_where_its_attributes_say(
     assert wrong(found.strokes(), expected) is None
 
 
-@units_in_shapes
 async def test_shapes_in_mm_are_cut_in_mm(doc_editor, tmp_path):
     """As svgwrite and hand-written files have it: no viewBox, every
-    length with its unit. The whole file comes in as a picture, three
-    quarters of its size."""
+    length with its unit."""
     path = write_svg(
         tmp_path / "plate.svg",
         f'<rect x="10mm" y="10mm" width="50mm" height="30mm" {LINE}/>'
