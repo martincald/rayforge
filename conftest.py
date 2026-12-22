@@ -1,3 +1,4 @@
+import asyncio
 import os
 import sys
 import tempfile
@@ -54,6 +55,23 @@ def no_builtin_recipe_sync(monkeypatch):
     from swiftcut import config
 
     monkeypatch.setattr(config, "BUILTIN_RECIPES_FILE", None)
+
+
+@pytest.fixture(autouse=True)
+def no_context_left_behind():
+    """
+    Ends the context a test leaves, so that the next one gets its own.
+
+    tests/conftest.py does this for the tests below it; the addon tests
+    do not load that file. A context they left holds the bundled lab
+    machines, and the next test's job builder then started their driver.
+    """
+    yield
+    module = sys.modules.get("swiftcut.context")
+    if module is None or module._context_instance is None:
+        return
+    asyncio.run(module._context_instance.shutdown())
+    module._context_instance = None
 
 
 @pytest.hookimpl(optionalhook=True)
