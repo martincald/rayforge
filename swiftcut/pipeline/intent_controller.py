@@ -475,7 +475,17 @@ class IntentController:
         gen = self._generation_id
         self.rebuild_started.send(self)
 
+        failed = False
+
         def _worker() -> None:
+            nonlocal failed
+            try:
+                _build()
+            except Exception:
+                failed = True
+                raise
+
+        def _build() -> None:
             if self._doc is None or self._machine is None:
                 return
             builder = IntentBuilder(
@@ -529,6 +539,12 @@ class IntentController:
                 self._rebuild_pending = False
                 self._rebuild()
             else:
+                if failed:
+                    # No node will say that there is no job.
+                    self._task_manager.schedule_on_main_thread(
+                        self._emit_job_encode_failed,
+                        _("the drawing could not be worked out"),
+                    )
                 self._task_manager.schedule_on_main_thread(
                     self._emit_rebuild_finished
                 )
