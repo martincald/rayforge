@@ -550,6 +550,37 @@ class TestLabelsWhenZoomed:
         # The corner is not drawn over twice.
         assert all(y > 24 for _t, x, y in labels if x == 0)
 
+    def test_a_plate_looks_like_the_canvas_around_it(self):
+        """In the dark theme black patches lay along a lighter bed."""
+        renderer = AxisRenderer(width_mm=100, height_mm=100, y_axis_down=True)
+        # The bed starts 10 px from the left: its numbers stand half on it.
+        view = Matrix.translation(10, -300 + 1200) @ Matrix.scale(12, -12)
+        canvas = cairo.ImageSurface(cairo.FORMAT_RGB24, self.VIEW, self.VIEW)
+        ctx = cairo.Context(canvas)
+        ctx.set_source_rgb(0, 0, 0)
+        ctx.paint()
+        ctx.rectangle(10, 0, self.VIEW, self.VIEW)
+        ctx.set_source_rgba(1, 1, 1, 0.5)
+        ctx.fill()
+
+        def picture():
+            canvas.flush()
+            return bytes(canvas.get_data())
+
+        empty = picture()
+        renderer.set_fg_color((0, 0, 0, 0))
+        for axis in ("y", "x"):
+            renderer.draw_pinned_labels(
+                ctx,
+                view,
+                self.VIEW,
+                self.VIEW,
+                axis,
+                (0, 0, 0),
+                bed_tint=(1, 1, 1, 0.5),
+            )
+        assert picture() == empty
+
     def test_no_number_is_drawn_twice(self, mock_context):
         # Only the row is out of view, then only the column.
         for left, top in ((50, -300), (-300, 50)):

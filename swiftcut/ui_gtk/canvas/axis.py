@@ -212,6 +212,7 @@ class AxisRenderer:
         axis: str,
         background: tuple[float, float, float],
         origin_offset_mm: "Point3D" = (0.0, 0.0, 0.0),
+        bed_tint: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0),
     ):
         """
         Draws an axis's ("x" or "y") labels at the canvas's own edge,
@@ -219,8 +220,10 @@ class AxisRenderer:
         not wholly in view; nothing otherwise. The size must be the
         canvas's. "y" goes first: the row of X labels is on top.
 
-        Each stands on a plate of the background colour. It may be on a
-        shape, and it covers what is in view of the label at the bed.
+        Each stands on a plate that looks like the empty canvas there:
+        the background colour, with the tint of the bed where the bed
+        is. The label may be on a shape, and the plate covers what is in
+        view of the label at the bed.
         """
         self._draw(
             ctx,
@@ -230,6 +233,7 @@ class AxisRenderer:
             origin_offset_mm,
             axis,
             background,
+            bed_tint,
         )
 
     def _draw(
@@ -241,6 +245,7 @@ class AxisRenderer:
         origin_offset_mm: "Point3D",
         pinned: str | None = None,
         background: tuple[float, float, float] = (1.0, 1.0, 1.0),
+        bed_tint: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0),
     ):
         if not self.show_grid and not self.show_axis:
             return
@@ -295,6 +300,7 @@ class AxisRenderer:
                 (widget_w, widget_h),
                 pinned,
                 background,
+                bed_tint,
             )
 
         ctx.restore()
@@ -368,6 +374,7 @@ class AxisRenderer:
         size_px: tuple[float, float],
         pinned: str | None = None,
         background: tuple[float, float, float] = (1.0, 1.0, 1.0),
+        bed_tint: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0),
     ):
         """
         Internal helper to draw the main XY axes and the text labels at
@@ -452,6 +459,27 @@ class AxisRenderer:
             ctx.line_to(y_end_px[0], y_end_px[1])
             ctx.stroke()
 
+        bed = (
+            x_start_px[0],
+            y_start_px[1],
+            x_end_px[0] - x_start_px[0],
+            y_end_px[1] - y_start_px[1],
+        )
+
+        def draw_plate(x: float, y: float, extents: cairo.TextExtents):
+            # On whole pixels: a soft edge would show as an outline.
+            left, top = math.floor(x - 2), math.floor(y - extents.height - 2)
+            right, bottom = math.ceil(x + extents.width + 2), math.ceil(y + 2)
+            ctx.save()
+            ctx.rectangle(left, top, right - left, bottom - top)
+            ctx.set_source_rgb(*background)
+            ctx.fill_preserve()
+            ctx.clip()
+            ctx.rectangle(*bed)
+            ctx.set_source_rgba(*bed_tint)
+            ctx.fill()
+            ctx.restore()
+
         # --- Draw Labels ---
         corner_x_label_value = None
         digit_h = ctx.text_extents("8").height
@@ -515,7 +543,7 @@ class AxisRenderer:
                 # Cut at the canvas's side, "1200" would read "200".
                 if not 0 <= label_x <= width_px - extents.width:
                     continue
-                self._draw_plate(ctx, label_x, x_label_y, extents, background)
+                draw_plate(label_x, x_label_y, extents)
             elif not -extents.width < label_x < width_px:
                 continue
             ctx.move_to(label_x, x_label_y)
@@ -579,7 +607,7 @@ class AxisRenderer:
                 on_x_row = abs(label_y - x_row_y) < 1.5 * digit_h
                 if pinned_x == label_x or (on_x_row and not in_view):
                     continue
-                self._draw_plate(ctx, pinned_x, label_y, extents, background)
+                draw_plate(pinned_x, label_y, extents)
                 if on_x_row:
                     continue
                 label_x = pinned_x
@@ -587,24 +615,6 @@ class AxisRenderer:
                 continue
             ctx.move_to(label_x, label_y)
             ctx.show_text(label)
-
-    def _draw_plate(
-        self,
-        ctx: cairo.Context,
-        x: float,
-        y: float,
-        extents: cairo.TextExtents,
-        background: tuple[float, float, float],
-    ):
-        ctx.set_source_rgb(*background)
-        ctx.rectangle(
-            x - 2,
-            y - extents.height - 2,
-            extents.width + 4,
-            extents.height + 4,
-        )
-        ctx.fill()
-        ctx.set_source_rgba(*self.fg_color)
 
     def get_x_axis_height(self) -> int:
         """Calculates the maximum height of the X-axis labels."""

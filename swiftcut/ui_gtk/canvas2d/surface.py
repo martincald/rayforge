@@ -1005,6 +1005,11 @@ class WorkSurface(WorldSurface):
             wcs_is_workarea_origin=self.machine.wcs_origin_is_workarea_origin,
         )
 
+    def _bed_tint(self) -> tuple[float, float, float, float]:
+        if not self._workarea_bg_element.visible:
+            return super()._bed_tint()
+        return self._workarea_bg_element.color
+
     def _rebuild_view_transform(self) -> bool:
         """
         Constructs the world-to-view transformation matrix.

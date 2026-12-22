@@ -901,6 +901,10 @@ class WorldSurface(Canvas):
         """Where the axis labels count from (0, 0)."""
         return (0.0, 0.0, 0.0)
 
+    def _bed_tint(self) -> tuple[float, float, float, float]:
+        """What the bed is painted with, over the canvas's background."""
+        return self.root.background
+
     def draw_frame(self, ctx: cairo.Context, width: int, height: int):
         # Grid and axes first, in pixel space, then the elements, all in
         # the same cairo node.
@@ -928,6 +932,7 @@ class WorldSurface(Canvas):
             axis,
             (colour.red, colour.green, colour.blue) if found else (1, 1, 1),
             self._label_origin(),
+            self._bed_tint(),
         )
 
     def _snapshot_tiled(
