@@ -7,7 +7,7 @@ directly shows. Anything else redrawn draws directly.
 import cairo
 import numpy as np
 import pytest
-from gi.repository import Gtk
+from gi.repository import GLib, Gtk
 
 from swiftcut.ui_gtk.canvas.element import CanvasElement
 
@@ -93,6 +93,7 @@ def test_a_panned_frame_draws_text_as_a_direct_frame(surface):
 def test_a_panned_frame_is_composited_from_tiles_and_matches(surface):
     _frame(surface)  # the frame before the pan, drawn directly
     surface._pan_by_scroll_delta(37.0, -23.0)
+    surface._on_pinned_labels_due()  # the view is at rest
 
     tiled = _frame(surface)
     assert len(surface._view_tiles) > 0
@@ -146,6 +147,60 @@ def test_a_zoom_scales_the_tiles_then_settles_sharp(surface):
     surface._on_view_settled()
     _frame(surface)
     assert len(surface._view_tiles) == 0
+
+
+def _zoomed_in(surface):
+    """The bed's edges, where the axis labels stand, are out of view."""
+    surface.set_zoom(4.0)
+    surface.set_pan(60.0, 40.0)
+    surface.queue_draw()
+    return _frame(surface)
+
+
+def _changed(one, other):
+    """The device pixels that differ: (rows, columns)."""
+    differ = np.abs(one - other).reshape(one.shape[0], -1, 4).max(axis=2) > 2
+    rows, columns = np.nonzero(differ)
+    return rows, columns
+
+
+#: The strips of the pinned labels along the bottom and the left edge,
+#: in device pixels: a row of digits, and four digits.
+ROW, COLUMN = 14 * SCALE, 40 * SCALE
+
+
+def test_labels_pinned_to_the_edge_stay_out_of_the_tiles(surface):
+    _zoomed_in(surface)
+    # Far enough to bring a new row and a new column of tiles into view.
+    for _ in range(3):
+        surface._pan_by_scroll_delta(-90.0, -110.0)
+        moving = _frame(surface)
+    assert len(surface._view_tiles) > 0
+
+    surface.queue_draw()
+    direct = _frame(surface)
+
+    # A moving frame leaves them out, and shows none of them elsewhere.
+    rows, columns = _changed(moving, direct)
+    assert len(rows) > 0
+    bottom = WIDGET[1] * SCALE - ROW
+    assert ((rows >= bottom) | (columns < COLUMN)).all()
+
+
+def test_labels_pinned_to_the_edge_are_back_at_rest(surface):
+    _zoomed_in(surface)
+    surface._pan_by_scroll_delta(-90.0, -110.0)
+    _frame(surface)
+    assert surface._pinned_labels_id is not None
+
+    GLib.source_remove(surface._pinned_labels_id)
+    surface._on_pinned_labels_due()
+    rested = _frame(surface)
+    assert len(surface._view_tiles) > 0  # composited, not drawn again
+
+    surface.queue_draw()
+    rows, _columns = _changed(rested, _frame(surface))
+    assert len(rows) == 0
 
 
 def test_edit_mode_never_uses_tiles(surface):

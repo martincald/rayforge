@@ -170,6 +170,8 @@ class Canvas(Gtk.DrawingArea):
         self._run_pass: tuple[RunPlan, int] | None = None
         self._overlays_off = False
         self._selection_overlay_off = False
+        # While a view tile or a layer's is drawn, as opposed to a frame.
+        self._drawing_tile = False
         # (content version, every element in drawing order, those with
         # an overlay of their own): what the overlays of a layered frame
         # walk instead of the tree (while _walk_overlays is set).
@@ -726,6 +728,7 @@ class Canvas(Gtk.DrawingArea):
                 self._move_base[1] - self._move_offset[1],
             )
         current, self.view_transform = self.view_transform, view
+        self._drawing_tile = True
         try:
             if run is not None:
                 self._run_pass = (plan, run)
@@ -741,6 +744,7 @@ class Canvas(Gtk.DrawingArea):
             if frames:
                 self._render_selection_overlay(ctx, self.root)
         finally:
+            self._drawing_tile = False
             self.view_transform = current
 
     def _snapshot_band(
@@ -812,6 +816,19 @@ class Canvas(Gtk.DrawingArea):
         finally:
             self._selection_overlay_off = False
             self._walk_overlays = False
+        self._append_ink(snapshot, recording, width, height)
+
+    @staticmethod
+    def _append_ink(
+        snapshot: Gtk.Snapshot,
+        recording: cairo.RecordingSurface,
+        width: int,
+        height: int,
+    ):
+        """
+        Appends what a recording inks of a widget of the given size, as
+        a cairo node of that area only; nothing when it inks nothing.
+        """
         x, y, w, h = recording.ink_extents()
         if w <= 0 or h <= 0:
             return
@@ -855,9 +872,11 @@ class Canvas(Gtk.DrawingArea):
     ):
         """Draws the canvas as seen through view, for a view tile."""
         current, self.view_transform = self.view_transform, view
+        self._drawing_tile = True
         try:
             self.draw_frame(ctx, width, height)
         finally:
+            self._drawing_tile = False
             self.view_transform = current
 
     def draw_frame(self, ctx: cairo.Context, width: int, height: int):

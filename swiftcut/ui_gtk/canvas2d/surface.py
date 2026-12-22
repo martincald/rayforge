@@ -997,28 +997,13 @@ class WorkSurface(WorldSurface):
         # move: the overlays would not stay as the layers hold them.
         return super().layered_frames_allowed() and self._editing_group is None
 
-    def draw_frame(self, ctx: cairo.Context, width: int, height: int):
-        # Get offset for axis labels (where 0,0 should appear)
-        if self.machine:
-            wcs_offset = self._get_active_layer_wcs_offset()
-            wcs_is_workarea = self.machine.wcs_origin_is_workarea_origin
-            origin_offset_mm = self.machine.panel.get_axis_label_origin(
-                wcs_offset=wcs_offset,
-                wcs_is_workarea_origin=wcs_is_workarea,
-            )
-        else:
-            origin_offset_mm = (0.0, 0.0, 0.0)
-
-        self._axis_renderer.draw_grid_and_labels(
-            ctx,
-            self.view_transform,
-            width,
-            height,
-            origin_offset_mm=origin_offset_mm,
+    def _label_origin(self) -> tuple[float, float, float]:
+        if not self.machine:
+            return super()._label_origin()
+        return self.machine.panel.get_axis_label_origin(
+            wcs_offset=self._get_active_layer_wcs_offset(),
+            wcs_is_workarea_origin=self.machine.wcs_origin_is_workarea_origin,
         )
-
-        # The elements and overlays, into the same cairo node.
-        self.draw_content(ctx)
 
     def _rebuild_view_transform(self) -> bool:
         """

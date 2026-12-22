@@ -263,6 +263,7 @@ def test_a_zoom_mid_drag_draws_the_layers_anew(surface):
 
     s._zoom_about_point_live(400.0, 300.0, s.zoom_level * 1.3)
     s.on_mouse_drag(gesture, 20, 10)
+    s._on_pinned_labels_due()  # the view is at rest
     frame = _frame(s)
 
     assert s._move_base == s._move_offset

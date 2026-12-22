@@ -521,7 +521,10 @@ class TestLabelsWhenZoomed:
         view = Matrix.translation(left, top + 100 * scale) @ Matrix.scale(
             scale, -scale
         )
-        renderer.draw_grid_and_labels(mock_context, view, self.VIEW, self.VIEW)
+        size = (self.VIEW, self.VIEW)
+        renderer.draw_grid_and_labels(mock_context, view, *size)
+        for axis in ("x", "y"):
+            renderer.draw_pinned_labels(mock_context, view, *size, axis)
         return _drawn_labels(mock_context)
 
     def test_the_fitted_bed_has_its_numbers_at_its_edge(self, mock_context):
@@ -535,7 +538,7 @@ class TestLabelsWhenZoomed:
 
         assert len(labels) > 4
         # A number is centred on its line, so half of one may be cut.
-        assert all(-5 <= x <= self.VIEW for _t, x, _y in labels)
+        assert all(-25 <= x <= self.VIEW + 25 for _t, x, _y in labels)
         assert all(12 <= y <= self.VIEW for _t, _x, y in labels)
         # One row along the top edge, one column along the left edge.
         row = [text for text, _x, y in labels if y == 12]
@@ -544,6 +547,22 @@ class TestLabelsWhenZoomed:
         assert len(column) >= 2
         # The corner is not drawn over twice.
         assert all(y > 24 for _t, x, y in labels if x == 0)
+
+    def test_no_number_is_drawn_twice(self, mock_context):
+        # Only the row is out of view, then only the column.
+        for left, top in ((50, -300), (-300, 50)):
+            labels = self._labels(mock_context, 6, left, top)
+            assert len(labels) == len(set(labels)) > 4
+            mock_context.reset_mock()
+
+    def test_the_row_at_the_bed_has_its_line_to_itself(self, mock_context):
+        labels = self._labels(mock_context, 6, -300, 20)
+
+        # The column is pinned; its "0" would lie on the row.
+        (row,) = {y for text, x, y in labels if x > 40}
+        assert row == 20 - 4
+        assert all(abs(y - row) > 12 for _t, x, y in labels if x == 0)
+        assert "-0" not in [text for text, _x, _y in labels]
 
     def test_numbers_out_of_view_are_not_drawn(self, mock_context):
         near = len(self._labels(mock_context, 40, -1800, -1800))
