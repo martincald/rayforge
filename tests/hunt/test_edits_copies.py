@@ -91,7 +91,6 @@ def test_a_copied_shape_shares_nothing_that_can_change(bench, how):
     assert shape.to_dict() == before
 
 
-@pytest.mark.xfail(strict=True, reason="the picture is not copied")
 @pytest.mark.asyncio
 async def test_an_image_pasted_into_a_new_document_keeps_its_picture(
     bench, context_initializer, tmp_path
@@ -117,8 +116,11 @@ async def test_an_image_pasted_into_a_new_document_keeps_its_picture(
 
     assert pasted.source is not None
 
+    editor.history_manager.undo()
 
-@pytest.mark.xfail(strict=True, reason="pasted stock goes on a layer")
+    assert not editor.doc.assets and not editor.doc.all_workpieces
+
+
 def test_stock_pasted_from_the_clipboard_is_kept_in_the_project(bench):
     editor, _machine, _layer = bench
     editor.stock.add_stock()

@@ -85,6 +85,8 @@ class EditCmd:
         # The groups wholly inside the copied items, and each item's
         # layer, by the items' uids at the time of the copy.
         self._clipboard_groups: list[dict] = []
+        # The assets they use, for a paste into another document.
+        self._clipboard_assets: list[IAsset] = []
         self._clipboard_layers: dict[str, str] = {}
         self._paste_counter = 0
         self._paste_increment_mm: tuple[float, float] = (10.0, -10.0)
@@ -162,6 +164,16 @@ class EditCmd:
             item.uid for item in top_level_items
         )
         self._clipboard_groups = [g.to_dict() for g in groups]
+        copied = [
+            d
+            for item in top_level_items
+            for d in (item, *item.get_descendants())
+        ]
+        self._clipboard_assets = [
+            asset
+            for asset in self._editor.doc.get_all_assets()
+            if any(item.depends_on_asset(asset) for item in copied)
+        ]
         self._clipboard_layers = {
             item.uid: layer.uid
             for item in top_level_items
@@ -186,6 +198,15 @@ class EditCmd:
         self._paste_counter = 0
 
         self.remove_items(items, "Cut item(s)")
+
+    def _add_asset_command(self, asset: "IAsset") -> ListItemCommand:
+        return ListItemCommand(
+            owner_obj=self._editor.doc,
+            item=asset,
+            undo_command="remove_asset",
+            redo_command="add_asset",
+            name=_("Add asset"),
+        )
 
     def paste_items(self) -> list[DocItem]:
         """
@@ -250,14 +271,20 @@ class EditCmd:
                 uid_map,
             )
             grouped = {uid for g in new_groups for uid in g.member_uids}
+            doc = self._editor.doc
             placements = []
             for new_item in newly_pasted_items:
-                layer = target_layer
-                if new_item.uid in grouped:
-                    layer = self._source_layer(
+                owner = target_layer
+                if isinstance(new_item, StockItem):
+                    owner = doc
+                elif new_item.uid in grouped:
+                    owner = self._source_layer(
                         source_layers.get(new_item.uid), target_layer
                     )
-                placements.append((layer, new_item))
+                placements.append((owner, new_item))
+            for asset in self._clipboard_assets:
+                if asset.uid not in doc.assets:
+                    t.execute(self._add_asset_command(asset))
             t.execute(AddItemsCommand(placements))
             self._add_groups(t, new_groups)
 
