@@ -334,6 +334,24 @@ class RuidaDriver(Driver):
         finally:
             self._polling_suspensions = max(0, self._polling_suspensions - 1)
 
+    @contextmanager
+    def _head_taken(self):
+        """
+        Hold the busy interlock while one motion, or one stop, lasts.
+
+        A stop that comes in between bumps the frame epoch and holds the
+        interlock from then on. Only what holds it last frees it: a motion
+        that notices late that it was stopped must not free it under the
+        next one.
+        """
+        epoch = self._frame_epoch
+        self._jog_busy = True
+        try:
+            yield
+        finally:
+            if self._frame_epoch == epoch:
+                self._jog_busy = False
+
     @property
     def machine_space_wcs(self) -> str:
         return "MACHINE"
@@ -959,15 +977,10 @@ class RuidaDriver(Driver):
         # that a Stop gets its turn meanwhile, and with the interlock
         # held, so that nothing else moves the head.
         epoch = self._frame_epoch
-        self._jog_busy = True
-        try:
+        with self._head_taken():
             blob = await asyncio.to_thread(
                 build_rd_bytes, ops, self._machine, doc
             )
-        finally:
-            # After a stop the flag is no longer this job's.
-            if self._frame_epoch == epoch:
-                self._jog_busy = False
 
         logger.info(
             f"Job encoded: {num_ops} ops, {len(blob)} bytes",
@@ -1213,13 +1226,13 @@ class RuidaDriver(Driver):
 
         epoch = self._frame_epoch
         self._response_timeout = self.HOMING_TIMEOUT
-        self._jog_busy = True
         try:
-            with self._polling_suspended():
+            with self._head_taken(), self._polling_suspended():
                 await self._set_max_travel_speed()
-                if home_xy:
+                # A Stop pressed meanwhile is the last word.
+                if home_xy and self._frame_epoch == epoch:
                     await self._client.home_xy()
-                if home_z:
+                if home_z and self._frame_epoch == epoch:
                     await self._client.home_z()
                 # Homing is over when the machine reports itself idle.
                 # Reading Current X only reports where the head is,
@@ -1236,7 +1249,6 @@ class RuidaDriver(Driver):
                     await self._park_after_home(epoch)
         finally:
             self._response_timeout = self.CONNECTION_TIMEOUT
-            self._jog_busy = False
             self._last_known_pos = None
 
     async def _park_after_home(self, epoch: int) -> None:
@@ -1299,14 +1311,12 @@ class RuidaDriver(Driver):
             return
         logger.info("Focus Z", extra=self._log_extra("MACHINE_EVENT"))
         self._response_timeout = self.HOMING_TIMEOUT
-        self._jog_busy = True
         try:
-            with self._polling_suspended():
+            with self._head_taken(), self._polling_suspended():
                 await self._client.focus_z()
                 await self._wait_for_status_idle("focus")
         finally:
             self._response_timeout = self.CONNECTION_TIMEOUT
-            self._jog_busy = False
             self._last_known_pos = None
 
     def _top_left_corner(self) -> tuple[int, int]:
@@ -1369,26 +1379,22 @@ class RuidaDriver(Driver):
         if not (dx_um or dy_um):
             return True
 
-        self._jog_busy = True
-        try:
-            with self._polling_suspended():
-                origin = await self._jog_origin()
-                if origin is None:
-                    logger.warning(
-                        "Job not sent: the head position is unknown, so "
-                        "the start corner cannot be honoured",
-                        extra=self._log_extra("USER_COMMAND"),
-                    )
-                    return False
-                target_x = origin[0] + dx_um
-                target_y = origin[1] + dy_um
-                self._log_start_corner_premove(target_x, target_y)
-                await self._set_travel_speed(self._jog_speed_mm_min)
-                target = await self._jog_move_to(target_x, target_y, epoch)
-                await self._wait_for_frame_corner(*target, epoch=epoch)
-        finally:
-            self._jog_busy = False
-        if self._frame_epoch != epoch:
+        with self._head_taken(), self._polling_suspended():
+            origin = await self._jog_origin()
+            if origin is None:
+                logger.warning(
+                    "Job not sent: the head position is unknown, so "
+                    "the start corner cannot be honoured",
+                    extra=self._log_extra("USER_COMMAND"),
+                )
+                return False
+            target_x = origin[0] + dx_um
+            target_y = origin[1] + dy_um
+            self._log_start_corner_premove(target_x, target_y)
+            await self._set_travel_speed(self._jog_speed_mm_min)
+            target = await self._jog_move_to(target_x, target_y, epoch)
+            arrived = await self._wait_for_frame_corner(*target, epoch=epoch)
+        if not arrived or self._frame_epoch != epoch:
             logger.info(
                 "Job not sent: the start-corner move was stopped",
                 extra=self._log_extra("USER_COMMAND"),
@@ -1401,9 +1407,10 @@ class RuidaDriver(Driver):
         target_x: int,
         target_y: int,
         epoch: int,
-    ) -> None:
+    ) -> bool:
         """
-        Poll the head position until it reaches a corner.
+        Poll the head position until it reaches a corner; False if a
+        stop or the time limit came first.
 
         Args:
             target_x: Corner X in micrometers, absolute.
@@ -1414,7 +1421,7 @@ class RuidaDriver(Driver):
         deadline = asyncio.get_event_loop().time() + self.FRAME_CORNER_TIMEOUT
         while asyncio.get_event_loop().time() < deadline:
             if self._frame_epoch != epoch:
-                return
+                return False
             pos = self._from_controller(await self._client.read_position())
             if pos is not None:
                 self._last_known_pos = pos
@@ -1423,7 +1430,7 @@ class RuidaDriver(Driver):
                     and abs(pos[1] - target_y)
                     <= self.FRAME_CORNER_TOLERANCE_UM
                 ):
-                    return
+                    return True
             await asyncio.sleep(self.FRAME_POLL_INTERVAL)
 
         logger.warning(
@@ -1431,7 +1438,7 @@ class RuidaDriver(Driver):
             f"within {self.FRAME_CORNER_TIMEOUT}s, abandoning the move",
             extra=self._log_extra("USER_COMMAND"),
         )
-        self._frame_epoch += 1
+        return False
 
     async def go_scale(self, width: float, height: float, speed: int) -> None:
         """
@@ -1467,50 +1474,44 @@ class RuidaDriver(Driver):
         width_um, height_um = int(width * 1000), int(height * 1000)
 
         epoch = self._frame_epoch
-        self._jog_busy = True
-        try:
-            with self._polling_suspended():
-                head = self._from_controller(
-                    await self._client.read_position()
-                )
-                if head is None:
-                    logger.warning(
-                        "Go Scale not run: the head position is unknown",
-                        extra=self._log_extra("USER_COMMAND"),
-                    )
-                    return
-                self._last_known_pos = head
-                # The job grows from its anchor toward +X and +Y, and
-                # the head is on one corner of that box.
-                anchor_x = head[0] + int(dx_mm * 1000)
-                anchor_y = head[1] + int(dy_mm * 1000)
-                far_x = anchor_x
-                if far_x == head[0]:
-                    far_x += width_um
-                far_y = anchor_y
-                if far_y == head[1]:
-                    far_y += height_um
-                corners = [
-                    head,
-                    (far_x, head[1]),
-                    (far_x, far_y),
-                    (head[0], far_y),
-                    head,
-                ]
-                logger.info(
-                    f"Go Scale: {width:.1f} x {height:.1f} mm from "
-                    f"({head[0] / 1000:.1f}, {head[1] / 1000:.1f}) at "
-                    f"{speed} mm/min",
+        with self._head_taken(), self._polling_suspended():
+            head = self._from_controller(await self._client.read_position())
+            if head is None:
+                logger.warning(
+                    "Go Scale not run: the head position is unknown",
                     extra=self._log_extra("USER_COMMAND"),
                 )
-                await self._set_travel_speed(speed)
-                for corner in corners:
-                    if self._frame_epoch != epoch:
-                        break
-                    target = await self._jog_move_to(*corner, epoch)
-                    await self._wait_for_scale_corner(target, epoch)
-        finally:
-            self._jog_busy = False
+                return
+            self._last_known_pos = head
+            # The job grows from its anchor toward +X and +Y, and
+            # the head is on one corner of that box.
+            anchor_x = head[0] + int(dx_mm * 1000)
+            anchor_y = head[1] + int(dy_mm * 1000)
+            far_x = anchor_x
+            if far_x == head[0]:
+                far_x += width_um
+            far_y = anchor_y
+            if far_y == head[1]:
+                far_y += height_um
+            corners = [
+                head,
+                (far_x, head[1]),
+                (far_x, far_y),
+                (head[0], far_y),
+                head,
+            ]
+            logger.info(
+                f"Go Scale: {width:.1f} x {height:.1f} mm from "
+                f"({head[0] / 1000:.1f}, {head[1] / 1000:.1f}) at "
+                f"{speed} mm/min",
+                extra=self._log_extra("USER_COMMAND"),
+            )
+            await self._set_travel_speed(speed)
+            for corner in corners:
+                if self._frame_epoch != epoch:
+                    break
+                target = await self._jog_move_to(*corner, epoch)
+                await self._wait_for_scale_corner(target, epoch)
         if self._frame_epoch != epoch:
             logger.info(
                 "Go Scale stopped", extra=self._log_extra("USER_COMMAND")
@@ -1576,8 +1577,7 @@ class RuidaDriver(Driver):
             x_um + sum(map(abs, self._axis_range("x"))),
             y_um + sum(map(abs, self._axis_range("y"))),
         )
-        self._jog_busy = True
-        try:
+        with self._head_taken():
             await self._rapid_move_to(x_um, y_um, epoch)
             await self._wait_for_jog_settled(
                 start,
@@ -1585,8 +1585,6 @@ class RuidaDriver(Driver):
                 self._machine.max_travel_speed or self.DEFAULT_TRAVEL_SPEED,
                 epoch,
             )
-        finally:
-            self._jog_busy = False
 
     async def _set_travel_speed(self, speed_mm_min: float) -> None:
         """
@@ -1756,20 +1754,20 @@ class RuidaDriver(Driver):
         brake it runs to its own end.
         """
         self._frame_epoch += 1
-        hold = self._hold_task
-        if hold is not None and hold is not asyncio.current_task():
-            await asyncio.wait([hold])
-        if not self._client:
-            self._jog_busy = False
-            return
-        try:
-            await self._client.stop_process()
-            self._set_known_pos(await self._client.read_position())
-        except (OSError, RuntimeError) as e:
-            logger.warning(f"Jog stop failed: {e}")
-            self._set_known_pos(None)
-        finally:
-            self._jog_busy = False
+        # Held until it is over, so that no motion starts before the last
+        # position read and is then taken for one that was stopped.
+        with self._head_taken():
+            hold = self._hold_task
+            if hold is not None and hold is not asyncio.current_task():
+                await asyncio.wait([hold])
+            if not self._client:
+                return
+            try:
+                await self._client.stop_process()
+                self._set_known_pos(await self._client.read_position())
+            except (OSError, RuntimeError) as e:
+                logger.warning(f"Jog stop failed: {e}")
+                self._set_known_pos(None)
 
     async def _hold_jog(self, epoch: int) -> None:
         """
@@ -1990,8 +1988,7 @@ class RuidaDriver(Driver):
             return
 
         epoch = self._frame_epoch
-        self._jog_busy = True
-        try:
+        with self._head_taken():
             origin = await self._jog_origin()
             if origin is None:
                 logger.warning(
@@ -2004,8 +2001,6 @@ class RuidaDriver(Driver):
                 origin[0] + dx_um, origin[1] + dy_um, epoch
             )
             await self._wait_for_jog_settled(origin, target, speed, epoch)
-        finally:
-            self._jog_busy = False
 
     async def _jog_origin(self) -> tuple[int, int] | None:
         """
