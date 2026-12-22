@@ -568,6 +568,9 @@ class TestLabelsWhenZoomed:
             return bytes(canvas.get_data())
 
         empty = picture()
+        ctx.set_source_rgb(1, 0, 0)
+        ctx.paint()
+        covered = picture()
         renderer.set_fg_color((0, 0, 0, 0))
         for axis in ("y", "x"):
             renderer.draw_pinned_labels(
@@ -579,7 +582,10 @@ class TestLabelsWhenZoomed:
                 (0, 0, 0),
                 bed_tint=(1, 1, 1, 0.5),
             )
-        assert picture() == empty
+        after = picture()
+        plates = [i for i, value in enumerate(after) if value != covered[i]]
+        assert len(plates) > 1000
+        assert all(after[i] == empty[i] for i in plates)
 
     def test_no_number_is_drawn_twice(self, mock_context):
         # Only the row is out of view, then only the column.
