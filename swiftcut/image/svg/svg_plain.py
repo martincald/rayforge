@@ -15,13 +15,20 @@ import re
 from xml.etree import ElementTree as ET
 
 from .svg_tree import _has_stroke, _local, _props, _viewbox
-from .svgutil import PPI
+from .svgutil import PPI, _draws
 
 _LENGTH = re.compile(
     r"\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*([a-z]*|%)\s*",
     re.IGNORECASE,
 )
 _PER_INCH = {"in": 1, "cm": 2.54, "mm": 25.4, "pt": 72, "pc": 6}
+
+# Programs round a page's width and height and its viewBox: within this
+# share of each other their proportions are the same.
+_ROUNDED = 1e-3
+
+# Where preserveAspectRatio puts a drawing in the space left over.
+_ALIGN = {"Min": 0.0, "Mid": 0.5, "Max": 1.0}
 
 # A width and a height in user units, None where not known.
 _Area = tuple[float | None, float | None]
@@ -51,6 +58,7 @@ def plain_svg(data: bytes, ppi: float) -> bytes:
     writer = _PlainWriter()
     writer.write_page(root)
     writer.write(root, _drawing_area(root, ppi))
+    writer.write_proportions(root)
     if not writer.changed:
         return data
     return ET.tostring(root, encoding="utf-8")
@@ -123,6 +131,40 @@ class _PlainWriter:
             if match and not root.get(name):
                 side = float(match.group(1)) * ratio
                 self._set(root, name, f"{side!r}{match.group(2)}")
+
+    def write_proportions(self, root: ET.Element) -> None:
+        """
+        The viewBox in the proportions of the page, which the importer
+        scales by its width: larger, with the drawing where
+        preserveAspectRatio puts it on the page (smaller for "slice"),
+        or with the drawing stretched, for "none".
+        """
+        box = _viewbox(root)
+        width = _user_units(root.get("width"))
+        height = _user_units(root.get("height"))
+        if box is None or not width or not height or min(box[2:]) <= 0:
+            return
+        x, y, across, down = box
+        scales = width / across, height / down
+        if abs(scales[1] / scales[0] - 1) <= _ROUNDED:
+            return
+        words = root.get("preserveAspectRatio", "xMidYMid").split()
+        if words[:1] == ["none"]:
+            stretch = scales[1] / scales[0]
+            for child in root:
+                if _draws(child, _local(child)):
+                    own = child.get("transform", "")
+                    self._set(
+                        child, "transform", f"scale(1 {stretch!r}) {own}"
+                    )
+            y, down = y * stretch, down * stretch
+        else:
+            align = words[0] if words else "xMidYMid"
+            scale = max(scales) if words[1:] == ["slice"] else min(scales)
+            x -= (width / scale - across) * _ALIGN.get(align[1:4], 0.5)
+            y -= (height / scale - down) * _ALIGN.get(align[5:8], 0.5)
+            across, down = width / scale, height / scale
+        self._set(root, "viewBox", " ".join(map(repr, (x, y, across, down))))
 
     def _set(self, element: ET.Element, name: str, value: str) -> None:
         element.set(name, value)

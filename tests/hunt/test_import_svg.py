@@ -24,7 +24,6 @@ def bug(reason):
     return pytest.mark.xfail(strict=True, raises=AssertionError, reason=reason)
 
 
-aspect = bug("the scale is the width's, preserveAspectRatio is not read")
 quarter_mm = bug("the unit Q is read as px")
 
 
@@ -48,11 +47,7 @@ quarter_mm = bug("the unit Q is read as px")
         ),
         ('width="120mm" viewBox="0 0 120 80"', 1),
         ('height="80mm" viewBox="0 0 120 80"', 1),
-        pytest.param(
-            'width="240mm" height="80mm" viewBox="0 0 120 80"',
-            1,
-            marks=aspect,
-        ),
+        ('width="240mm" height="80mm" viewBox="0 0 120 80"', 1),
         pytest.param(
             'width="480Q" height="320Q" viewBox="0 0 120 80"',
             1,

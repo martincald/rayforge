@@ -5,6 +5,7 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
+from swiftcut.core.vectorization_spec import PassthroughSpec
 from swiftcut.image.svg.importer import SvgImporter
 from swiftcut.image.svg.svg_plain import plain_svg
 
@@ -102,3 +103,46 @@ def test_a_page_in_percent(attributes, size):
     assert manifest.natural_size_mm == pytest.approx(size, abs=1e-4)
     assert manifest.is_unitless is ("viewBox" in attributes)
     assert importer.get_doc_items().payload.items
+
+
+@pytest.mark.parametrize(
+    ("fit", "expected"),
+    [
+        ("", [70, 10, 90, 30]),  # in the middle of the page
+        ("xMinYMid meet", [10, 10, 30, 30]),
+        ("xMaxYMid", [130, 10, 150, 30]),
+        ("xMidYMin slice", [20, 20, 60, 60]),
+        ("none", [20, 10, 60, 30]),
+    ],
+)
+def test_a_page_of_other_proportions_than_its_viewbox(fit, expected):
+    """120 x 80 units on 240 x 80 mm, as a browser fits them."""
+    at = f'preserveAspectRatio="{fit}"' if fit else ""
+    data = _svg(
+        '<g id="Cut"><rect x="10" y="10" width="20" height="20"/></g>',
+        f'width="240mm" height="80mm" viewBox="0 0 120 80" {at}',
+    )
+    importer = SvgImporter(data)
+
+    result = importer.get_doc_items(PassthroughSpec(trim_padding=0.0))
+
+    left, top, right, bottom = expected
+    (wp,) = result.payload.items
+    assert wp.size == pytest.approx((right - left, bottom - top))
+    # The importer keeps the x of the viewBox as the page's left edge.
+    box = ET.fromstring(plain_svg(data, 96)).get("viewBox").split()
+    edge = float(box[0]) * 240 / float(box[2])
+    x, y = wp.matrix.transform_point((0, 0))
+    assert (x - edge, y) == pytest.approx((left, 80 - bottom))
+    assert importer.scan().natural_size_mm == (240, 80)
+    assert [layer.name for layer in importer.scan().layers] == ["Cut"]
+
+
+def test_rounded_proportions_are_the_same():
+    """Inkscape's A4 at 90 dpi; a web tool's page in whole px."""
+    for attributes in (
+        'width="210mm" height="297mm" viewBox="0 0 744.09449 1052.3622"',
+        'width="300" height="200" viewBox="0 0 300 200.1"',
+    ):
+        data = _svg('<path d="M0 0h9v9z"/>', attributes)
+        assert plain_svg(data, 96) is data
