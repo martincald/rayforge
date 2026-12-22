@@ -2,7 +2,7 @@
 
 Branch `ui/smoother`, from `fix/ruida-driver` at `783677c3a` (just after v0.4.0). Nothing pushed, `main` and the main clone's working tree untouched, no laser contacted (simulator and mocks only). One commit per fix, each with a before/after picture in `docs/screens/ui-smoother/`.
 
-**Made with:** Claude Code 2.1.354, Claude Opus 5.6. The advisor tool (Claude Fable) was used at the start for the plan and at the end for the diff. Second pair of eyes: GPT 6.3 Astra through Codex, on the screenshots and on three recorded sessions, before and after. Two Codex adversarial reviews of the code.
+**Made with:** Claude Code 2.1.354, Claude Opus 5.6. The advisor tool (Claude Fable) was used at the start for the plan and at the end for the diff. Second pair of eyes: GPT 6.3 Astra through Codex, on the screenshots and on three recorded sessions, before and after. Three Codex adversarial reviews of the code.
 
 ## Read this first
 
@@ -33,7 +33,7 @@ Ranked by how many students meet it. "A" is Astra, "M" is my own audit. Pictures
 |---|---|---|---|---|
 | Buttons that are off could hardly be seen: 1.2:1. That is the jog pad and every machine button until a laser connects, so the first thing a student sees | A M | `200c34b7a` | `01` | `test_legible_tokens` |
 | Captions, units, power and speed, field hints: 3.1:1 and about 10 px on a Mac | A M | `b8ccb1ad1` | `02`, `02-…-dialog` | `test_legible_tokens` |
-| "Switched on" looked different in every place; the chosen Start Corner was grey, and an unpressed canvas button looked pressed | A M | `2d3df1a67`, `eb72cdcbe`, `f37d5fe9d` | `03`, `21`, `27` | `test_legible_tokens` |
+| "Switched on" looked different in every place; the chosen Start Corner was grey, and an unpressed canvas button looked pressed | A M | `2d3df1a67`, `eb72cdcbe`, `f37d5fe9d`, `e6aaab549` | `03`, `21`, `27`, `28` | `test_legible_tokens` |
 | Layer names cut to "Engra…", followed by a second "…". New layers appeared out of sight. Nothing showed that the strip scrolls (PT-08) | A M | `16a8c540a`, `fb2487e00` | `06` | `doceditor/test_layer_strip` |
 | Selection frame grey and lost on the bed; grid as strong as the drawing; the canvas buttons covered the ruler | A M | `511a7435a` | `09` | `test_legible_tokens` |
 | The − and + beside every number were 16 px wide; a value past 999 was cut off | A M | `209c3839e` | `05` | `machine/test_jog_widget_scale`, `test_dock_density` |
@@ -49,7 +49,7 @@ Ranked by how many students meet it. "A" is Astra, "M" is my own audit. Pictures
 | Material list: "3.00 mm MDF (Me…" was all there was to choose by (PT-15) | A M | `68f9ae9fb` | `15` | `doceditor/test_layer_strip` |
 | A grey copy after undoing a resize, for about a second. The copy that stays for good is bug S4, not fixed here | A | `f92e90a66` | `17` | `canvas2d/test_drag_keeps_others_visible` |
 | A hidden layer's eye looked more "on" than a shown one's | A M | `ba4bb8603`, `e6aaab549` | `20` | `doceditor/test_layer_strip` |
-| Positions without mm (PT-26); Focus Power, Frame Power, Pause at Corners and array angles without a unit; number fields ending at different edges | M | `e2dc80610`, `7f80e8153`, `c8b249c47`, `979a75a90` | `14`, `19`, `22` | `machine/test_jog_widget_panel`, `machine/test_machine_settings_dialog` |
+| Positions without mm (PT-26); Focus Power, Frame Power, Pause at Corners and array angles without a unit; number fields ending at different edges | M | `e2dc80610`, `7f80e8153`, `c8b249c47`, `979a75a90`, `4316333f6` | `14`, `19`, `22` | `machine/test_jog_widget_panel`, `machine/test_machine_settings_dialog` |
 | G-code and console colours at 1.5:1 to 2:1 in the light theme; white on red and blue buttons at 3.5:1 to 3.8:1 | A M | `e9e30d45c` | `04` | `test_legible_tokens` |
 | Import dialog: the operation buttons had four different widths | A | `34fb1bd63` | `24` | `doceditor/test_import_as` |
 | Black acrylic invisible in the dark theme, ABS and clear acrylic in the light one | A | `4a63ea3e6` | `23` | `test_legible_tokens` |
@@ -62,11 +62,12 @@ Several of my own changes had faults that the checks found. All are fixed:
 - ruler numbers wandering through the drawing while panning (my recording, `1f70dce82`);
 - dark patches under the ruler numbers in the dark theme, a second grey edge around the blue one in the toolbar, and a hidden layer whose rows did not dim (Astra's last pass, `9ed50b6f9`, `e6aaab549`);
 - the progress text, which I had first written off as a toast (Astra, `3762f461a`);
-- four smaller ones from the first two Codex reviews (`c8f0b67de`, `cccd25dab`, `18705c5e8`).
+- the shadow at a scrolling edge, a black band in the dark theme (Astra, `4316333f6`);
+- smaller ones from three Codex reviews and the advisor (`c8f0b67de`, `cccd25dab`, `18705c5e8`, `83f913a20`, `11992dc02`): among them a timer that outlived its window, work in every canvas frame that only some frames need, and a test that proved nothing.
 
 ### Proposed, not built
 
-These change the layout, the workflow or something you decide. Today's state of each is in `docs/screens/ui-smoother/proposals/`, `P01` to `P11`; `P12` to `P15` show in the same pictures or only in motion.
+These change the layout, the workflow or something you decide. Today's state of each is in `docs/screens/ui-smoother/proposals/`, `P01` to `P11`; `P12` to `P16` show in the same pictures or only in motion.
 
 | # | Proposal | By | Why not built |
 |---|---|---|---|
@@ -85,6 +86,7 @@ These change the layout, the workflow or something you decide. Today's state of 
 | P13 | X, Y, Width and Height that count along while a shape is dragged. They change when the mouse is let go | A | Work in every frame of a drag, which the last rounds took out |
 | P14 | In the import dialog, a dot in the colour the preview uses beside each layer's name | A | New information in the dialog; about half a day |
 | P15 | Say which layer is the active one. The active layer and the layer of the selected shape look alike, in two places | A | Needs a second look for "active", so a design decision |
+| P16 | Start, when it is off, keeps a pale blue, so it can be found. Astra read it as ready to press in two passes. The other choice is plain grey like the rest | A | Your decision: which one is clearer to a student |
 
 ### Rejected, with the reason
 
@@ -96,9 +98,12 @@ These change the layout, the workflow or something you decide. Today's state of 
 | The material list opens off the screen | A | Not reproduced. The recording shows only the window; with the window at the bottom edge of the screen the list opens upwards |
 | Windows with square corners, a double frame and no shadow | A | That is the test desktop, which has no compositor. A Mac draws its own |
 | Selected page in the settings list is grey | A | libadwaita's standard look for a sidebar |
-| Buttons that are off look too much like buttons (last pass; the first pass said they could not be seen) | A | They have no fill and a grey icon, at less than half the contrast of one that is on. Start keeps a pale blue so it can be found |
+| Buttons that are off look too much like buttons (last pass; the first pass said they could not be seen) | A | They have no fill and a grey icon, at less than half the contrast of one that is on. For Start, see P16 |
 | The highlighted tab of Step Settings does not match the page (last pass) | A | My script had switched the page without the tab. A click moves both |
 | "Moved 3 items to Layer 2" came 20 seconds late; Undo did nothing (last pass) | A | Both were my script: it sent two messages at once, and pressed no Undo. Undo of a layer change works, checked with real keys |
+| The "+" of the workflow panel sits in a grey box (last pass) | A | GTK keeps the hover look on a button whose menu was closed with Escape, until the mouse moves. The app without my changes does the same |
+| The grid is fainter than before (last pass) | A | On purpose: it was as strong as the drawing |
+| Resize handles are 8 px and hard to grab | A | 8 px is what is drawn; measured, each can be grabbed over 20 x 20 px. On a shape only 9 px wide on screen that shrinks to 3 px, so the shape itself can still be moved: zoom in to resize it, and a small import is zoomed to by itself now |
 | Tooltips stay while the dock changes (last pass) | A | The script changed the dock and left the pointer where it was |
 | Buttons of the toolbar turn grey for a moment while jogging | A | True state: they are off while the head moves |
 
@@ -145,7 +150,9 @@ All in `swiftcut/ui_gtk/theme.py` and `layout.py`; `docs/design/swift-cut-tokens
 5. **Layer cards are about 20 px wider** (200 to 220), because the names are readable. In a 1100 px window one card and most of the next fit; before, two did. The shadow at the edge shows that there is more.
 6. **The panel ends above the Preview box**, so in a 1100x700 window it is 52 px shorter than before, when it covered that box. Position and size need a scroll there, as they did before.
 7. **Slightly wider number fields** leave less room for long labels in the machine panel. In the screenshots at 1100x700 every label fits. A longer translation may wrap.
-8. **Seen only on Linux.** Text on a Mac is drawn thinner by the system, so the contrast numbers hold but the impression may differ.
+8. **Progress shows later.** The blue line waits 0.3 s, so short work does not flash it. When the canvas has many shapes to rebuild it had a wait of its own already, and the line comes after about 0.55 s.
+9. **The head's position is cut short in a wide system font.** In the app's own font the longest reading fits (118 of 133 px).
+10. **Seen only on Linux.** Text on a Mac is drawn thinner by the system, so the contrast numbers hold but the impression may differ.
 
 ## NEEDS-OWNER: checks on a lab Mac, in this order
 
