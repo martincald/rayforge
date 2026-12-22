@@ -40,7 +40,7 @@ from ..structures import (
     ParsingResult,
     VectorizationResult,
 )
-from .renderer import LIGHTBURN_RENDERER
+from .renderer import LIGHTBURN_RENDERER, PICTURE_LAYERS
 
 logger = logging.getLogger(__name__)
 
@@ -406,6 +406,7 @@ def _shape_to_layer_geometries(
         xform = _parse_xform(xform_el.text)
 
     layer_geometries: list[tuple[int, Geometry]] = []
+    first_bitmap = len(bitmaps) if bitmaps is not None else 0
     for child in children_elem.findall("Shape"):
         for cut_index, geo in _shape_to_layer_geometries(
             child, cut_settings, bitmaps, path_cache
@@ -413,6 +414,8 @@ def _shape_to_layer_geometries(
             layer_geometries.append(
                 (cut_index, _apply_xform_to_geo(geo, xform))
             )
+    for bitmap in (bitmaps or [])[first_bitmap:]:
+        bitmap.xform = xform @ bitmap.xform
     return layer_geometries
 
 
@@ -570,7 +573,7 @@ class LightBurnImporter(Importer):
                 max_y = max(max_y, sy)
 
             image_tags.append(
-                f'<image x="{-hw}" y="{-hh}" '
+                f'<image data-layer="{bm.cut_index}" x="{-hw}" y="{-hh}" '
                 f'width="{bm.width}" height="{bm.height}" '
                 f'transform="{transform}" '
                 f'xlink:href="{data_url}"/>'
@@ -591,6 +594,11 @@ class LightBurnImporter(Importer):
         svg_parts.extend(image_tags)
         svg_parts.append("</svg>")
         return "".join(svg_parts).encode("utf-8")
+
+    def _holds_only_pictures(self, cut_index: int) -> bool:
+        pictures = sum(bm.cut_index == cut_index for bm in self._bitmaps)
+        shapes = self._cut_settings.get(cut_index, {}).get("shape_count")
+        return pictures > 0 and shapes in (None, pictures)
 
     def create_source_asset(self, parse_result: ParsingResult) -> SourceAsset:
         _, _, w, h = parse_result.document_bounds
@@ -631,6 +639,10 @@ class LightBurnImporter(Importer):
             svg_data = self._render_bitmaps_to_svg()
             if svg_data:
                 source.base_render_data = svg_data
+                source.metadata[PICTURE_LAYERS] = {
+                    layer_id: self._holds_only_pictures(int(layer_id))
+                    for layer_id in self._geometries_by_layer
+                }
 
         return source
 
@@ -664,7 +676,15 @@ class LightBurnImporter(Importer):
             if traced_geo.is_empty():
                 continue
 
-            traced_geo = _apply_xform_to_geo(traced_geo, bm.xform)
+            # From pixels to the picture's own mm, centred on it, with
+            # the first row at the bottom.
+            pixels_to_mm = Matrix.translation(
+                -bm.width / 2.0, -bm.height / 2.0
+            ) @ Matrix.scale(
+                bm.width / surface.get_width(),
+                bm.height / surface.get_height(),
+            )
+            traced_geo.transform(bm.xform @ pixels_to_mm)
             if layer_id not in geometries_by_layer:
                 geometries_by_layer[layer_id] = Geometry()
             geometries_by_layer[layer_id].extend(traced_geo)

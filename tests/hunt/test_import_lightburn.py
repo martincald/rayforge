@@ -196,7 +196,6 @@ async def picture_burns(doc_editor, path):
     return burns
 
 
-@bug("a picture is engraved as a solid rectangle of its size")
 async def test_a_picture_engraves_its_ink(doc_editor, tmp_path):
     path = write_lightburn(
         tmp_path / "f.lbrn2",
@@ -241,7 +240,6 @@ async def test_a_project_with_only_a_picture_engraves_it(doc_editor, tmp_path):
     assert [kind for kind, _power, _speed in steps_of(found)] == ["Engrave"]
 
 
-@bug("every shape of a project with a picture is drawn with the picture")
 async def test_a_shape_beside_a_picture_looks_the_same(doc_editor, tmp_path):
     """The canvas shows the picture, squeezed, in place of the shape."""
     from swiftcut.core.doc import Doc

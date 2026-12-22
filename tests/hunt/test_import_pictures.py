@@ -205,11 +205,7 @@ def _picture_project(path):
             lambda path: write_pdf(path, SQUARE, unit=10),
             marks=bug("the UserUnit of a page is left out when it is traced"),
         ),
-        pytest.param(
-            "picture.lbrn2",
-            _picture_project,
-            marks=bug("a LightBurn picture is traced at a millimetre a pixel"),
-        ),
+        ("picture.lbrn2", _picture_project),
     ],
 )
 async def test_a_traced_drawing_keeps_its_size(

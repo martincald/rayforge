@@ -32,6 +32,10 @@ from swiftcut.core.varset import (
 from swiftcut.core.vectorization_spec import TraceSpec
 from swiftcut.image.dither import DitherAlgorithm
 from swiftcut.image.geo_renderer import geometry_to_cairo
+from swiftcut.image.lightburn.renderer import (
+    PICTURE_LAYERS,
+    shown_picture_layers,
+)
 from swiftcut.machine.models.laser import LaserHead
 from swiftcut.pipeline.stage.assembler_helpers import (
     DepthMode,
@@ -679,18 +683,22 @@ def _reduce_to_power_levels(
     if min_power_level > 0:
         # Pure white is off; any other gray gets at least the floor.
         table[:255] = np.minimum(table[:255], 254)
-    image = np.frombuffer(source.read_all(), np.uint8)
+    image = np.frombuffer(cast("bytes", source.read_all()), np.uint8)
     return WholeImageSource(table[image.reshape(source.height, source.width)])
 
 
 def _holds_only_lines(workpiece: WorkPiece) -> bool:
     """False for a file with a photo or text of its own, which stays
     to be engraved when its lines are deleted."""
+    source = workpiece.source
     vspec = getattr(workpiece.source_segment, "vectorization_spec", None)
+    if isinstance(vspec, TraceSpec):
+        return False
+    if source is not None and PICTURE_LAYERS in source.metadata:
+        return not _is_lightburn_picture(workpiece)
     data = workpiece.data or b""
     return not (
-        isinstance(vspec, TraceSpec)
-        or data.startswith(b"%PDF")
+        data.startswith(b"%PDF")
         or re.search(rb"<(?:\w+:)?(?:image|text)\b", data)
     )
 
@@ -702,7 +710,17 @@ def _is_vector_workpiece(workpiece: WorkPiece) -> bool:
     if boundaries is None or boundaries.is_empty():
         return False
     vspec = getattr(workpiece.source_segment, "vectorization_spec", None)
-    return not isinstance(vspec, TraceSpec)
+    return not (
+        isinstance(vspec, TraceSpec) or _is_lightburn_picture(workpiece)
+    )
+
+
+def _is_lightburn_picture(workpiece: WorkPiece) -> bool:
+    """Its boundaries are the box around the picture, not ink."""
+    source = workpiece.source
+    return source is not None and bool(
+        shown_picture_layers(workpiece.source_segment, source.metadata)
+    )
 
 
 def _paint_vector_ink(
