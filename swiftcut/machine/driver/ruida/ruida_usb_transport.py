@@ -66,6 +66,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Literal
 
@@ -492,6 +493,9 @@ class _UsbBackendBase:
     def __init__(self) -> None:
         self.received = Signal()
         self.status_changed = Signal()
+        # Its own: in the pool asyncio shares, a Stop waits behind every
+        # shape the pipeline has put there.
+        self._pool = ThreadPoolExecutor(thread_name_prefix="usb")
         self._running = False
         self._loop: asyncio.AbstractEventLoop | None = None
         self._stop_event: threading.Event | None = None
@@ -532,7 +536,7 @@ class _UsbBackendBase:
     async def connect(self) -> None:
         loop = asyncio.get_running_loop()
         self.status_changed.send(self, status=TransportStatus.CONNECTING)
-        opening = loop.run_in_executor(None, self._open)
+        opening = loop.run_in_executor(self._pool, self._open)
         try:
             await asyncio.shield(opening)
         except asyncio.CancelledError:
@@ -541,7 +545,7 @@ class _UsbBackendBase:
             # that ran first found nothing to close, and the port
             # stayed open with no owner.
             await asyncio.wait([opening])
-            await loop.run_in_executor(None, self._close)
+            await loop.run_in_executor(self._pool, self._close)
             raise
         except Exception as e:
             self.status_changed.send(
@@ -583,7 +587,7 @@ class _UsbBackendBase:
         loop = asyncio.get_running_loop()
         if self._reader_thread and self._reader_thread.is_alive():
             await loop.run_in_executor(
-                None, self._reader_thread.join, 2.0
+                self._pool, self._reader_thread.join, 2.0
             )
             # Closed anyway: holding the port open would be worse. The
             # straggler's stop is already set, so its failing read
@@ -592,7 +596,7 @@ class _UsbBackendBase:
                 logger.warning("USB reader did not stop before close")
         self._reader_thread = None
         try:
-            await loop.run_in_executor(None, self._close)
+            await loop.run_in_executor(self._pool, self._close)
         except Exception as e:
             logger.warning(f"Error closing USB device: {e}")
         self._loop = None
@@ -600,15 +604,17 @@ class _UsbBackendBase:
 
     async def send(self, data: bytes) -> None:
         loop = asyncio.get_running_loop()
-        await loop.run_in_executor(None, self._raw_write, data)
+        await loop.run_in_executor(self._pool, self._raw_write, data)
 
     async def send_some(self, data: bytes) -> int:
         loop = asyncio.get_running_loop()
-        return await loop.run_in_executor(None, self._raw_write_some, data)
+        return await loop.run_in_executor(
+            self._pool, self._raw_write_some, data
+        )
 
     async def purge(self) -> None:
         loop = asyncio.get_running_loop()
-        await loop.run_in_executor(None, self._raw_purge)
+        await loop.run_in_executor(self._pool, self._raw_purge)
 
     def _dispatch_received(self, data: bytes) -> None:
         self.received.send(self, data=data)
