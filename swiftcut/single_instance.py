@@ -21,7 +21,8 @@ SwiftCut is running. A fixed localhost TCP port is the signal channel: a
 later launch connects to it and sends one message to ask the primary to
 present its window. The port is the same for everybody on the computer,
 so another program or another user's SwiftCut may have it; the primary
-then listens on any free port and leaves its number in the lock file.
+then listens on one of the next ones and leaves its number in the lock
+file. Should that file get lost, those few ports still tell.
 """
 
 import errno
@@ -41,11 +42,16 @@ logger = logging.getLogger(__name__)
 # actually talks to (Ruida: 50200, 50207, 40200; the simulator/e2e
 # tests use their own loopback ports again distinct from these).
 GUARD_PORT = 51987
+# So many from there on are tried when somebody else has the first.
+_PORT_COUNT = 4
 _PRESENT_MESSAGE = b"present"
 # Asks whose SwiftCut has the port. One from before this message closes
 # the connection without an answer.
 _WHO_MESSAGE = b"who"
 _ANSWER_TIMEOUT_S = 2.0
+# A lock file is written again this often: systems delete temporary
+# files that nobody has touched for some days.
+_REFRESH_S = 600.0
 # What accept() raises once the listener is shut down or closed. Any
 # other error passes, and the listener is still there.
 _CLOSED_ERRNOS = frozenset({errno.EBADF, errno.EINVAL, errno.ENOTSOCK})
@@ -93,6 +99,7 @@ class SingleInstanceGuard:
 
     def __init__(self, port: int = GUARD_PORT):
         self._port = port
+        self._listen_port = port
         self._sock: socket.socket | None = None
         self._thread: threading.Thread | None = None
         self._lock_fd: int | None = None
@@ -111,18 +118,38 @@ class SingleInstanceGuard:
         except OSError as e:
             # No way to tell who has the port: take it for SwiftCut.
             logger.warning(f"Could not use the instance lock: {e}")
-        sock = self._bind(self._port)
-        has_lock = self._lock_fd is not None
-        if sock is None and has_lock and self._port_is_foreign():
-            logger.info(f"Port {self._port} is not this user's SwiftCut")
-            sock = self._bind(0)
+        if self._lock_fd is None:
+            sock = self._bind(self._port)
+        else:
+            sock = self._claim_port()
         if sock is None:
             self._release_lock()
             return False
         self._sock = sock
-        self._port = sock.getsockname()[1]
+        self._listen_port = sock.getsockname()[1]
         self._write_port()
         return True
+
+    def _claim_port(self) -> socket.socket | None:
+        """
+        The first free port, once none of them is a SwiftCut of this
+        user; None if one is. To be called with the lock in hand.
+        """
+        free = None
+        for port in range(self._port, self._port + _PORT_COUNT):
+            sock = self._bind(port)
+            if sock is None:
+                if self._is_ours(port):
+                    self._listen_port = port
+                    if free is not None:
+                        free.close()
+                    return None
+                logger.info(f"Port {port} is not this user's SwiftCut")
+            elif free is None:
+                free = sock
+            else:
+                sock.close()
+        return free or self._bind(0)
 
     @staticmethod
     def _bind(port: int) -> socket.socket | None:
@@ -130,7 +157,7 @@ class SingleInstanceGuard:
         try:
             sock.bind(("127.0.0.1", port))
             sock.listen(1)
-        except OSError:
+        except (OSError, OverflowError):
             sock.close()
             return None
         return sock
@@ -149,7 +176,7 @@ class SingleInstanceGuard:
         try:
             _lock(fd)
         except BlockingIOError:
-            self._port = self._read_port(fd)
+            self._listen_port = self._read_port(fd)
             os.close(fd)
             raise
         except OSError:
@@ -176,31 +203,29 @@ class SingleInstanceGuard:
             return
         try:
             os.lseek(self._lock_fd, 0, os.SEEK_SET)
-            os.write(self._lock_fd, f"{self._port:<16}".encode())
+            os.write(self._lock_fd, f"{self._listen_port:<16}".encode())
         except OSError as e:
             logger.warning(f"Could not write the instance lock: {e}")
 
-    def _port_is_foreign(self) -> bool:
+    def _is_ours(self, port: int) -> bool:
         """
-        Whether what has the port is clearly not this user's SwiftCut.
-        Asked with this user's lock in hand, so no SwiftCut that uses
-        the lock is running and silence is not one that is busy.
+        Whether what has the port may be this user's SwiftCut. Asked
+        with the lock in hand, so silence is not one that is busy.
         """
-        address = ("127.0.0.1", self._port)
         try:
             with socket.create_connection(
-                address, timeout=_ANSWER_TIMEOUT_S
+                ("127.0.0.1", port), timeout=_ANSWER_TIMEOUT_S
             ) as sock:
                 sock.sendall(_WHO_MESSAGE)
                 sock.shutdown(socket.SHUT_WR)
                 answer = sock.recv(64)
         except OSError:
-            return True
-        return answer not in (b"", self._name())
+            return False
+        # One from before the lock file only ever has the first port.
+        return answer == self._name() or (not answer and port == self._port)
 
-    @staticmethod
-    def _name() -> bytes:
-        return f"swiftcut {_user()}".encode()[:64]
+    def _name(self) -> bytes:
+        return f"swiftcut {self._port} {_user()}".encode()[:64]
 
     def listen(self, on_second_instance: Callable[[], None]) -> None:
         """
@@ -213,11 +238,15 @@ class SingleInstanceGuard:
         """
         assert self._sock is not None
         listener = self._sock
+        listener.settimeout(_REFRESH_S)
 
         def _serve() -> None:
             while True:
                 try:
                     conn, _addr = listener.accept()
+                except TimeoutError:
+                    self._write_port()
+                    continue
                 except OSError as e:
                     if e.errno in _CLOSED_ERRNOS:
                         self._release_lock()
@@ -251,7 +280,7 @@ class SingleInstanceGuard:
         """
         try:
             with socket.create_connection(
-                ("127.0.0.1", self._port), timeout=1.0
+                ("127.0.0.1", self._listen_port), timeout=1.0
             ) as sock:
                 sock.sendall(_PRESENT_MESSAGE)
         except OSError as e:

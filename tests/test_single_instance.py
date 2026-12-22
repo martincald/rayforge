@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 import pytest
 
@@ -176,6 +177,47 @@ def test_this_users_swiftcut_is_found_without_its_lock_file(
         _close(first)
 
 
+def test_it_is_found_on_another_port_without_its_lock_file(
+    held_port, monkeypatch, tmp_path
+):
+    """Somebody else has the port and the lock file got lost."""
+    monkeypatch.setattr(single_instance, "_ANSWER_TIMEOUT_S", 0.5)
+    port, _serve = held_port
+    first = SingleInstanceGuard(port)
+    second = SingleInstanceGuard(port)
+    presented = threading.Event()
+    try:
+        assert first.acquire() is True
+        first.listen(presented.set)
+        monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path))
+
+        assert second.acquire() is False
+
+        second.notify_primary()
+        assert presented.wait(2)
+    finally:
+        _close(first, second)
+
+
+def test_the_running_swiftcut_keeps_its_lock_file_fresh(monkeypatch, tmp_path):
+    """The system deletes temporary files nobody touched for days."""
+    monkeypatch.setattr(single_instance, "_REFRESH_S", 0.05)
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path))
+    guard = SingleInstanceGuard(_free_port())
+    try:
+        assert guard.acquire() is True
+        (lock_file,) = tmp_path.iterdir()
+        os.utime(lock_file, (0, 0))
+        guard.listen(lambda: None)
+
+        deadline = time.monotonic() + 5
+        while lock_file.stat().st_mtime == 0:
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+    finally:
+        _close(guard)
+
+
 def test_without_a_lock_file_the_port_decides(
     held_port, monkeypatch, tmp_path
 ):
@@ -202,6 +244,9 @@ def test_a_failed_connection_does_not_end_the_guard(monkeypatch):
 
     class _Flaky:
         failures = 1
+
+        def settimeout(self, seconds):
+            pass
 
         def accept(self):
             if self.failures:
