@@ -94,6 +94,21 @@ def test_a_new_layer_scrolls_into_view(tab):
     assert _in_view(tab, _active_column(tab))
 
 
+def test_a_new_layer_scrolls_into_view_after_work_in_a_card(tab):
+    """The focus was in a card, and the rebuild takes that card away."""
+    editor = tab.editor
+    assert tab._columns[0].material_picker.child_focus(
+        Gtk.DirectionType.TAB_FORWARD
+    )
+    for _ in range(5):
+        editor.layer.add_layer_and_set_active()
+        _settle()
+
+        active = _active_column(tab)
+        assert _in_view(tab, active)
+        assert tab.get_root().get_focus().is_ancestor(active)
+
+
 def test_a_card_under_the_pointer_does_not_slide_away(tab, monkeypatch):
     for _ in range(5):
         _click_add(tab)

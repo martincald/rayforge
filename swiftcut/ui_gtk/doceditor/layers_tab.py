@@ -28,6 +28,7 @@ class LayersTab(Gtk.Box):
         self._layer_drop_index = -1
         self._pan_offset_x = 0.0
         self._reveal_id: int | None = None
+        self._focus_active = False
         self._selected_items = []
         # Whether a move takes the rest of the items' groups along; the
         # window clears it while the canvas edits inside a group.
@@ -140,6 +141,9 @@ class LayersTab(Gtk.Box):
             self._rebuild()
 
     def _rebuild(self):
+        # GTK hands the focus of a removed card to the first one, and
+        # scrolls back to it.
+        self._focus_active |= self._has_focus_in_a_card()
         for col in self._columns:
             self.columns_box.remove(col)
             # GTK 4 never calls do_destroy, and a column left connected
@@ -166,6 +170,11 @@ class LayersTab(Gtk.Box):
             self.columns_box.append(col)
         self._reveal_active_column()
 
+    def _has_focus_in_a_card(self) -> bool:
+        root = self.get_root()
+        focus = root.get_focus() if root is not None else None
+        return focus is not None and focus.is_ancestor(self.columns_box)
+
     def _on_active_layer_changed(self, sender, **kwargs):
         # A click on a card must not slide the card away under the
         # pointer; a layer made active from elsewhere comes into view.
@@ -191,7 +200,10 @@ class LayersTab(Gtk.Box):
                 self.scrolled.get_hadjustment().clamp_page(
                     left, left + card.get_width() + margins
                 )
+                if self._focus_active and self._has_focus_in_a_card():
+                    col.child_focus(Gtk.DirectionType.TAB_FORWARD)
         self._reveal_id = None
+        self._focus_active = False
         return GLib.SOURCE_REMOVE
 
     def _on_column_edit_item(self, sender, **kwargs):
