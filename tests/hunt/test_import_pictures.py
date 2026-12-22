@@ -200,10 +200,9 @@ def _picture_project(path):
             marks=bug("an SVG without a viewBox is traced out of shape"),
         ),
         ("page.pdf", lambda path: write_pdf(path, SQUARE)),
-        pytest.param(
+        (
             "large page.pdf",
             lambda path: write_pdf(path, SQUARE, unit=10),
-            marks=bug("the UserUnit of a page is left out when it is traced"),
         ),
         ("picture.lbrn2", _picture_project),
     ],

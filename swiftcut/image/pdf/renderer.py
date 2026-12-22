@@ -55,6 +55,20 @@ def _only_groups(data: bytes, shown: frozenset[int]) -> bytes:
     return out.getvalue()
 
 
+def shown_page_points(page) -> tuple[float, float]:
+    """
+    The width and height of a pypdf page as it is rendered: its crop
+    box, turned, in the page's own units (72 an inch, or as many times
+    less as its UserUnit says).
+    """
+    box, media = page.cropbox, page.mediabox
+    width = min(box.right, media.right) - max(box.left, media.left)
+    height = min(box.top, media.top) - max(box.bottom, media.bottom)
+    if page.rotation % 180:
+        width, height = height, width
+    return float(width), float(height)
+
+
 class PdfRenderer(RasterRenderer):
     """Renders PDF data."""
 
@@ -147,8 +161,7 @@ class PdfRenderer(RasterRenderer):
 
         try:
             reader = PdfReader(io.BytesIO(data))
-            mb = reader.pages[0].mediabox
-            w, h = float(mb.width), float(mb.height)
+            w, h = shown_page_points(reader.pages[0])
             if w > 0 and h > 0:
                 return w, h
         except (PdfReadError, IndexError, AttributeError, ValueError) as e:
