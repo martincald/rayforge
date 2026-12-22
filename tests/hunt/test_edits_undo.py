@@ -147,23 +147,15 @@ def test_undo_of_duplicating_stock_removes_its_material_entry(bench):
     assert len(editor.doc.stock_assets) == 1
 
 
-turned_twice = pytest.mark.xfail(
-    strict=True, reason="the turn is applied to a turned outline"
-)
-
-
 @pytest.mark.parametrize(
     "matrix",
     [
         pytest.param(place(200, 200, 100, 20), id="plain"),
         pytest.param(place(200, 200, 100, 20, shear=20), id="sheared"),
-        pytest.param(
-            place(200, 200, 100, 20, angle=30), id="turned", marks=turned_twice
-        ),
+        pytest.param(place(200, 200, 100, 20, angle=30), id="turned"),
         pytest.param(
             Matrix.translation(300, 300) @ Matrix.scale(-100, 20),
             id="mirrored",
-            marks=turned_twice,
         ),
     ],
 )
@@ -182,7 +174,6 @@ def test_convert_to_stock_keeps_the_place(bench, matrix):
     )
 
 
-@turned_twice
 def test_a_part_on_a_mirrored_sheet_is_cut_with_crop_to_stock(bench):
     editor, machine, layer, _other = bench
     for item in layer.get_content_items():
