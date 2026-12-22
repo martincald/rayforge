@@ -32,7 +32,7 @@ from pipeline_harness import (
 from swiftcut.core.vectorization_spec import PassthroughSpec
 from swiftcut.image.ruida.importer import RuidaImporter
 from swiftcut.machine.driver.ruida.ruida_encoder import build_rd_bytes
-from swiftcut.machine.models.machine import Axis, JogDirection
+from swiftcut.machine.models.machine import Axis, JogDirection, StartCorner
 
 TOLERANCE_MM = 0.01
 
@@ -69,6 +69,44 @@ async def test_a_letter_f_is_cut_the_way_it_is_drawn(
     on_bed = [line @ view.T for line in job_strokes(doc, machine)]
 
     assert difference(canvas_strokes([letter]), on_bed) < TOLERANCE_MM
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", MACHINES)
+@pytest.mark.parametrize("corner", StartCorner)
+async def test_the_start_corner_tells_which_way_the_job_axes_run(
+    context_initializer, name, corner
+):
+    """
+    A job that lands beside the head as its start corner says (the owner
+    saw it on both lasers) runs along the axes the jog keys move. Were a
+    job axis the other way round, the job would be a whole width or
+    height away from there. So the box of a job is where the screen
+    shows it, and what is in it is turned.
+    """
+    machine = lab_machine(context_initializer, name)
+    doc, _letter = _letter_f(context_initializer, machine)
+    points = np.vstack(job_strokes(doc, machine))
+    points -= points.min(axis=0)
+    size = points.max(axis=0)
+    head = np.array(machine.panel.start_corner_offset(corner, *size))
+    view = _bed_view(machine)
+    right, up = corner.value.endswith("left"), corner.value[:3] == "bot"
+    expected = np.array(
+        [
+            [0 if right else -size[0], 0 if up else -size[1]],
+            [size[0] if right else 0, size[1] if up else 0],
+        ]
+    )
+
+    def box(axes):
+        on_bed = (head + points * axes) @ view.T
+        return np.array([on_bed.min(axis=0), on_bed.max(axis=0)])
+
+    assert np.abs(box((1, 1)) - expected).max() < TOLERANCE_MM
+    for other in ((-1, 1), (1, -1), (-1, -1)):
+        off = np.abs(box(other) - expected).max()
+        assert off > min(size) - TOLERANCE_MM
 
 
 @pytest.mark.asyncio
