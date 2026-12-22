@@ -14,7 +14,7 @@ import math
 import re
 from xml.etree import ElementTree as ET
 
-from .svg_tree import _has_stroke, _local, _props
+from .svg_tree import _has_stroke, _local, _props, _viewbox
 from .svgutil import PPI
 
 _LENGTH = re.compile(
@@ -78,9 +78,9 @@ def _user_units(
 
 def _drawing_area(root: ET.Element, ppi: float) -> _Area:
     """What percentages are of: the viewBox's size, else the page's."""
-    box = (root.get("viewBox") or "").split()
-    if len(box) == 4:
-        return _user_units(box[2]), _user_units(box[3])
+    box = _viewbox(root)
+    if box is not None:
+        return box[2:]
     return (
         _user_units(root.get("width"), ppi=ppi),
         _user_units(root.get("height"), ppi=ppi),
@@ -94,10 +94,21 @@ class _PlainWriter:
         self.changed = False
 
     def write_page(self, root: ET.Element) -> None:
-        """The root's viewBox, without the commas raygeo cannot read."""
-        box = root.get("viewBox")
-        if box and "," in box:
-            self._set(root, "viewBox", " ".join(box.replace(",", " ").split()))
+        """
+        The root's viewBox without the commas raygeo cannot read. A
+        width or height in percent is of the window a browser shows the
+        file in: with a viewBox, which has the size, it is left out.
+        """
+        box = _viewbox(root)
+        if box is None or box[2] <= 0 or box[3] <= 0:
+            return
+        if "," in root.get("viewBox", ""):
+            self._set(root, "viewBox", " ".join(map(repr, box)))
+        for name in ("width", "height"):
+            text = root.get(name, "").strip()
+            if text.endswith("%") or text == "auto":
+                del root.attrib[name]
+                self.changed = True
 
     def _set(self, element: ET.Element, name: str, value: str) -> None:
         element.set(name, value)

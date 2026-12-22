@@ -3,6 +3,8 @@ cut read it alike."""
 
 from xml.etree import ElementTree as ET
 
+import pytest
+
 from swiftcut.image.svg.importer import SvgImporter
 from swiftcut.image.svg.svg_plain import plain_svg
 
@@ -80,3 +82,23 @@ def test_the_paper_under_a_drawing_is_no_part():
 
     assert white == [[10, 10, 30, 30]]
     assert frame == [[0, 0, 200, 100], [10, 10, 30, 30]]
+
+
+@pytest.mark.parametrize(
+    ("attributes", "size"),
+    [
+        # The size hangs on the units per inch: the dialog asks for them.
+        ('width="100%" height="100%" viewBox="0,0 96 48"', (25.4, 12.7)),
+        ('width="auto" height="auto" viewBox="0 0 96 48"', (25.4, 12.7)),
+        # Without a viewBox a percentage says nothing: as it was.
+        ('width="100%" height="50%"', (26.4583, 13.2292)),
+    ],
+)
+def test_a_page_in_percent(attributes, size):
+    importer = SvgImporter(_svg('<path d="M9 9h9v9z"/>', attributes))
+
+    manifest = importer.scan()
+
+    assert manifest.natural_size_mm == pytest.approx(size, abs=1e-4)
+    assert manifest.is_unitless is ("viewBox" in attributes)
+    assert importer.get_doc_items().payload.items
