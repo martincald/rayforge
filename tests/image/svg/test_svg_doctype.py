@@ -9,7 +9,8 @@ from swiftcut.core.layer import Layer
 from swiftcut.core.vectorization_spec import PassthroughSpec
 from swiftcut.core.workpiece import WorkPiece
 from swiftcut.image.svg.importer import SvgImporter
-from swiftcut.image.svg.svg_tree import build_svg_tree
+from swiftcut.image.svg.svg_plain import plain_svg
+from swiftcut.image.svg.svg_tree import build_svg_tree, visible_svg
 from swiftcut.image.svg.svg_vector import SvgVectorImporter
 
 BODY = b"""<svg xmlns="http://www.w3.org/2000/svg" width="100mm"
@@ -87,4 +88,22 @@ def test_doctype_with_internal_subset_keeps_current_behaviour():
     with pytest.raises(ValueError, match="DTD"):
         build_svg_tree(WITH_SUBSET)
     result = SvgImporter(WITH_SUBSET).get_doc_items(PassthroughSpec())
+    assert not (result and result.payload and result.payload.items)
+
+
+@pytest.mark.parametrize(
+    "entity", [b'"aaaaaaaaaa"', b'SYSTEM "file:///etc/hostname"']
+)
+def test_no_entity_is_expanded_by_what_rewrites_the_file(entity):
+    """Without a viewBox plain_svg would write the file again, and with
+    it the text of its entities."""
+    data = (
+        XML + b"<!DOCTYPE svg [<!ENTITY a " + entity + b">]>"
+        b'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">'
+        b"<text>&a;</text></svg>"
+    )
+
+    assert plain_svg(data, 96) is data
+    assert visible_svg(data) is data
+    result = SvgImporter(data).get_doc_items(PassthroughSpec())
     assert not (result and result.payload and result.payload.items)

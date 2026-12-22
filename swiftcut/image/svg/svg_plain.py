@@ -88,8 +88,11 @@ def plain_svg(data: bytes, ppi: float) -> bytes:
     layer. An inch is 96 user units, as in a browser, so that the
     drawing is the same at any ppi, the units per inch of the page
     (units_per_inch). Data that is not an SVG, or an SVG with nothing
-    to rewrite, comes back unchanged.
+    to rewrite, comes back unchanged. So does one with a DOCTYPE left
+    (strip_doctype): writing it again would expand its entities.
     """
+    if b"<!DOCTYPE" in data:
+        return data
     try:
         root = ET.fromstring(data)
     except ET.ParseError:
