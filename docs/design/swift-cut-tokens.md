@@ -63,8 +63,12 @@ are swapped wholesale when the colour scheme changes (§3.4).
 | `sc_accent_ghost` | `rgba(47,123,255,0.12)` | `rgba(47,123,255,0.12)` |
 | `sc_fill_subtle` | `rgba(0,0,0,0.03)` | `rgba(255,255,255,0.035)` |
 | `sc_shadow` | `rgba(4,34,122,0.10)` | `rgba(0,0,0,0.40)` |
-| `sc_ok` | `#34C759` | `#34C759` |
-| `sc_danger` | `#FF3B30` | `#FF3B30` |
+| `sc_accent_fill` | `#256DEE` | `#256DEE` |
+| `sc_danger` | `#D92D20` | `#D92D20` |
+| `sc_danger_text` | `#D70015` | `#FF6961` |
+| `sc_ok_text` | `#1B7A33` | `#34C759` |
+| `sc_warn_text` | `#905400` | `#FFC252` |
+| `sc_info_text` | `#0B6E75` | `#5AC8D8` |
 | `sc_layer_magenta` | `#D63AD6` | `#D63AD6` |
 | `sc_overlay_solid` | `#F6F6F8` | `#2C2C2E` |
 | `sc_overlay_bg` | `alpha(@sc_overlay_solid, 0.92)` | same |
@@ -140,6 +144,8 @@ works the ratios out from the tokens.
 | Caption (`sc_fg_dim`) | 4.5:1 | 3.1:1 / 4.5:1 | 5.1:1 / 4.9:1 |
 | Row subtitle, placeholder (`--dim-opacity`, 55% → 70%) | 4.5:1 | 3.5:1 / 4.5:1 | 5.5:1 / 6.2:1 |
 | Selected toggle (`sc_accent_text` on `sc_accent_soft`) | 4.5:1 | 3.4:1 on the dark rail | 5.5:1 / 4.6:1 |
+| White on a filled button (`sc_accent_fill` / `sc_danger`) | 4.5:1 | 3.9:1 / 3.6:1 | 4.7:1 / 4.8:1 |
+| Stop glyph, console and G-code text (`sc_danger_text`, `sc_ok_text`, `sc_warn_text`, `sc_info_text`) | 4.5:1 | 1.5:1 / 3.8:1 | 4.8:1 / 4.8:1 |
 | Disabled control (`sc_fg_disabled`) | 3:1 | 1.2:1 / 1.4:1 | 3.5:1 / 3.4:1 |
 
 One look means "on": the soft accent, `sc_accent_text` and a
@@ -188,7 +194,7 @@ icons via the CSS `color` property.
 | `-d` (`#1D1D1F`) @ 78% | Resting icon, light theme | `color: @sc_fg` at `opacity: .78` |
 | `-w` (`#FFFFFF`) | Icon on a filled blue/magenta chip | `color: #fff` on `.suggested-action`, active toggle |
 | `-b` (`#2F7BFF`) | Icon in an *active* toggle | `color: @sc_accent_text` on `:checked` |
-| `-r` (`#FF3B30`) | Stop only | `color: @sc_danger` on `.destructive-action` |
+| `-r` (`#FF3B30`) | Stop only | `color: @sc_danger_text` on `.destructive-action` |
 | `-g` | Disabled / rail | `color: @sc_fg_disabled` on `:disabled`, never an `opacity` (§1.6) |
 
 ### 2.4 Per-widget map

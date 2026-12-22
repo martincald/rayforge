@@ -13,7 +13,9 @@ from pathlib import Path
 import pytest
 from gi.repository import Adw, GLib, Gtk
 
+from swiftcut.shared.gcodeedit.editor import GcodeEditor
 from swiftcut.ui_gtk import theme
+from swiftcut.ui_gtk.machine.console import Console
 from swiftcut.ui_gtk.machine.jog_widget import JogWidget
 from tests.ui_gtk.test_overlay_material import (
     _contrast,
@@ -173,3 +175,49 @@ def test_a_live_toggle_wears_the_selected_look(ui_context_initializer, host):
         assert _ink(off) != _ink(on)
     finally:
         window.destroy()
+
+
+@BOTH_THEMES
+def test_text_on_a_filled_button_is_readable(dark):
+    tokens = _tokens(dark)
+    for fill in ("sc_accent_fill", "sc_danger"):
+        assert _contrast(WHITE, _resolve(f"@{fill}", tokens)[:3]) >= 4.5
+
+
+@BOTH_THEMES
+def test_status_and_code_colours_are_readable(dark):
+    tokens = _tokens(dark)
+    # Stop, the console and the G-code view: panels, never the canvas.
+    surfaces = _surfaces(tokens)
+    for ink in (
+        "sc_danger_text",
+        "sc_ok_text",
+        "sc_warn_text",
+        "sc_info_text",
+    ):
+        for name in ("toolbar", "panel", "rail", "card"):
+            surface = surfaces[name]
+            found = _over(_resolve(f"@{ink}", tokens), surface)
+            assert _contrast(found, surface) >= 4.5, f"{ink} on {name}"
+
+
+def test_code_and_console_follow_a_theme_switch(ui_context_initializer):
+    theme.install()
+    manager = Adw.StyleManager.get_default()
+    views = GcodeEditor().highlighter, Console()
+    inks = {}
+    try:
+        for scheme in (
+            Adw.ColorScheme.FORCE_LIGHT,
+            Adw.ColorScheme.FORCE_DARK,
+        ):
+            manager.set_color_scheme(scheme)
+            inks[scheme] = [
+                tag.get_property("foreground-rgba").to_string()
+                for view in views
+                for tag in view._tags.values()
+            ]
+    finally:
+        manager.set_color_scheme(Adw.ColorScheme.DEFAULT)
+    light, dark = inks.values()
+    assert all(one != other for one, other in zip(light, dark, strict=True))

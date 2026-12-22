@@ -44,6 +44,10 @@ _LIGHT_TOKENS = """
 @define-color sc_fg_dim rgba(60, 60, 67, 0.8);
 @define-color sc_fg_disabled rgba(29, 29, 31, 0.55);
 @define-color sc_accent_text #0B3BD1;
+@define-color sc_danger_text #D70015;
+@define-color sc_ok_text #1B7A33;
+@define-color sc_warn_text #905400;
+@define-color sc_info_text #0B6E75;
 @define-color sc_accent_soft rgba(47, 123, 255, 0.14);
 @define-color sc_fill_subtle rgba(0, 0, 0, 0.03);
 @define-color sc_shadow rgba(4, 34, 122, 0.10);
@@ -68,6 +72,10 @@ _DARK_TOKENS = """
 @define-color sc_fg_dim rgba(235, 235, 245, 0.65);
 @define-color sc_fg_disabled rgba(245, 245, 247, 0.45);
 @define-color sc_accent_text #7CBEFF;
+@define-color sc_danger_text #FF6961;
+@define-color sc_ok_text #34C759;
+@define-color sc_warn_text #FFC252;
+@define-color sc_info_text #5AC8D8;
 @define-color sc_accent_soft rgba(47, 123, 255, 0.2);
 @define-color sc_fill_subtle rgba(255, 255, 255, 0.035);
 @define-color sc_shadow rgba(0, 0, 0, 0.40);
@@ -85,8 +93,9 @@ ACCENT_HEX = "#2F7BFF"
 _SHARED_TOKENS = f"""
 @define-color sc_accent {ACCENT_HEX};
 @define-color sc_accent_edge alpha(@sc_accent, 0.6);
-@define-color sc_danger #FF3B30;
-@define-color sc_ok #34C759;
+/* Under white text: white on sc_accent is only 3.9:1. */
+@define-color sc_accent_fill #256DEE;
+@define-color sc_danger #D92D20;
 @define-color sc_spark_top #FFF6DC;
 @define-color sc_spark_bottom #FFE9AB;
 
@@ -121,8 +130,12 @@ _SHARED_TOKENS = f"""
 @define-color accent_color @sc_accent_text;
 @define-color destructive_bg_color @sc_danger;
 @define-color destructive_fg_color #FFFFFF;
-@define-color destructive_color @sc_danger;
-@define-color success_color @sc_ok;
+@define-color destructive_color @sc_danger_text;
+@define-color error_color @sc_danger_text;
+@define-color warning_color @sc_warn_text;
+@define-color success_color @sc_ok_text;
+@define-color info_color @sc_info_text;
+@define-color dim_label_color @sc_fg_dim;
 @define-color borders @sc_hairline;
 
 /* The GTK3-era names, which 14 files still colour themselves with -
@@ -235,10 +248,16 @@ box.dock-area > box.dock-icon-strip button.active-tab,
     box-shadow: none;
 }
 
+/* Colour only, so it can reach every dialog's own primary button. */
+button.suggested-action,
+.tag.active,
+.number-badge:not(.dimmed) {
+    background-color: @sc_accent_fill;
+}
+
 .sc-toolbar > button.suggested-action,
 .sc-jog button.suggested-action {
-    background-color: @sc_accent;
-    border-color: @sc_accent;
+    border-color: @sc_accent_fill;
     color: #FFFFFF;
 }
 
@@ -248,7 +267,7 @@ box.dock-area > box.dock-icon-strip button.active-tab,
 .sc-jog button.destructive-action {
     background-color: @sc_button_bg;
     border-color: @sc_bezel;
-    color: @sc_danger;
+    color: @sc_danger_text;
 }
 
 /* A disabled button keeps its edge and its place, loses its raised

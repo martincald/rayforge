@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import time
 
-from gi.repository import GLib, Gtk
+from gi.repository import Adw, GLib, Gtk
 
 logger = logging.getLogger(__name__)
 
@@ -12,6 +12,15 @@ logger = logging.getLogger(__name__)
 SLICE_BUDGET_S = 0.008
 #: Lines between two looks at the clock.
 SLICE_CHECK_LINES = 16
+
+#: Token type to the theme colour it is written in, and a fallback.
+TAG_COLORS = {
+    "comment": ("dim_label_color", "#888A85"),
+    "gcode": ("accent_color", "#729FCF"),
+    "mcode": ("warning_color", "#F57900"),
+    "coord": ("success_color", "#8AE234"),
+    "param": ("info_color", "#72D6D6"),
+}
 
 
 class GcodeHighlighter:
@@ -31,45 +40,23 @@ class GcodeHighlighter:
         self._deferred_line = 0
 
         tag_table = self.buffer.get_tag_table()
-        style_context = self.text_view.get_style_context()
+        self._tags = {name: Gtk.TextTag.new(name) for name in TAG_COLORS}
+        for tag in self._tags.values():
+            tag_table.add(tag)
+        self._apply_theme_colors()
+        # A tag holds a colour, not its name, so a switch between light
+        # and dark has to set it again.
+        Adw.StyleManager.get_default().connect(
+            "notify::dark", self._apply_theme_colors
+        )
 
-        # Define and add tags for each token type using theme colors
-        self._create_tag(
-            tag_table,
-            "comment",
-            foreground=self._lookup_theme_color(
-                style_context, "dim_label_color", "#888A85"
-            ),
-        )
-        self._create_tag(
-            tag_table,
-            "gcode",
-            foreground=self._lookup_theme_color(
-                style_context, "accent_color", "#729FCF"
-            ),
-        )
-        self._create_tag(
-            tag_table,
-            "mcode",
-            foreground=self._lookup_theme_color(
-                style_context, "warning_color", "#F57900"
-            ),
-        )
-        self._create_tag(
-            tag_table,
-            "coord",
-            foreground=self._lookup_theme_color(
-                style_context, "success_color", "#8AE234"
-            ),
-        )
-        # Use info_color which is typically blue/cyan in Adwaita
-        self._create_tag(
-            tag_table,
-            "param",
-            foreground=self._lookup_theme_color(
-                style_context, "info_color", "#72D6D6"
-            ),
-        )
+    def _apply_theme_colors(self, *_args):
+        style_context = self.text_view.get_style_context()
+        for name, (color, fallback) in TAG_COLORS.items():
+            self._tags[name].set_property(
+                "foreground",
+                self._lookup_theme_color(style_context, color, fallback),
+            )
 
     def _lookup_theme_color(
         self, context: Gtk.StyleContext, name: str, fallback: str
@@ -79,15 +66,6 @@ class GcodeHighlighter:
         if found and color:
             return color.to_string()
         return fallback
-
-    def _create_tag(
-        self, tag_table: Gtk.TextTagTable, name: str, **properties
-    ):
-        """Helper to create and add a Gtk.TextTag."""
-        tag = Gtk.TextTag.new(name)
-        for prop, value in properties.items():
-            tag.set_property(prop, value)
-        tag_table.add(tag)
 
     @property
     def is_live(self) -> bool:

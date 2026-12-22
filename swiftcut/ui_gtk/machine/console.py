@@ -2,7 +2,7 @@ import logging
 import warnings
 from gettext import gettext as _
 
-from gi.repository import Gdk, GLib, Gtk
+from gi.repository import Adw, Gdk, GLib, Gtk
 
 from ...logging_setup import (
     UILogFilter,
@@ -22,6 +22,19 @@ css = stylesheet("""
     font-size: $caption_font;
 }
 """)
+
+
+# What a line can hold, to the theme colour it is written in and a
+# fallback.
+_TAG_COLORS = {
+    "timestamp": ("dim_label_color", "#888A85"),
+    "user_command": ("accent_color", "#729FCF"),
+    "error": ("error_color", "#EF2929"),
+    "warning": ("warning_color", "#F57900"),
+    "status_dim": ("dim_label_color", "#888A85"),
+    "status_state": ("success_color", "#8AE234"),
+    "status_coord": ("accent_color", "#729FCF"),
+}
 
 
 class Console(Gtk.Box):
@@ -92,6 +105,19 @@ class Console(Gtk.Box):
 
     def _setup_tags(self):
         tag_table = self.terminal.get_buffer().get_tag_table()
+        self._tags = {name: Gtk.TextTag.new(name) for name in _TAG_COLORS}
+        self._tags["user_command"].set_property("weight", 700)
+        self.search_tag = Gtk.TextTag.new("search")
+        for tag in (*self._tags.values(), self.search_tag):
+            tag_table.add(tag)
+        self._apply_theme_colors()
+        # A tag holds a colour, not its name, so a switch between light
+        # and dark has to set it again.
+        Adw.StyleManager.get_default().connect(
+            "notify::dark", self._apply_theme_colors
+        )
+
+    def _apply_theme_colors(self, *_args):
         # GTK deprecates get_style_context()/lookup_color() in 4.10, but the
         # replacement (gtk_widget_lookup_color) is not exposed by PyGObject.
         # The GTK authors clarified that these warnings only mean the code
@@ -101,65 +127,17 @@ class Console(Gtk.Box):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", DeprecationWarning)
             style_context = self.terminal.get_style_context()
-            self._create_tags(tag_table, style_context)
-
-    def _create_tags(self, tag_table, style_context):
-        self._create_tag(
-            tag_table,
-            "timestamp",
-            foreground=self._lookup_theme_color(
-                style_context, "dim_label_color", "#888A85"
-            ),
-        )
-        self._create_tag(
-            tag_table,
-            "user_command",
-            foreground=self._lookup_theme_color(
-                style_context, "accent_color", "#729FCF"
-            ),
-            weight=700,
-        )
-        self._create_tag(
-            tag_table,
-            "error",
-            foreground=self._lookup_theme_color(
-                style_context, "error_color", "#EF2929"
-            ),
-        )
-        self._create_tag(
-            tag_table,
-            "warning",
-            foreground=self._lookup_theme_color(
-                style_context, "warning_color", "#F57900"
-            ),
-        )
-        self._create_tag(
-            tag_table,
-            "status_dim",
-            foreground=self._lookup_theme_color(
-                style_context, "dim_label_color", "#888A85"
-            ),
-        )
-        self._create_tag(
-            tag_table,
-            "status_state",
-            foreground=self._lookup_theme_color(
-                style_context, "success_color", "#8AE234"
-            ),
-        )
-        self._create_tag(
-            tag_table,
-            "status_coord",
-            foreground=self._lookup_theme_color(
-                style_context, "accent_color", "#729FCF"
-            ),
-        )
-        found, color = style_context.lookup_color("theme_selected_bg_color")
-        self.search_tag = self._create_tag(
-            tag_table,
-            "search",
-            background=color.to_string() if found and color else "#4A90D9",
-        )
+            for name, (color, fallback) in _TAG_COLORS.items():
+                self._tags[name].set_property(
+                    "foreground",
+                    self._lookup_theme_color(style_context, color, fallback),
+                )
+            self.search_tag.set_property(
+                "background",
+                self._lookup_theme_color(
+                    style_context, "theme_selected_bg_color", "#4A90D9"
+                ),
+            )
 
     def _lookup_theme_color(
         self, context: Gtk.StyleContext, name: str, fallback: str
@@ -168,15 +146,6 @@ class Console(Gtk.Box):
         if found and color:
             return color.to_string()
         return fallback
-
-    def _create_tag(
-        self, tag_table: Gtk.TextTagTable, name: str, **properties
-    ):
-        tag = Gtk.TextTag.new(name)
-        for prop, value in properties.items():
-            tag.set_property(prop, value)
-        tag_table.add(tag)
-        return tag
 
     def set_machine(self, machine: Machine | None):
         self._machine = machine
