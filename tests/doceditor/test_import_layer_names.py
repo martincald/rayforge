@@ -441,7 +441,9 @@ class TestTheBlankFirstLayer:
         assert set(doc_editor.doc.layers) == {first, second}
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("touch", ["rename", "material", "step", "saved", "recovered"])
+    @pytest.mark.parametrize(
+        "touch", ["rename", "material", "step", "saved", "recovered"]
+    )
     async def test_a_layer_someone_touched_stays(
         self, doc_editor, task_mgr, machines, lab_recipes, tmp_path, touch
     ):
