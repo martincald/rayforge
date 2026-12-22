@@ -65,3 +65,22 @@ def test_what_is_side_by_side_is_not_deep():
     data = f'<svg xmlns="http://www.w3.org/2000/svg">{body}</svg>'.encode()
 
     assert SvgImporter(data).scan().errors == []
+
+
+def _declared(encoding: str, svg: bytes) -> bytes:
+    return f'<?xml version="1.0" encoding="{encoding}"?>'.encode() + svg
+
+
+@pytest.mark.parametrize("encoding", ["bogus", "shift_jis", "idna"])
+def test_an_encoding_that_cannot_be_read_is_reported_by_the_scan(encoding):
+    importer = SvgImporter(_declared(encoding, _nested(3)))
+
+    assert str(MAX_DEPTH) not in "".join(importer.scan().errors)
+
+
+@pytest.mark.parametrize("encoding", ["iso-8859-1", "bogus", "shift_jis"])
+def test_a_deep_drawing_is_refused_in_any_encoding(encoding):
+    importer = SvgImporter(_declared(encoding, _nested(MAX_DEPTH + 1)))
+
+    (error,) = importer.scan().errors
+    assert str(MAX_DEPTH) in error
