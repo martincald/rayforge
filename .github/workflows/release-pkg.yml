@@ -176,8 +176,8 @@ jobs:
           path: dist/SwiftCut-${{ env.VERSION }}.dmg
           if-no-files-found: error
 
-      # The built app itself applies a sketch dimension. A wrong answer
-      # fails the run. An app that gets no window on the runner is only a
+      # The built app itself applies a sketch dimension. A wrong answer,
+      # or a crash while solving, fails the run. An app that gets no window on the runner is only a
       # warning: that says nothing about the package.
       - name: Solve a sketch in the built app
         run: |
@@ -198,6 +198,10 @@ jobs:
           kill "$PID" 2>/dev/null || true
           if [ ! -f "$SKETCH_PROBE_OUT" ]; then
             tail -40 "$LOG"
+            if [ -f "$SKETCH_PROBE_OUT.started" ]; then
+              echo "The app stopped while it solved the sketch."
+              exit 1
+            fi
             echo "::warning::The app did not get as far as the sketch."
             exit 0
           fi

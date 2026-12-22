@@ -6,7 +6,9 @@ Run inside the app, by the release workflow:
 
 Draws a 100 mm line, sets its dimension to 80 mm, solves, writes one
 line to $SKETCH_PROBE_OUT ("ok ..." or "FAIL ...") and ends the app.
-SwiftCut 0.4.0 held no scipy, so its line stayed 100 mm long.
+$SKETCH_PROBE_OUT.started, made first, tells a crash while solving from
+an app that never opened its window. SwiftCut 0.4.0 held no scipy, so
+its line stayed 100 mm long.
 """
 
 import math
@@ -29,6 +31,8 @@ def solved_length() -> float:
     return math.hypot(b.x - a.x, b.y - a.y)
 
 
+out = Path(os.environ["SKETCH_PROBE_OUT"])
+Path(f"{out}.started").touch()
 try:
     length = solved_length()
     import scipy
@@ -41,7 +45,6 @@ try:
 except Exception:  # noqa: BLE001 - the workflow prints it
     line = "FAIL " + traceback.format_exc()
 
-out = Path(os.environ["SKETCH_PROBE_OUT"])
 part = out.with_suffix(".part")
 part.write_text(line + "\n", encoding="utf-8")
 part.rename(out)
