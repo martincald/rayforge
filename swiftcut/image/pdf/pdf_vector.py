@@ -507,8 +507,10 @@ class PdfVectorImporter(Importer):
         pattern, phase = self._parse_dash_pattern(dashes_str)
         if pattern:
             items = self._expand_dashed_items(items, pattern, phase)
+            if not items:
+                return
 
-        first_cmd = items[0][0] if items else None
+        first_cmd = items[0][0]
         if first_cmd != "m":
             start_pt = self._get_start_point(items[0])
             if start_pt is not None:
@@ -574,6 +576,15 @@ class PdfVectorImporter(Importer):
                         self._add_rect_to_geometry(geometry, x, y, w, h)
                         last_end_pt = None
 
+            elif cmd == "qu":
+                # Four lines that end where they began.
+                first, *rest = self._corners(item)
+                geometry.move_to(float(first.x), float(first.y))
+                for corner in rest:
+                    geometry.line_to(float(corner.x), float(corner.y))
+                geometry.close_path()
+                last_end_pt = None
+
             elif cmd == "q" or cmd == "Q":
                 pass
 
@@ -601,6 +612,12 @@ class PdfVectorImporter(Importer):
             return item[1]
         return None
 
+    @staticmethod
+    def _corners(item: tuple) -> list[pymupdf.Point]:
+        """The corners of a rectangle or quad item, one after the other."""
+        quad = item[1] if item[0] == "qu" else item[1].quad
+        return [quad.ul, quad.ur, quad.lr, quad.ll]
+
     def _add_rect_to_geometry(
         self, geometry: Geometry, x: float, y: float, w: float, h: float
     ) -> None:
@@ -627,10 +644,21 @@ class PdfVectorImporter(Importer):
     ) -> list[tuple]:
         if not pattern:
             return items
+        lines: list[tuple] = []
+        for item in items:
+            if item[0] in ("re", "qu"):
+                corners = self._corners(item)
+                lines.append(("m", corners[0]))
+                lines.extend(
+                    ("l", start, end)
+                    for start, end in zip(corners, corners[1:] + corners[:1])
+                )
+            else:
+                lines.append(item)
         expanded = []
         dash_pos = phase
         pattern_idx = 0
-        for item in items:
+        for item in lines:
             cmd = item[0]
             if cmd == "m":
                 expanded.append(item)
@@ -684,7 +712,7 @@ class PdfVectorImporter(Importer):
                 dash_pos, pattern_idx = self._advance_dash(
                     length, pattern, dash_pos, pattern_idx
                 )
-            elif cmd == "h" or cmd == "re" and len(item) >= 5:
+            elif cmd == "h":
                 expanded.append(item)
         return expanded
 

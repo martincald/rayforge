@@ -29,16 +29,13 @@ def path_of(points, end):
     return f"{first} m " + "".join(f"{p} l " for p in rest) + end + "\n"
 
 
-four_lines = bug("four lines back to their start come in as nothing")
-
-
 @pytest.mark.parametrize(
     "content",
     [
         path_of(DIAMOND, "h S"),
         path_of(DIAMOND, "s"),
-        pytest.param(path_of((*DIAMOND, DIAMOND[0]), "S"), marks=four_lines),
-        pytest.param(path_of((*DIAMOND, DIAMOND[0]), "h S"), marks=four_lines),
+        path_of((*DIAMOND, DIAMOND[0]), "S"),
+        path_of((*DIAMOND, DIAMOND[0]), "h S"),
     ],
     ids=["closed by h", "closed by s", "closed by a line", "line and h"],
 )
@@ -52,7 +49,6 @@ async def test_a_turned_square_is_cut(doc_editor, tmp_path, content, suffix):
     assert wrong(found.strokes(), expected) is None
 
 
-@bug("a dashed rectangle fails the whole import")
 async def test_a_dashed_rectangle_does_not_stop_the_import(
     doc_editor, tmp_path
 ):
