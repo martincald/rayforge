@@ -252,6 +252,9 @@ def test_the_progress_text_stays_off_the_machine_controls(app_and_window):
     assert shown.get_y() + shown.get_height() <= panel.get_y()
     # The other corner is the Preview box's.
     assert shown.get_x() + shown.get_width() < win.get_width() / 2
+    for opacity in (1, 0):
+        win.progress_bar.set_opacity(opacity)
+        assert label.get_opacity() == opacity
     win._update_status_message([])
     assert not label.get_visible()
 
