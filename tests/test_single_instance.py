@@ -377,3 +377,23 @@ def test_two_windows_accounts_of_one_name_are_two_users(monkeypatch):
         monkeypatch.setenv("USERDOMAIN", domain)
         names.add(windows["SingleInstanceGuard"]()._name())
     assert len(names) == 2
+
+
+def test_a_question_in_two_pieces_is_answered():
+    """Taken for another message, it opened a second window later on."""
+    guard = SingleInstanceGuard(_free_port())
+    question = single_instance._WHO_MESSAGE
+    shown = []
+    assert guard.acquire()
+    try:
+        guard.listen(lambda: shown.append(True))
+        address = ("127.0.0.1", guard._listen_port)
+        with socket.create_connection(address, timeout=2) as conn:
+            for part in (question[:1], question[1:]):
+                conn.sendall(part)
+                time.sleep(0.05)
+            conn.shutdown(socket.SHUT_WR)
+            assert conn.recv(64) == guard._name()
+        assert not shown
+    finally:
+        _close(guard)

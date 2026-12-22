@@ -85,6 +85,14 @@ else:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
+def _read(sock: socket.socket) -> bytes:
+    """All that the other side sends, up to 64 bytes."""
+    message = b""
+    while part := sock.recv(64 - len(message)):
+        message += part
+    return message
+
+
 class SingleInstanceGuard:
     """
     Detects whether this is the first SwiftCut instance of this user.
@@ -225,9 +233,7 @@ class SingleInstanceGuard:
             ) as sock:
                 sock.sendall(_WHO_MESSAGE)
                 sock.shutdown(socket.SHUT_WR)
-                answer = b""
-                while part := sock.recv(64 - len(answer)):
-                    answer += part
+                answer = _read(sock)
         except OSError:
             return False
         # One from before the lock file only ever has the first port.
@@ -265,7 +271,7 @@ class SingleInstanceGuard:
                 with conn:
                     try:
                         conn.settimeout(_ANSWER_TIMEOUT_S)
-                        message = conn.recv(64)
+                        message = _read(conn)
                         if message == _WHO_MESSAGE:
                             conn.sendall(self._name())
                             continue
