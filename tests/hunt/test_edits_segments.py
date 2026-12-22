@@ -113,9 +113,6 @@ async def _import_plate(editor, tmp_path):
     return shape
 
 
-@pytest.mark.xfail(
-    strict=True, reason="get_world_geometry takes the imported geometry"
-)
 @pytest.mark.asyncio
 @pytest.mark.parametrize("use", ["export", "stock"])
 async def test_a_deleted_hole_stays_deleted(
@@ -153,18 +150,16 @@ async def test_a_piece_of_a_split_drawing_is_exported_alone(
         assert right - left == pytest.approx(piece.size[0], abs=0.01)
 
 
-@pytest.mark.xfail(
-    strict=True, reason="the imported picture is traced and cut"
-)
 @pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["ContourStep", "EngraveStep"])
 async def test_a_shape_without_lines_is_not_cut(
-    doc_editor, context_initializer, tmp_path
+    doc_editor, context_initializer, tmp_path, kind
 ):
     machine = lab_machine(context_initializer)
     shape = await _import_plate(doc_editor, tmp_path)
     for layer in doc_editor.doc.layers:
         layer.workflow.set_steps([])
-        add_step(context_initializer, layer)
+        add_step(context_initializer, layer, kind)
 
     doc_editor.edit.delete_segments(shape, {*OUTLINE_SIDES, *HOLE_SIDES})
 

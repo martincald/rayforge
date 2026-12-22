@@ -1381,6 +1381,13 @@ class WorkPiece(DocItem):
         # Return the bounding box of the transformed geometry
         return world_geometry.rect()
 
+    @property
+    def all_lines_deleted(self) -> bool:
+        """True for a shape that was edited until no line was left, as
+        opposed to one that never had an outline, such as a photo."""
+        edited = self._edited_boundaries
+        return edited is not None and edited.is_empty()
+
     def get_world_geometry(self) -> Geometry | None:
         """
         Returns the final, world-space geometry of the workpiece in
@@ -1394,6 +1401,7 @@ class WorkPiece(DocItem):
             self.source_segment
             and self.source_segment.pristine_geometry
             and self.source_segment.normalization_matrix is not None
+            and self._edited_boundaries is None
         ):
             pristine_geo = self.source_segment.pristine_geometry.copy()
             norm_matrix = self.source_segment.normalization_matrix

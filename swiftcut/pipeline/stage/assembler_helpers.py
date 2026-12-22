@@ -235,8 +235,12 @@ def build_part_vector_with_raster_fallback(
 
     Returns a :class:`Part` with at least ``size_mm`` set.  The
     geometry may be empty (``None``) if neither the vector source
-    nor the raster trace yields any contours.
+    nor the raster trace yields any contours, and is for a shape whose
+    lines were all deleted: its picture still shows them.
     """
+    if workpiece.all_lines_deleted:
+        return Part(size_mm=workpiece.size)
+
     boundaries = workpiece.boundaries
     has_vector = boundaries is not None and not boundaries.is_empty()
     if has_vector and not override_threshold:

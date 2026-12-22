@@ -574,6 +574,12 @@ def _build_raster_part(
     size = workpiece.size
     if size[0] <= 0 or size[1] <= 0:
         return Part(size_mm=size), None
+    if workpiece.all_lines_deleted:
+        # Its picture still shows them. One white pixel burns nothing;
+        # a part without an image would fail the whole job.
+        part = Part(size_mm=size, pixels_per_mm=(1 / size[0], 1 / size[1]))
+        part.image_source = WholeImageSource(np.full((1, 1), 255, np.uint8))
+        return part, None
 
     spot_x, spot_y = LaserHead.get_spot_size(step.get_selected_laser(machine))
     px_per_mm_x = 1.0 / (step.sample_interval_mm or spot_x / 2.0)
