@@ -13,6 +13,7 @@ from gi.repository import Gtk  # noqa: E402
 from swiftcut.machine.driver.driver import DeviceState  # noqa: E402
 from swiftcut.machine.models.machine import Machine  # noqa: E402
 from swiftcut.machine.transport import TransportStatus  # noqa: E402
+from swiftcut.ui_gtk.layout import format_position  # noqa: E402
 
 
 def _widget(ui_context_initializer, machine_cmd):
@@ -91,7 +92,7 @@ def test_position_readout_follows_the_polled_position(
     machine.set_device_state(state)
     widget._on_machine_state_changed(machine, state)
 
-    assert widget.position_label.get_label() == "X 123.4  Y 567.8"
+    assert widget.position_label.get_label() == "X 123.4  Y 567.8 mm"
 
 
 @pytest.mark.ui
@@ -117,7 +118,7 @@ def test_position_readout_says_running_during_a_job(ui_context_initializer):
     machine.set_device_state(after)
     machine_cmd.is_job_running = False
     machine_cmd.job_state_changed.send(machine_cmd)
-    assert widget.position_label.get_label() == "X 123.4  Y 567.8"
+    assert widget.position_label.get_label() == "X 123.4  Y 567.8 mm"
 
 
 @pytest.mark.ui
@@ -179,3 +180,32 @@ def test_natural_height_is_never_below_the_minimum(ui_context_initializer):
 
     assert natural >= minimum
     window.destroy()
+
+
+@pytest.mark.parametrize(
+    "position, text",
+    [
+        ((None, None), "X —  Y —"),
+        ((12.34, None), "X 12.3  Y — mm"),
+        ((12.34, 5), "X 12.3  Y 5.0 mm"),
+        ((0, 0, 0), "X 0.0  Y 0.0  Z 0.0 mm"),
+    ],
+)
+def test_a_position_says_its_unit_once(position, text):
+    assert format_position(*position) == text
+
+
+@pytest.mark.ui
+def test_the_longest_reading_does_not_widen_the_jog_buttons(
+    ui_context_initializer,
+):
+    """The panel must not change size as the head moves."""
+    widget, _machine = _widget(
+        ui_context_initializer, MagicMock(is_job_running=False)
+    )
+    horizontal = Gtk.Orientation.HORIZONTAL
+    before = widget._jog_grid.measure(horizontal, -1)
+
+    widget.position_label.set_label(format_position(1400.0, 1400.0))
+
+    assert widget._jog_grid.measure(horizontal, -1) == before

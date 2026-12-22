@@ -795,9 +795,7 @@ class BottomPanel(Gtk.Box):
         # Offsets are a different quantity from position, but they are
         # read the same way, so they are written the same way.
         off_x, off_y, off_z = self.machine.get_active_wcs_offset()
-        self.wcs_row.set_subtitle(
-            f"{format_position(off_x, off_y)}  Z {off_z:.1f}"
-        )
+        self.wcs_row.set_subtitle(format_position(off_x, off_y, off_z))
 
         n = self._wcs_model.get_n_items()
         for i in range(n):

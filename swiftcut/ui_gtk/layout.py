@@ -380,15 +380,23 @@ def compact_spin_button(spin_button: Gtk.SpinButton) -> None:
     spin_button.add_css_class("sc-compact-spin")
 
 
-def format_position(x: float | None, y: float | None) -> str:
+def format_position(
+    x: float | None, y: float | None, z: float | None = None
+) -> str:
     """Render a machine position the one way the app renders it.
 
-    One decimal, no colons, an em dash where an axis is unknown. The
-    dock panel used to carry three readouts in three formats four
-    rows apart.
+    One decimal, no colons, an em dash where an axis is unknown, the
+    unit once at the end. Z is left out unless it is given. The dock
+    panel used to carry three readouts in three formats four rows
+    apart.
     """
 
     def axis(value: float | None) -> str:
         return UNKNOWN if value is None else f"{value:.1f}"
 
-    return f"X {axis(x)}  Y {axis(y)}"
+    text = f"X {axis(x)}  Y {axis(y)}"
+    if z is not None:
+        text += f"  Z {axis(z)}"
+    if x is None and y is None:
+        return text
+    return f"{text} mm"
