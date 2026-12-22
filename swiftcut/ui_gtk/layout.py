@@ -110,10 +110,14 @@ class Density:
     #: One jog grid cell: the arrows, Home, the scale buttons and the
     #: job column all share it.
     jog_cell: float
-    #: A spin field with its - and + buttons. The unit is a label
-    #: after it, not part of it.
+    #: A spin field with its - and + buttons, each a control_size
+    #: wide: jog speed and distance are set with them all day. The
+    #: rest holds "-1400.00", and the height leaves a gap between two
+    #: stacked rows. The unit is a label after it.
     spin_width: float
     spin_height: float
+    #: The numbered chip that names a step.
+    badge: float
     #: The widest a settings group grows before it stops stretching.
     panel_max_width: float
     #: The floating panels over the canvas: Layer Workflow and
@@ -139,8 +143,9 @@ COMPACT = Density(
     control_size=32,
     icon_glyph=16,
     jog_cell=40,
-    spin_width=96,
-    spin_height=28,
+    spin_width=136,
+    spin_height=30,
+    badge=28,
     panel_max_width=400,
     overlay_panel_width=360,
     caption_font=12,
@@ -164,6 +169,9 @@ COMPACT_SPACE_GROUP = scaled(COMPACT.space_group)
 #: A spin field in the dock, - and + included.
 SPIN_WIDTH = scaled(COMPACT.spin_width)
 SPIN_HEIGHT = scaled(COMPACT.spin_height)
+
+#: The numbered chip that names a step.
+BADGE = scaled(COMPACT.badge)
 
 
 # --- Row rhythm ------------------------------------------------------

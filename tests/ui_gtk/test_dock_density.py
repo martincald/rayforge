@@ -113,8 +113,8 @@ def test_the_compact_density_is_the_one_the_dock_asked_for():
     assert layout.COMPACT.icon_glyph == 16
     assert layout.COMPACT.jog_cell == 40
     assert (layout.COMPACT.spin_width, layout.COMPACT.spin_height) == (
-        96,
-        28,
+        136,
+        30,
     )
     assert (layout.COMPACT.space_control, layout.COMPACT.space_group) == (
         4,
@@ -188,6 +188,45 @@ def test_every_dock_spin_button_is_the_compact_size(
         }
     finally:
         editor.cleanup()
+
+
+# A Mac's system font is 12 px where the design's is 13.
+_MAC_SCALE = 12 / layout.DESIGN_FONT_PX
+_MIN_TARGET = 28
+
+
+@pytest.mark.ui
+def test_a_dock_stepper_is_easy_to_hit_and_shows_its_whole_value(
+    ui_context_initializer,
+):
+    from gi.repository import Gtk
+
+    from swiftcut.ui_gtk import theme
+
+    assert layout.COMPACT.control_size * _MAC_SCALE >= _MIN_TARGET
+    assert round(layout.COMPACT.spin_height * _MAC_SCALE) >= _MIN_TARGET
+    theme.install()
+    spin = Gtk.SpinButton.new_with_range(-2000, 2000, 1)
+    spin.set_digits(2)
+    spin.set_value(-1400)
+    layout.compact_spin_button(spin)
+    window = Gtk.Window(child=spin)
+    try:
+        width, natural = spin.measure(Gtk.Orientation.HORIZONTAL, -1)[:2]
+        height = spin.measure(Gtk.Orientation.VERTICAL, -1)[0]
+        assert (width, natural) == (layout.SPIN_WIDTH, layout.SPIN_WIDTH)
+        spin.allocate(width, height, -1, None)
+
+        text = spin.get_delegate()
+        value = text.create_pango_layout(text.get_text())
+        assert value.get_pixel_size()[0] <= text.get_width()
+        steppers = _descendants(spin, Gtk.Button)
+        assert len(steppers) == 2
+        for button in steppers:
+            assert button.get_width() >= layout.CONTROL_SIZE - 1
+            assert button.get_height() >= layout.SPIN_HEIGHT - 2
+    finally:
+        window.destroy()
 
 
 @pytest.mark.ui

@@ -460,8 +460,8 @@ _LAYOUT = stylesheet("""
     border-spacing: $compact_space_control;
 }
 
-/* A spin field in the dock is one size whatever it holds. The - and
-   + shrink to their glyph so the value keeps the room. */
+/* A spin field in the dock is one size whatever it holds, and its -
+   and + are as big a target as any other button. */
 .sc-compact-spin {
     min-width: 0;
     min-height: $spin_height;
@@ -473,7 +473,7 @@ _LAYOUT = stylesheet("""
 }
 
 .sc-compact-spin > button {
-    min-width: $icon_glyph;
+    min-width: $control_size;
     min-height: 0;
     padding: 0;
 }

@@ -74,7 +74,8 @@ machine panel, jog grid, scale buttons and position readout.
 | `CONTROL_SIZE` | 32×32 | every icon and short-label button |
 | `ICON_GLYPH` | 16 | every icon glyph |
 | `JOG_CELL` | 40×40 | every button in the jog grid, bezel included |
-| `SPIN_WIDTH` × `SPIN_HEIGHT` | 96×28 | every spin field in the dock, − and + included |
+| `SPIN_WIDTH` × `SPIN_HEIGHT` | 136×30 | every spin field in the dock; its − and + are 32 wide like any other button |
+| `BADGE` | 28×28 | the numbered chip that names a step |
 | `COMPACT_SPACE_CONTROL` | 4 | between sibling controls in the dock |
 | `COMPACT_SPACE_GROUP` | 8 | a dock panel's side padding, between its groups |
 

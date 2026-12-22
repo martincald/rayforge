@@ -116,6 +116,24 @@ def test_a_narrow_step_row_wraps_its_controls_not_its_labels(editor):
     window.destroy()
 
 
+@pytest.mark.ui
+def test_a_short_step_name_never_breaks_inside_a_word(editor):
+    from gi.repository import Gtk
+
+    box = _step_box(editor)
+    box.step.name = "Cut"
+    box.on_step_changed(box.step)
+    box.mode_tag.set_visible(True)
+    window = Gtk.Window(child=box)
+    narrowest = box.measure(Gtk.Orientation.HORIZONTAL, -1)[0]
+    widest = box.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
+
+    for width in range(narrowest, widest + 1, 4):
+        _allocate(box, width)
+        assert box.title_label.get_layout().get_line_count() == 1, width
+    window.destroy()
+
+
 def _assert_scrolls_in_its_card(scroller, content, header, panel):
     from gi.repository import Gtk
 
