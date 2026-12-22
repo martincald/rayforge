@@ -244,16 +244,12 @@ def _parse_selector(text: str) -> list[_Compound] | None:
     return selector or None
 
 
-def _css_rules(
-    root: ET.Element,
-) -> list[tuple[list[_Compound], dict[str, str]]]:
+def _written_rules(root: ET.Element) -> Iterator[tuple[list[str], str]]:
     """
-    The rules of every <style>, a selector and what it sets each: the
-    more specific ones later, else as they come; what a rule calls
-    !important is a rule of its own, after all others. A rule for a
-    medium counts when that is the screen.
+    The rules of every <style> as they are written: the selectors of
+    each and what it sets. A rule for a medium counts when that is the
+    screen.
     """
-    rules = []
     for style in root.iter():
         if _local(style) != "style":
             continue
@@ -261,16 +257,38 @@ def _css_rules(
         text = _CSS_SCREEN.sub(r"\1", text)
         text = _CSS_AT_RULE.sub("", text)
         for selectors, body in _CSS_RULE.findall(text):
-            normal = _parse_declarations(body)
-            important = {
-                name: normal.pop(name)
-                for name, value in list(normal.items())
-                if _CSS_IMPORTANT.search(value)
-            }
-            for selector in map(_parse_selector, selectors.split(",")):
-                if selector is not None:
-                    rules.append((selector, normal))
-                    rules.append((selector, important))
+            yield selectors.split(","), body
+
+
+def _has_unread_rules(root: ET.Element) -> bool:
+    """Whether a <style> has a rule _parse_selector cannot read."""
+    return any(
+        _parse_selector(selector) is None
+        for selectors, _body in _written_rules(root)
+        for selector in selectors
+    )
+
+
+def _css_rules(
+    root: ET.Element,
+) -> list[tuple[list[_Compound], dict[str, str]]]:
+    """
+    The rules of every <style>, a selector and what it sets each: the
+    more specific ones later, else as they come; what a rule calls
+    !important is a rule of its own, after all others.
+    """
+    rules = []
+    for selectors, body in _written_rules(root):
+        normal = _parse_declarations(body)
+        important = {
+            name: normal.pop(name)
+            for name, value in list(normal.items())
+            if _CSS_IMPORTANT.search(value)
+        }
+        for selector in map(_parse_selector, selectors):
+            if selector is not None:
+                rules.append((selector, normal))
+                rules.append((selector, important))
     rules.sort(
         key=lambda rule: (
             any(map(_CSS_IMPORTANT.search, rule[1].values())),
@@ -769,9 +787,12 @@ class _Pruner:
         self.defs: ET.Element | None = None
         self.changed = False
         self.by_id = {e.get("id"): e for e in root.iter() if e.get("id")}
-        # What each <use> passes on to what it draws, by its id.
+        # What each <use> passes on to what it draws, by its id. Not
+        # known where a rule is not read, which may show what it draws.
         self.uses: dict[str, list[dict[str, str]]] = {}
-        self._find_uses(root, _props(root, self.rules, _UNSET))
+        self.knows_uses = not _has_unread_rules(root)
+        if self.knows_uses:
+            self._find_uses(root, _props(root, self.rules, _UNSET))
 
     def _find_uses(self, parent: ET.Element, inherited: dict[str, str]):
         for child in parent:
@@ -830,6 +851,8 @@ class _Pruner:
         """Why the shape a <use> draws shows in none of its places."""
         shape = self.by_id.get(_target_id(use))
         if shape is None or _local(shape) not in SHAPES:
+            return None
+        if not self.knows_uses:
             return None
         drawn = [_props(shape, self.rules, props) for props in here]
         return self._why_invisible(shape, _local(shape), drawn)

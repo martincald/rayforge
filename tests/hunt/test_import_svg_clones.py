@@ -148,3 +148,22 @@ async def test_a_clone_that_gets_its_line_from_afar_is_cut(
     found = await import_file(doc_editor, path)
 
     assert wrong(found.strokes(), [box(0, 0, 30, 20)]) is None
+
+
+@pytest.mark.parametrize(
+    "css", ["use[href]{stroke:#000}", "rect[id]{stroke:#000}"]
+)
+async def test_a_clone_shown_by_a_rule_not_read_is_cut(
+    doc_editor, tmp_path, css
+):
+    """What SwiftCut cannot read of a file's CSS takes nothing out."""
+    body = (
+        f"<style>{css}</style>"
+        '<defs><rect id="s" width="20" height="10" fill="none"/></defs>'
+        '<use href="#s" x="60" y="20"/>'
+    )
+    path = write_svg(tmp_path / "f.svg", body, PAGE)
+
+    found = await import_file(doc_editor, path)
+
+    assert wrong(found.strokes(), [box(0, 0, 20, 10)]) is None
