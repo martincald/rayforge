@@ -40,8 +40,8 @@
 5. **The last fixes were read by a weaker second pair of eyes.** GPT 6.3 astra
    read the complete diff up to `84e2c5ef1`. It then hit its usage limit half
    way through its read of the fixes that followed (back at 6:23). What it
-   had found by then is fixed, but for RAS-12. A Claude Opus 5.6 agent that wrote none of the
-   code read the rest.
+   had found by then is fixed, but for RAS-12. A Claude Opus 5.6
+   agent that wrote none of the code read the rest.
 
 ## Safe to merge?
 
