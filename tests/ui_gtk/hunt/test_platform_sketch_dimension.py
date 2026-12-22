@@ -26,6 +26,14 @@ def decimal_comma():
 
 
 @pytest.fixture
+def decimal_point():
+    before = locale.setlocale(locale.LC_NUMERIC)
+    locale.setlocale(locale.LC_NUMERIC, "C")
+    yield
+    locale.setlocale(locale.LC_NUMERIC, before)
+
+
+@pytest.fixture
 def plate(ui_context_initializer):
     """A 100 x 50 mm plate in the sketch editor, its width given."""
     from gi.repository import Gtk
@@ -54,15 +62,7 @@ def plate(ui_context_initializer):
 
 @pytest.mark.parametrize(
     "typed",
-    [
-        "80.5",
-        pytest.param(
-            "80,5",
-            marks=pytest.mark.xfail(
-                strict=True, reason="the comma is read as two values"
-            ),
-        ),
-    ],
+    ["80.5", "80,5"],
 )
 def test_a_typed_dimension_is_applied_or_refused(decimal_comma, plate, typed):
     """The number fields of the app take a point and the region's
@@ -77,3 +77,37 @@ def test_a_typed_dimension_is_applied_or_refused(decimal_comma, plate, typed):
 
     x0, _y0, x1, _y1 = plate.sketch_element.sketch.to_geometry().rect()
     assert x1 - x0 == pytest.approx(80.5, abs=0.01)
+
+
+@pytest.mark.parametrize(
+    "typed, width, stored",
+    [
+        ("80,5", 80.5, None),
+        ("161 / 2,5", 64.4, "161 / 2.5"),
+        ("hypot(30,40) + 0,5", 50.5, "hypot(30,40) + 0.5"),
+    ],
+)
+def test_a_decimal_comma_is_applied(
+    decimal_comma, plate, typed, width, stored
+):
+    """What is kept has a point, so the file reads the same anywhere."""
+    plate._on_constraint_edit_requested(None, plate.width)
+    dialog = plate._active_dialog
+    dialog.get_extra_child().set_text(typed)
+    assert dialog.get_response_enabled("ok")
+
+    dialog.response("ok")
+
+    x0, _y0, x1, _y1 = plate.sketch_element.sketch.to_geometry().rect()
+    assert x1 - x0 == pytest.approx(width, abs=0.01)
+    assert plate.width.expression == stored
+
+
+def test_a_comma_is_refused_where_decimals_have_a_point(decimal_point, plate):
+    plate._on_constraint_edit_requested(None, plate.width)
+    dialog = plate._active_dialog
+
+    dialog.get_extra_child().set_text("80,5")
+
+    assert not dialog.get_response_enabled("ok")
+    dialog.response("cancel")

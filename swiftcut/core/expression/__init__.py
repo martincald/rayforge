@@ -7,7 +7,7 @@ from .evaluator import (
     safe_evaluate,
 )
 from .expression_map import ExpressionMap
-from .parser import ExpressionParser
+from .parser import ExpressionParser, with_decimal_points
 from .tokenizer import ExpressionTokenizer, Token, TokenType
 from .validator import ExpressionValidator
 
@@ -25,4 +25,5 @@ __all__ = [
     "ValidationStatus",
     "compile_expression",
     "safe_evaluate",
+    "with_decimal_points",
 ]

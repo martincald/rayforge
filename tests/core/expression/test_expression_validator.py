@@ -82,3 +82,12 @@ def test_validate_type_mismatch_int_plus_str_literal(v, sample_context):
     assert isinstance(result.error_info, errors.TypeMismatchInfo)
     assert result.error_info.left_type == "int"
     assert result.error_info.right_type == "str"
+
+
+@pytest.mark.parametrize("expression", ["80,5", "80,", "(80,5) * 2", "-(1,2)"])
+def test_validate_more_than_one_value(v, sample_context, expression):
+    """A dimension is one number: "80,5" would be the two 80 and 5."""
+    result = v.validate(expression, sample_context)
+    assert result.is_valid is False
+    assert isinstance(result.error_info, errors.SyntaxErrorInfo)
+    assert "more than one value" in result.error_info.get_message().lower()
