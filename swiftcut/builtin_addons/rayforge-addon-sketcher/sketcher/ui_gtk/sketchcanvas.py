@@ -291,7 +291,7 @@ class SketchCanvas(WorldSurface):
 
         def on_response(source, response_id):
             if response_id == "ok":
-                text_val = expression_entry.get_text().strip()
+                text_val = expression_entry.get_expression()
                 # Initialize with current value to prevent collapse on eval
                 # failure
                 new_value = float(getattr(constraint, "value", 0.0))

@@ -2,7 +2,7 @@ import io
 import logging
 import math
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import replace
 from gettext import gettext as _
 from pathlib import Path
@@ -43,16 +43,31 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+US_SURVEY_FOOT_MM = 1200000 / 3937
+
+# $INSUNITS, but for the astronomical units (17 to 20).
 units_to_mm = {
     0: 1.0,
     1: 25.4,
     2: 304.8,
+    3: 1609344.0,
     4: 1.0,
     5: 10.0,
     6: 1000.0,
-    8: 0.0254,
+    7: 1000000.0,
+    8: 0.0000254,
     9: 0.0254,
     10: 914.4,
+    11: 0.0000001,
+    12: 0.000001,
+    13: 0.001,
+    14: 100.0,
+    15: 10000.0,
+    16: 100000.0,
+    21: US_SURVEY_FOOT_MM,
+    22: US_SURVEY_FOOT_MM / 12,
+    23: US_SURVEY_FOOT_MM * 3,
+    24: US_SURVEY_FOOT_MM * 5280,
 }
 
 
@@ -95,11 +110,15 @@ class DxfImporter(Importer):
 
         # Count entities per layer to detect empty layers
         counts: defaultdict[str, int] = defaultdict(int)
-        if doc.modelspace():
-            for e in doc.modelspace():
-                counts[e.dxf.layer] += 1
+        for _entity, layer_name, _transform in self._drawn_entities(doc):
+            counts[layer_name] += 1
 
+        # The LAYER table need not hold every layer that is drawn on.
         manifest_data = self._get_layer_manifest(doc)
+        listed = {m["id"] for m in manifest_data}
+        manifest_data += [
+            {"id": name, "name": name} for name in counts if name not in listed
+        ]
         layers = []
         for m in manifest_data:
             lid = m["id"]
@@ -330,8 +349,7 @@ class DxfImporter(Importer):
 
         # 3. Consolidate (Adaptive Tolerance)
         w, h = doc_bounds[2], doc_bounds[3]
-        diag = math.hypot(w, h)
-        adaptive_tolerance = max(0.01, diag / 20000.0)
+        adaptive_tolerance = self._gap_tolerance(doc, math.hypot(w, h))
 
         for layer_name, geo in geometries_by_layer.items():
             if geo and not geo.is_empty():
@@ -389,83 +407,157 @@ class DxfImporter(Importer):
 
         return result
 
+    def _layer_name(self, entity, doc, insert_layer: str | None) -> str:
+        """
+        The layer an entity is on, as the LAYER table spells it if it
+        holds it: upper and lower case are alike in a DXF. What a block
+        draws on layer 0 is on insert_layer, the layer of its insert.
+        """
+        name = entity.dxf.layer
+        if name == "0" and insert_layer is not None:
+            return insert_layer
+        if doc.layers.has_entry(name):
+            return doc.layers.get(name).dxf.name
+        return name
+
+    @staticmethod
+    def _copies(insert) -> Iterable:
+        """
+        An insert as the single inserts it stands for: one with rows
+        and columns places its block once in each cell.
+        """
+        return insert.multi_insert() if insert.mcount > 1 else (insert,)
+
+    @staticmethod
+    def _attribs(insert) -> list:
+        """
+        The attributes (texts) an insert shows. They are placed beside
+        the insert, not in its block.
+        """
+        return [a for a in insert.attribs if not a.is_invisible]
+
+    def _drawn_entities(self, doc) -> Iterator[tuple]:
+        """
+        Every entity the drawing shows as (entity, layer, transform):
+        those of a block once for each insert, with the transform that
+        takes them to the drawing.
+        """
+        import ezdxf.math
+
+        def walk(entities, transform: ezdxf.math.Matrix44, insert_layer=None):
+            for entity in entities:
+                kind = entity.dxftype()
+                layer_name = self._layer_name(entity, doc, insert_layer)
+                if kind == "INSERT":
+                    if entity.dxf.name not in doc.blocks:
+                        continue
+                    # Transform Composition: ezdxf matrices take row
+                    # vectors, so the insert's own matrix comes first,
+                    # its parent's after.
+                    for insert in self._copies(entity):
+                        yield from walk(
+                            doc.blocks.get(insert.dxf.name),
+                            insert.matrix44() @ transform,
+                            layer_name,
+                        )
+                        yield from walk(
+                            self._attribs(insert), transform, layer_name
+                        )
+                    continue
+                # An ATTDEF is a template: its insert holds the text.
+                if layer_name.lower() != "defpoints" and kind != "ATTDEF":
+                    yield entity, layer_name, transform
+
+        yield from walk(doc.modelspace(), ezdxf.math.Matrix44())
+
+    def _entity_paths(self, entity, transform) -> list:
+        """
+        An entity's ezdxf paths, text as outlines, taken to the drawing
+        by transform.
+        """
+        import ezdxf.path
+        from ezdxf.addons import text2path
+
+        kind = entity.dxftype()
+        try:
+            if kind == "MTEXT" or (
+                kind == "ATTRIB" and entity.has_embedded_mtext_entity
+            ):
+                return [
+                    path
+                    for part in self._mtext_parts(entity)
+                    for path in self._entity_paths(part, transform)
+                ]
+            if kind in ("TEXT", "ATTRIB"):
+                paths = text2path.make_paths_from_entity(entity)
+            else:
+                paths = [ezdxf.path.make_path(entity)]  # type: ignore
+            return [path.transform(transform) for path in paths]
+        except Exception:
+            logger.debug(
+                "Failed to convert DXF entity %s", kind, exc_info=True
+            )
+            return []
+
+    @staticmethod
+    def _mtext_parts(entity) -> list:
+        """
+        The words of an MTEXT (or of an ATTRIB that holds one) as TEXT,
+        with the lines drawn at them. Its background is an area, not a
+        line to cut.
+        """
+        from ezdxf.addons.mtxpl import MTextExplode
+        from ezdxf.layouts.base import VirtualLayout
+
+        doc = entity.doc
+        if entity.dxftype() == "ATTRIB":
+            entity = entity.virtual_mtext_entity()
+            entity.doc = doc
+        if not doc.styles.has_entry(entity.dxf.style):
+            entity = entity.copy()
+            entity.dxf.style = "Standard"
+        layout = VirtualLayout()
+        with MTextExplode(layout, doc) as renderer:
+            renderer.explode(entity, destroy=False)
+        parts = [part for part in layout if part.dxftype() != "SOLID"]
+        for part in parts:
+            part.doc = doc  # Its text style is looked up there.
+        return parts
+
     def _extract_geometries(self, doc) -> dict[str | None, Geometry]:
         """
         Recursively extracts, flattens, sorts, and consumes DXF entities.
         Sorting is critical for creating continuous paths from scrambled
         modelspace entities.
         """
-        import ezdxf.math
-        import ezdxf.path
-        from ezdxf.addons import text2path
-
         raw_paths_by_layer: defaultdict[str, list] = defaultdict(list)
 
-        def process_entity(entity, parent_transform: ezdxf.math.Matrix44):
-            # Transform Composition: ezdxf matrices take row vectors,
-            # so the insert's own matrix comes first, its parent's after.
-            if hasattr(entity, "matrix44"):
-                transform = entity.matrix44() @ parent_transform
-            else:
-                transform = parent_transform
-
-            if entity.dxftype() == "INSERT":
-                # Recurse into blocks (Flattening)
-                block_name = entity.dxf.name
-                if block_name in doc.blocks:
-                    block_def = doc.blocks.get(block_name)
-                    for sub_entity in block_def:
-                        process_entity(sub_entity, transform)
-                return
-
-            layer_name = entity.dxf.layer
-            if layer_name.lower() == "defpoints":
-                return
-
-            try:
-                # Convert entities to ezdxf Paths
-                if entity.dxftype() in ("TEXT", "MTEXT"):
-                    paths = text2path.make_paths_from_entity(entity)
-                    for path in paths:
-                        raw_paths_by_layer[layer_name].append(
-                            path.transform(transform)
-                        )
-                else:
-                    path = ezdxf.path.make_path(entity)  # type: ignore
-                    raw_paths_by_layer[layer_name].append(
-                        path.transform(transform)
-                    )
-            except Exception:
-                logger.debug(
-                    "Failed to convert DXF entity %s",
-                    entity.dxftype(),
-                    exc_info=True,
-                )
-
         # 1. Collect all paths (Disordered)
-        identity = ezdxf.math.Matrix44()
-        for entity in doc.modelspace():
-            process_entity(entity, identity)
+        for entity, layer_name, transform in self._drawn_entities(doc):
+            raw_paths_by_layer[layer_name].extend(
+                self._entity_paths(entity, transform)
+            )
 
         # 2. Sort/Chain paths and Consume
         final_geometries = {}
+        join = self._join_distance(doc)
         for layer_name, paths in raw_paths_by_layer.items():
             if not paths:
                 continue
 
             # Sort paths so end[i] approx== start[i+1]
-            sorted_paths = self._chain_paths(paths)
+            sorted_paths = self._chain_paths(paths, join)
 
             geo = Geometry()
             for path in sorted_paths:
-                self._consume_native_path(geo, path)
+                self._consume_native_path(geo, path, join)
 
             if not geo.is_empty():
                 final_geometries[layer_name] = geo
 
         return final_geometries
 
-    def _chain_paths(self, paths: list) -> list:
+    def _chain_paths(self, paths: list, join: float) -> list:
         """
         Greedy sorting of paths to restore continuity.
         Groups paths that share endpoints into contiguous chains.
@@ -474,12 +566,13 @@ class DxfImporter(Importer):
             return []
 
         # Index start points for O(1) lookups
-        # Precision: 3 decimal places ensures visual continuity matches
+        # Precision: ten times the distance at which ends are joined
+        precision = 0.1 / join
         start_map: defaultdict[tuple[int, int], list[int]] = defaultdict(list)
 
         for i, p in enumerate(paths):
             s = p.start
-            key = (int(s.x * 1000), int(s.y * 1000))
+            key = (int(s.x * precision), int(s.y * precision))
             start_map[key].append(i)
 
         ordered = []
@@ -498,7 +591,7 @@ class DxfImporter(Importer):
 
                 # Look for a path starting where this one ends
                 e = p.end
-                end_key = (int(e.x * 1000), int(e.y * 1000))
+                end_key = (int(e.x * precision), int(e.y * precision))
 
                 candidates = start_map.get(end_key)
                 next_idx = -1
@@ -517,7 +610,7 @@ class DxfImporter(Importer):
 
         return ordered
 
-    def _consume_native_path(self, geo: Geometry, path):
+    def _consume_native_path(self, geo: Geometry, path, join: float):
         from ezdxf.path import Command
 
         if not path:
@@ -531,7 +624,7 @@ class DxfImporter(Importer):
             lx, ly, lz = geo.get_last_point()
             if (lx - start.x) ** 2 + (ly - start.y) ** 2 + (
                 lz - start.z
-            ) ** 2 < 1e-8:
+            ) ** 2 < join**2:
                 is_continuous = True
 
         if not is_continuous:
@@ -557,12 +650,29 @@ class DxfImporter(Importer):
                 cx, cy, cz = geo.get_last_point()
                 if (cx - end.x) ** 2 + (cy - end.y) ** 2 + (
                     cz - end.z
-                ) ** 2 > 1e-8:
+                ) ** 2 > join**2:
                     geo.move_to(end.x, end.y, end.z)
 
     def _get_scale_to_mm(self, doc, default: float = 1.0) -> float:
+        # Without a HEADER section ezdxf makes one, in metres.
+        if b"$INSUNITS" not in self.raw_data:
+            return default
         insunits = doc.header.get("$INSUNITS", 0)
         return units_to_mm.get(insunits, default) or default
+
+    def _join_distance(self, doc) -> float:
+        """
+        How near two ends are one point, in drawing units: 0.0001, but
+        never over 0.01 mm.
+        """
+        return min(1e-4, 0.01 / self._get_scale_to_mm(doc))
+
+    def _gap_tolerance(self, doc, diagonal: float) -> float:
+        """
+        The gap that is closed in a drawing with this diagonal: 0.01
+        mm, or more in a large one. All in drawing units.
+        """
+        return max(0.01 / self._get_scale_to_mm(doc), diagonal / 20000.0)
 
     def _get_bounds_native(self, doc):
         from ezdxf import bbox

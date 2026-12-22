@@ -342,9 +342,13 @@ class LayoutCmd:
             self._editor.notification_requested.send(self, message=message)
 
         def when_done(task: Task):
-            # Cancelled: nothing changes. Failed: the task manager
-            # logged it.
+            # Cancelled or failed: nothing changes.
             if task.get_status() != "completed":
+                if task.get_status() == "failed":
+                    self._editor.notification_requested.send(
+                        self,
+                        message=_("Auto Layout failed. Nothing was moved."),
+                    )
                 return
             # Worked out on the document as it was read: one that has
             # changed since may not have room where the result says.

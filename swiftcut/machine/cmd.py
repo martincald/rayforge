@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Callable, Coroutine
 from gettext import gettext as _
 from typing import TYPE_CHECKING
@@ -81,6 +82,8 @@ class MachineCmd:
         self._scale_cancelled = False
         # The same for a Start still moving the head to the last job's
         # start: Stop ends the move, and the job must not follow it.
+        # Or for any Start whose job is still being prepared: there is
+        # nothing to end yet, and the job must not be sent.
         # A test cut uses it too, for its moves there and back.
         self._premove_cancelled = False
         self._cancel_in_flight = False
@@ -110,8 +113,8 @@ class MachineCmd:
         Where the head will actually go, in job-local millimeters.
 
         Travel moves count, and on a controller that overscans natively
-        the raster run-up is added back: it never appears in the op
-        stream, but the head still travels it.
+        the raster run-up is added back, along each row: it never
+        appears in the op stream, but the head still travels it.
 
         Travel counts by where each move goes, not by
         ops.rect(include_travel=True): on ops assembled from parts, as
@@ -123,19 +126,38 @@ class MachineCmd:
         driver = machine.driver
         overscan = driver is not None and driver.native_overscan
         acceleration = float(machine.acceleration or 0)
-        pad = 0.0
         rate = 0.0
+        x = y = 0.0
         for i in range(ops.len()):
             command = ops.command_type(i)
+            reached = []
             if command == CommandType.MOVE_TO:
                 x, y = ops.endpoint(i)[:2]
-                min_x, max_x = min(min_x, x), max(max_x, x)
-                min_y, max_y = min(min_y, y), max(max_y, y)
+                reached = [(x, y)]
             elif overscan and command == CommandType.SET_FEED_RATE:
                 rate = float(ops.rate(i) or 0.0)
-            elif overscan and command == CommandType.SCAN_LINE:
-                pad = max(pad, acceleration_run_up_mm(rate, acceleration))
-        return min_x - pad, min_y, max_x + pad, max_y
+            elif command in (
+                CommandType.LINE_TO,
+                CommandType.ARC_TO,
+                CommandType.BEZIER_TO,
+                CommandType.QUADRATIC_BEZIER_TO,
+            ):
+                x, y = ops.endpoint(i)[:2]
+            elif command == CommandType.SCAN_LINE:
+                x0, y0 = x, y
+                x, y = ops.endpoint(i)[:2]
+                length = math.hypot(x - x0, y - y0)
+                if overscan and length > 0:
+                    pad = acceleration_run_up_mm(rate, acceleration) / length
+                    pad_x, pad_y = pad * (x - x0), pad * (y - y0)
+                    reached = [
+                        (x0 - pad_x, y0 - pad_y),
+                        (x + pad_x, y + pad_y),
+                    ]
+            for rx, ry in reached:
+                min_x, max_x = min(min_x, rx), max(max_x, rx)
+                min_y, max_y = min(min_y, ry), max(max_y, ry)
+        return min_x, min_y, max_x, max_y
 
     def _warn_if_job_overruns_bed(self, ops: Ops, machine: Machine) -> None:
         """
@@ -368,6 +390,9 @@ class MachineCmd:
         """The specific machine action for a send job."""
         if not isinstance(artifact, JobArtifact):
             raise TypeError("_run_send_action received a non-JobArtifact")
+        if self._premove_cancelled:
+            logger.info("Job not sent: stopped while it was being prepared")
+            return
 
         # Taken before the run: a Stop mid-job reads the position
         # again, so afterwards it is wherever the head stopped.
@@ -577,6 +602,7 @@ class MachineCmd:
         Asynchronously generates ops and sends the job to the machine.
         This is an awaitable coroutine.
         """
+        self._premove_cancelled = False
         await self._start_job(
             machine,
             job_name="sending",
@@ -616,11 +642,11 @@ class MachineCmd:
             logger.warning("Start ignored: a job is already running")
             return
         self._send_active = True
+        self._premove_cancelled = False
         self.job_state_changed.send(self)
 
         final_job_action = self._run_send_action
         if start_at is not None:
-            self._premove_cancelled = False
 
             async def premove_then_send(artifact, machine, on_progress):
                 if await self._premove_to_start(
@@ -1118,8 +1144,11 @@ class MachineCmd:
         """Adds a task to move to an absolute position."""
         driver = machine.driver
         if driver:
+            # Not keyed: a second press would cancel the first task,
+            # and with it the wait that keeps a Start from anchoring
+            # the job at a point on the way.
             self._editor.task_manager.add_coroutine(
-                lambda ctx: driver.move_to(x, y), key="move-to"
+                lambda ctx: driver.move_to(x, y)
             )
 
 

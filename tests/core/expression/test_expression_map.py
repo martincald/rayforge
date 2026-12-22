@@ -109,3 +109,11 @@ def test_a_template_cannot_reach_a_function_s_globals(tmp_path):
 def test_public_attributes_still_resolve_in_a_template():
     day = datetime(2026, 11, 3, tzinfo=timezone.utc).date()
     assert _fmt("{d.year}-{d.isoformat()}", {"d": day}) == ("2026-2026-11-03")
+
+
+def test_a_whole_power_stays_whole():
+    assert ExpressionMap({"n": 2}).format("{n**3} {n**0.5:.2f}") == "8 1.41"
+
+
+def test_a_power_without_end_is_left_as_it_is_written():
+    assert ExpressionMap().format("{2**20000}") == "{2**20000}"

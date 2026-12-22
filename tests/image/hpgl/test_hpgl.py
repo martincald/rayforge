@@ -118,6 +118,32 @@ class TestParser:
         assert _rect(drawing.geometries_by_pen[1]) == (0, 0, 10, 0)
         assert "LB" in drawing.unsupported
 
+    @pytest.mark.parametrize(
+        "labels",
+        [
+            b"DT#;LBPD 9,9#",
+            b"dt#,1;lbPD 9,9#;",
+            b"DT#LBPD 9,9#",
+            b"DT\xa7;LBPD# 9,9\xa7",
+            b"DT#;DT;LBPD# 9,9\x03",
+            b"DT#;IN;SP1;LBPD# 9,9\x03",
+            b"DT\x03;LBPD# 9,9\x03",
+        ],
+    )
+    def test_a_label_ends_at_the_terminator_in_force(self, labels):
+        drawing = parse_hpgl(b"IN;SP1;" + labels + b"PU0,0;PD400,0;")
+        assert _points(drawing.geometries_by_pen[1]) == [(0, 0), (10, 0)]
+        assert drawing.unsupported == {"LB"}
+
+    @pytest.mark.parametrize(
+        "comment",
+        [b'CO"PD 9,9; SP0"', b'CO "elbow, LB 3"', b'co"DT#;";', b"CO;", b"CO"],
+    )
+    def test_a_comment_is_no_instruction(self, comment):
+        drawing = parse_hpgl(b"IN;SP1;" + comment + b"PU0,0;PD400,0;")
+        assert _points(drawing.geometries_by_pen[1]) == [(0, 0), (10, 0)]
+        assert drawing.unsupported == set()
+
     def test_scaling_is_reported(self):
         drawing = parse_hpgl(b"IN;SC0,100,0,100;SP1;PD400,0;")
         assert "SC" in drawing.unsupported

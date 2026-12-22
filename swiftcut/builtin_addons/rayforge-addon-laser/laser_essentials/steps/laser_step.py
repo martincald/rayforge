@@ -34,6 +34,7 @@ class LaserStep(Step):
         # None means "follow Max Power", so a subclass that sets its own
         # default power does not end up with a floor above its ceiling.
         self._min_power: float | None = None
+        self._min_power_was_apart = False
         self.max_power: int = 1000
         self.air_assist: bool = False
         self.tab_power: float = 0.0
@@ -186,8 +187,8 @@ class LaserStep(Step):
         """Power floor, normalized 0-1.
 
         RDWorks-style controllers apply it below their start speed.
-        Follows Max Power until it is set explicitly, and never rises
-        above it.
+        Follows Max Power until it is set apart from it, and never
+        rises above it. See set_power.
         """
         if self._min_power is None:
             return self.power
@@ -196,11 +197,38 @@ class LaserStep(Step):
     @min_power.setter
     def min_power(self, power: float | None) -> None:
         self._min_power = None if power is None else float(power)
+        self._min_power_was_apart = False
+
+    @property
+    def picked_min_power(self) -> float | None:
+        """A Min Power somebody picked that min_power does not show:
+        one at or above the power. It counts again once Power is raised.
+        """
+        picked = self._min_power
+        if picked is None or picked < self.power:
+            return None
+        if picked == self.power and not self._min_power_was_apart:
+            return None
+        return picked
+
+    @picked_min_power.setter
+    def picked_min_power(self, power: float | None) -> None:
+        if power is not None:
+            self._min_power = power
+            self._min_power_was_apart = True
 
     def set_power(self, power: float):
         if not (0.0 <= power <= 1.0):
             raise ValueError("Power must be between 0.0 and 1.0")
         if self.power != power:
+            # A saved step and a shipped recipe state a Min Power equal
+            # to the power. Nobody has picked that one, and no step
+            # setting shows it: it goes on following. One that Power
+            # only passes on its way was picked, and stays.
+            if self._min_power != self.power:
+                self._min_power_was_apart = True
+            elif not self._min_power_was_apart:
+                self._min_power = None
             self.power = power
             self.updated.send(self)
 
@@ -259,6 +287,8 @@ class LaserStep(Step):
                 "pulse_width": self.pulse_width,
             }
         )
+        if self.picked_min_power is not None:
+            result["picked_min_power"] = self.picked_min_power
         return result
 
     @classmethod
@@ -268,6 +298,10 @@ class LaserStep(Step):
         # Documents written before Min Power existed cut at one power,
         # which is min == max.
         step.min_power = data.get("min_power", step.power)
+        # An older version keeps this key and may have changed the powers.
+        picked = data.get("picked_min_power")
+        if picked is not None and min(picked, step.power) == step.min_power:
+            step.picked_min_power = picked
         step.max_power = data.get("max_power", step.max_power)
         step.air_assist = data.get("air_assist", step.air_assist)
         step.tab_power = data.get("tab_power", step.tab_power)
@@ -281,6 +315,7 @@ class LaserStep(Step):
             {
                 "power",
                 "min_power",
+                "picked_min_power",
                 "max_power",
                 "air_assist",
                 "tab_power",

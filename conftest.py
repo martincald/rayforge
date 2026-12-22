@@ -4,6 +4,17 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from hypothesis import settings
+
+# Property tests give the same answer on every run; `hunt` searches
+# further with new random examples (HYPOTHESIS_PROFILE=hunt).
+settings.register_profile(
+    "swiftcut", derandomize=True, deadline=None, database=None
+)
+settings.register_profile(
+    "hunt", max_examples=2000, deadline=None, database=None
+)
+settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "swiftcut"))
 
 # The same test config dir tests/conftest.py sets, before anything
 # imports swiftcut.config: the addon tests do not load tests/conftest.py,

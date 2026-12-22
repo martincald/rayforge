@@ -13,7 +13,6 @@ an arc's end a hair off its line's start, is one closed path.
 
 from __future__ import annotations
 
-import logging
 import math
 from collections import defaultdict
 from typing import TYPE_CHECKING
@@ -24,8 +23,6 @@ from ..import_tree import GroupNode, ImportTree, LayerNode, PathNode
 
 if TYPE_CHECKING:
     from .importer import DxfImporter
-
-logger = logging.getLogger(__name__)
 
 BYBLOCK = 0
 BYLAYER = 256
@@ -132,30 +129,30 @@ class _DxfTreeBuilder:
 
     def root(self) -> GroupNode:
         """
-        The layers in table order (those with content), each holding
-        its own paths and its inserts' groups.
+        The layers in table order, then those the table lacks (those
+        with content), each holding its own paths and its inserts'
+        groups.
         """
         import ezdxf.math
         import ezdxf.path
 
+        modelspace = self.doc.modelspace()
+        names = [layer.dxf.name for layer in self.doc.layers]
+        names += [self._layer_name(entity) for entity in modelspace]
         layers = {
-            layer.dxf.name: LayerNode(
-                name=layer.dxf.name, source_layer=layer.dxf.name
-            )
-            for layer in self.doc.layers
-            if layer.dxf.name.lower() != "defpoints"
+            name: LayerNode(name=name, source_layer=name)
+            for name in names
+            if name.lower() != "defpoints"
         }
         root = GroupNode(name="DXF")
         identity = ezdxf.math.Matrix44()
-        self._fill(
-            self.doc.modelspace(), identity, "#000000", layers, root, None
-        )
+        self._fill(modelspace, identity, "#000000", layers, root, None)
         # The importer's tolerance, from the box of the same paths.
         box = ezdxf.path.bbox(
             [path for entry in self.pending for path in entry[2]], fast=True
         )
         diagonal = math.hypot(*(box.size.vec2)) if box.has_data else 0.0
-        tolerance = max(0.01, diagonal / 20000.0)
+        tolerance = self.importer._gap_tolerance(self.doc, diagonal)
         loose: dict[str, list[PathNode]] = {}
         for group, layer, raw, colors, transform in self.pending:
             nodes = self._path_nodes(layer, raw, colors, transform, tolerance)
@@ -169,31 +166,36 @@ class _DxfTreeBuilder:
                 root.children.append(layer)
         return root
 
+    def _layer_name(self, entity, group: GroupNode | None = None) -> str:
+        return self.importer._layer_name(
+            entity, self.doc, group.source_layer if group else None
+        )
+
     def _fill(self, entities, transform, block_color, layers, outside, group):
         """
         Collects a container's entities: inserts become groups (in
-        their own layer's node, outside any when it has none), the
-        rest paths, for group (None: their layers' nodes), chained
-        later per entity layer.
+        their own layer's node, outside any when it has none; one per
+        copy of an insert with rows and columns), the rest paths, for
+        group (None: their layers' nodes), chained later per entity
+        layer.
         """
         raw: defaultdict[str, list] = defaultdict(list)
         colors: dict[tuple[int, int], str | None] = {}
         for entity in entities:
             if entity.dxftype() == "INSERT":
-                inserted = self._insert(entity, transform, block_color)
-                if inserted is None:
-                    continue
-                target = layers.get(entity.dxf.layer)
-                if target is None:
-                    outside.children.append(inserted)
-                else:
-                    target.children.append(inserted)
+                target = layers.get(self._layer_name(entity), outside)
+                for insert in self.importer._copies(entity):
+                    inserted = self._insert(
+                        insert, transform, block_color, group
+                    )
+                    if inserted is not None:
+                        target.children.append(inserted)
                 continue
-            layer = entity.dxf.layer
+            layer = self._layer_name(entity, group)
             if layer.lower() == "defpoints":
                 continue
-            color = self._color(entity, block_color)
-            for path in self._paths(entity, transform):
+            color = self._color(entity, block_color, layer)
+            for path in self.importer._entity_paths(entity, transform):
                 raw[layer].append(path)
                 s = path.start
                 colors.setdefault((int(s.x * 1000), int(s.y * 1000)), color)
@@ -201,53 +203,41 @@ class _DxfTreeBuilder:
             self.pending.append((group, layer, paths, colors, transform))
         return raw
 
-    def _insert(self, insert, parent, block_color) -> GroupNode | None:
+    def _insert(
+        self, insert, parent, block_color, outer: GroupNode | None
+    ) -> GroupNode | None:
         """
         An insert as a group, its transform composed as the importer
-        composes it, its BYBLOCK entities in its color.
+        composes it, its BYBLOCK entities in its color, its attributes
+        with it.
         """
         name = insert.dxf.name
         if name not in self.doc.blocks:
             return None
         transform = insert.matrix44() @ parent
-        color = self._color(insert, block_color)
+        layer = self._layer_name(insert, outer)
+        color = self._color(insert, block_color, layer)
         group = GroupNode(
             name=name,
-            source_layer=insert.dxf.layer,
+            source_layer=layer,
             color=color,
             world_transform=_matrix(transform),
         )
         raw = self._fill(
             self.doc.blocks.get(name), transform, color, {}, group, group
         )
-        return group if group.children or raw else None
+        texts = self._fill(
+            self.importer._attribs(insert), parent, color, {}, group, group
+        )
+        return group if group.children or raw or texts else None
 
-    def _paths(self, entity, transform) -> list:
-        """An entity's ezdxf paths in document coordinates."""
-        import ezdxf.path
-        from ezdxf.addons import text2path
-
-        try:
-            if entity.dxftype() in ("TEXT", "MTEXT"):
-                paths = text2path.make_paths_from_entity(entity)
-            else:
-                paths = [ezdxf.path.make_path(entity)]  # type: ignore
-            return [path.transform(transform) for path in paths]
-        except Exception:
-            logger.debug(
-                "Failed to convert DXF entity %s",
-                entity.dxftype(),
-                exc_info=True,
-            )
-            return []
-
-    def _color(self, entity, block_color: str) -> str | None:
+    def _color(self, entity, block_color: str, layer: str) -> str | None:
         """An entity's color: its own, its layer's, or its block's."""
         if entity.rgb is not None:
             return _hex(entity.rgb)
         aci = entity.dxf.color
         if aci == BYLAYER:
-            return self.layer_colors.get(entity.dxf.layer)
+            return self.layer_colors.get(layer)
         if aci == BYBLOCK:
             return block_color
         return _aci_hex(aci)
@@ -261,8 +251,9 @@ class _DxfTreeBuilder:
         it starts with.
         """
         geometry = Geometry()
+        join = self.importer._join_distance(self.doc)
         for path in _chain(paths, tolerance):
-            self.importer._consume_native_path(geometry, path)
+            self.importer._consume_native_path(geometry, path, join)
         if geometry.is_empty():
             return []
         geometry.close_gaps(tolerance=tolerance)

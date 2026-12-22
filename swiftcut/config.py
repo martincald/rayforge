@@ -121,7 +121,10 @@ LOG_DIR = Path(
     user_log_dir("SwiftCut" if sys.platform == "darwin" else "swiftcut")
 )
 logger.info(f"Log dir is {LOG_DIR}")
-LOG_DIR.mkdir(parents=True, exist_ok=True)
+try:
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+except OSError as e:
+    logger.warning(f"Could not make the log dir: {e}")
 
 # Material directories
 USER_MATERIALS_DIR = CONFIG_DIR / "materials"

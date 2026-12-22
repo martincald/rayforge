@@ -40,7 +40,7 @@ from ..structures import (
     ParsingResult,
     VectorizationResult,
 )
-from .renderer import LIGHTBURN_RENDERER
+from .renderer import LIGHTBURN_RENDERER, PICTURE_LAYERS
 
 logger = logging.getLogger(__name__)
 
@@ -134,32 +134,27 @@ def _build_rect(w: float, h: float, cr: float) -> Geometry:
         geo.close_path()
     else:
         cr = min(cr, hw, hh)
-        segments = 8
-        pts = _rounded_rect_points(-hw, -hh, w, h, cr, segments)
-        geo.move_to(pts[0][0], pts[0][1])
-        for px, py in pts[1:]:
-            geo.line_to(px, py)
+        dx, dy = hw - cr, hh - cr
+        geo.move_to(-hw, -dy)
+        quarter = math.pi / 2
+        # The straight side before each corner, and the corner.
+        for number, (side, center) in enumerate(
+            (
+                (0.0, (-dx, -dy)),
+                (dx, (dx, -dy)),
+                (dy, (dx, dy)),
+                (dx, (-dx, dy)),
+            )
+        ):
+            start = math.pi + number * quarter
+            if side > 0:
+                geo.line_to(
+                    center[0] + cr * math.cos(start),
+                    center[1] + cr * math.sin(start),
+                )
+            _add_ellipse_arc(geo, center, (cr, cr), start, quarter)
         geo.close_path()
     return geo
-
-
-def _rounded_rect_points(
-    x: float, y: float, w: float, h: float, r: float, seg: int
-) -> list[tuple[float, float]]:
-    pts: list[tuple[float, float]] = []
-    for i in range(seg + 1):
-        a = (math.pi / 2) * (i / seg)
-        pts.append((x + r - r * math.cos(a), y + r - r * math.sin(a)))
-    for i in range(seg + 1):
-        a = (math.pi / 2) * (i / seg)
-        pts.append((x + w - r + r * math.sin(a), y + r - r * math.cos(a)))
-    for i in range(seg + 1):
-        a = (math.pi / 2) * (i / seg)
-        pts.append((x + w - r + r * math.cos(a), y + h - r + r * math.sin(a)))
-    for i in range(seg + 1):
-        a = (math.pi / 2) * (i / seg)
-        pts.append((x + r - r * math.sin(a), y + h - r + r * math.cos(a)))
-    return pts
 
 
 def _build_ellipse(rx: float, ry: float) -> Geometry:
@@ -167,19 +162,37 @@ def _build_ellipse(rx: float, ry: float) -> Geometry:
     if rx <= 0 or ry <= 0:
         return geo
 
-    n_segments = 32
-    pts: list[tuple[float, float]] = []
-    for i in range(n_segments):
-        a = 2 * math.pi * i / n_segments
-        pts.append((rx * math.cos(a), ry * math.sin(a)))
-
-    if pts:
-        geo.move_to(pts[0][0], pts[0][1])
-        for px, py in pts[1:]:
-            geo.line_to(px, py)
-        geo.close_path()
-
+    geo.move_to(rx, 0.0)
+    _add_ellipse_arc(geo, (0.0, 0.0), (rx, ry), 0.0, 2 * math.pi)
+    geo.close_path()
     return geo
+
+
+def _add_ellipse_arc(
+    geo: Geometry,
+    center: tuple[float, float],
+    radii: tuple[float, float],
+    start: float,
+    sweep: float,
+) -> None:
+    """Continue the path along an ellipse, a curve per eighth of a turn."""
+    cx, cy = center
+    rx, ry = radii
+    curves = max(1, round(abs(sweep) / (math.pi / 4)))
+    step = sweep / curves
+    k = 4.0 / 3.0 * math.tan(step / 4.0)
+    for number in range(curves):
+        a = start + number * step
+        b = a + step
+        ax, ay, bx, by = math.cos(a), math.sin(a), math.cos(b), math.sin(b)
+        geo.bezier_to(
+            cx + rx * bx,
+            cy + ry * by,
+            cx + rx * (ax - k * ay),
+            cy + ry * (ay + k * ax),
+            cx + rx * (bx + k * by),
+            cy + ry * (by - k * bx),
+        )
 
 
 def _build_path_from_verts_and_prims(
@@ -384,16 +397,20 @@ def _shape_to_layer_geometries(
     cut_settings: dict[int, dict[str, Any]],
     bitmaps: list[BitmapInfo] | None = None,
     path_cache: PathDataCache | None = None,
+    left_out: set[str] | None = None,
 ) -> list[tuple[int, Geometry]]:
     """Return a shape's geometry per cut layer.
 
     Groups have no layer of their own that matters: each child stays on
-    its own cut layer, with the group's transform applied.
+    its own cut layer, with the group's transform applied. The type of a
+    shape without geometry is added to left_out.
     """
     if shape_elem.get("Type") != "Group":
         result = _shape_to_geometry(
             shape_elem, cut_settings, bitmaps, path_cache
         )
+        if result is None and left_out is not None:
+            left_out.add(shape_elem.get("Type", "?"))
         return [result] if result is not None else []
 
     children_elem = shape_elem.find("Children")
@@ -406,13 +423,16 @@ def _shape_to_layer_geometries(
         xform = _parse_xform(xform_el.text)
 
     layer_geometries: list[tuple[int, Geometry]] = []
+    first_bitmap = len(bitmaps) if bitmaps is not None else 0
     for child in children_elem.findall("Shape"):
         for cut_index, geo in _shape_to_layer_geometries(
-            child, cut_settings, bitmaps, path_cache
+            child, cut_settings, bitmaps, path_cache, left_out
         ):
             layer_geometries.append(
                 (cut_index, _apply_xform_to_geo(geo, xform))
             )
+    for bitmap in (bitmaps or [])[first_bitmap:]:
+        bitmap.xform = xform @ bitmap.xform
     return layer_geometries
 
 
@@ -535,7 +555,9 @@ class LightBurnImporter(Importer):
                     params[tag] = child.text or ""
             cut_settings[idx] = params
             self._cut_setting_kinds[idx] = (
-                "image" if cs_elem.tag == "CutSetting_Img" else "cut"
+                "Image"
+                if cs_elem.tag == "CutSetting_Img"
+                else cs_elem.get("type", "Cut")
             )
         return cut_settings
 
@@ -568,7 +590,7 @@ class LightBurnImporter(Importer):
                 max_y = max(max_y, sy)
 
             image_tags.append(
-                f'<image x="{-hw}" y="{-hh}" '
+                f'<image data-layer="{bm.cut_index}" x="{-hw}" y="{-hh}" '
                 f'width="{bm.width}" height="{bm.height}" '
                 f'transform="{transform}" '
                 f'xlink:href="{data_url}"/>'
@@ -589,6 +611,11 @@ class LightBurnImporter(Importer):
         svg_parts.extend(image_tags)
         svg_parts.append("</svg>")
         return "".join(svg_parts).encode("utf-8")
+
+    def _holds_only_pictures(self, cut_index: int) -> bool:
+        pictures = sum(bm.cut_index == cut_index for bm in self._bitmaps)
+        shapes = self._cut_settings.get(cut_index, {}).get("shape_count")
+        return pictures > 0 and shapes in (None, pictures)
 
     def create_source_asset(self, parse_result: ParsingResult) -> SourceAsset:
         _, _, w, h = parse_result.document_bounds
@@ -629,6 +656,10 @@ class LightBurnImporter(Importer):
             svg_data = self._render_bitmaps_to_svg()
             if svg_data:
                 source.base_render_data = svg_data
+                source.metadata[PICTURE_LAYERS] = {
+                    layer_id: self._holds_only_pictures(int(layer_id))
+                    for layer_id in self._geometries_by_layer
+                }
 
         return source
 
@@ -662,7 +693,15 @@ class LightBurnImporter(Importer):
             if traced_geo.is_empty():
                 continue
 
-            traced_geo = _apply_xform_to_geo(traced_geo, bm.xform)
+            # From pixels to the picture's own mm, centred on it, with
+            # the first row at the bottom.
+            pixels_to_mm = Matrix.translation(
+                -bm.width / 2.0, -bm.height / 2.0
+            ) @ Matrix.scale(
+                bm.width / surface.get_width(),
+                bm.height / surface.get_height(),
+            )
+            traced_geo.transform(bm.xform @ pixels_to_mm)
             if layer_id not in geometries_by_layer:
                 geometries_by_layer[layer_id] = Geometry()
             geometries_by_layer[layer_id].extend(traced_geo)
@@ -735,13 +774,21 @@ class LightBurnImporter(Importer):
             config = _build_step_config(cs)
             if not config:
                 continue
-            if self._cut_setting_kinds.get(layer_idx) == "image":
+            kind = self._cut_setting_kinds.get(layer_idx)
+            if kind == "Image":
                 config["_is_image_layer"] = True
-                # EngraveStep modulates between min_power_level /
-                # max_power_level; LightBurn's power is the raster
-                # ceiling, so mirror it into max_power_level as well.
-                if "power" in config:
-                    config["max_power_level"] = config["power"]
+                # An EngraveStep's levels are shares of its power.
+                power = config.get("power", 1.0)
+                if power > 0 and "min_power_level" in config:
+                    config["min_power_level"] = min(
+                        config["min_power_level"] / power, 1.0
+                    )
+            elif kind in ("Scan", "Scan+Cut"):
+                # Fill, and Fill + Line: solid, at the layer's power.
+                config["_is_image_layer"] = True
+                config["_is_outlined"] = kind == "Scan+Cut"
+                config["engrave_mode"] = "FILL"
+                config.pop("min_power_level", None)
             layer_settings[layer_id] = config
 
         return VectorizationResult(
@@ -774,10 +821,15 @@ class LightBurnImporter(Importer):
         geometries_by_layer: dict[str, Geometry] = {}
         shape_count_by_layer: dict[int, int] = {}
         path_cache = PathDataCache()
+        left_out: set[str] = set()
 
         for shape_elem in project.findall("Shape"):
             for cut_idx, geo in _shape_to_layer_geometries(
-                shape_elem, self._cut_settings, self._bitmaps, path_cache
+                shape_elem,
+                self._cut_settings,
+                self._bitmaps,
+                path_cache,
+                left_out,
             ):
                 layer_id = str(cut_idx)
                 if layer_id not in geometries_by_layer:
@@ -786,6 +838,15 @@ class LightBurnImporter(Importer):
                 shape_count_by_layer[cut_idx] = (
                     shape_count_by_layer.get(cut_idx, 0) + 1
                 )
+
+        if left_out:
+            self.add_warning(
+                _(
+                    "Some LightBurn shapes could not be read and were left "
+                    "out: {names}. Convert them to paths in LightBurn and "
+                    "save the project again."
+                ).format(names=", ".join(sorted(left_out)))
+            )
 
         geometries_by_layer = dict(
             sorted(

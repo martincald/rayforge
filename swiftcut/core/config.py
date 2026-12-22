@@ -10,6 +10,7 @@ from blinker import Signal
 
 from ..machine.models.machine import Machine
 from ..shared.units.definitions import get_unit
+from ..shared.util import safety_net
 from ..shared.util.atomic import atomic_write_yaml, load_yaml_with_backup
 from .vectorization_spec import LayerSource
 
@@ -421,7 +422,10 @@ class ConfigManager:
         self.machine_mgr.machine_removed.connect(self._on_machine_removed)
 
     def _on_config_changed(self, sender, **kwargs):
-        self.save()
+        try:
+            self.save()
+        except OSError as e:
+            safety_net.settings_not_saved(e)
 
     def _on_machine_removed(self, sender, machine_id):
         """Handle machine removal by clearing config reference if needed."""

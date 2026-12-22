@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from gettext import gettext as _
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from raygeo.cnc.execution.specs import ComputePayload
 from raygeo.ops.assembly import Assembler
@@ -158,6 +158,13 @@ class ContourStep(LaserStep):
     ) -> dict | None:
         """Expose the resolved assembler kwargs for the compute token."""
         return self.get_assembler_kwargs(machine, workpiece)
+
+    def get_cache_params(self) -> dict[str, Any]:
+        """Adds what decides how a picture is traced before assembly."""
+        params = super().get_cache_params()
+        params["override_threshold"] = self.override_threshold
+        params["threshold"] = self.threshold
+        return params
 
     def apply_import_settings(self, settings: dict) -> None:
         """Apply importer-provided settings this step owns."""

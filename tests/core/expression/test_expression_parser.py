@@ -59,3 +59,25 @@ def test_get_used_variables_no_variables(p):
     ast_node = p.parse("100 / (5 - 3)")
     variables = p.get_used_variables(ast_node)
     assert variables == set()
+
+
+@pytest.mark.parametrize(
+    "typed, meant",
+    [
+        ("80,5", "80.5"),
+        (",5", ".5"),
+        ("80,", "80."),
+        ("-(80,5 + width) * 1,25", "-(80.5 + width) * 1.25"),
+        ("sqrt(2) + 0,5", "sqrt(2) + 0.5"),
+        ("80.5", "80.5"),
+        ("width / 2", "width / 2"),
+        ("hypot(3,4) + 0,5", "hypot(3,4) + 0.5"),
+        ("dist((0,0), (3,4))", "dist((0,0), (3,4))"),
+        ("hypot((3),4)", "hypot((3),4)"),
+        ("width, height", "width, height"),
+        ("80,5)", "80.5)"),
+        ("", ""),
+    ],
+)
+def test_a_decimal_comma_becomes_a_point(typed, meant):
+    assert parser.with_decimal_points(typed) == meant

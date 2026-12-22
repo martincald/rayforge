@@ -195,6 +195,10 @@ class IntentController:
         )
         self._intent: Intent | None = None
         self._generation_id: int = 0
+        # Counts the documents this controller was given. Part of every
+        # compute token: two versions of a project share their uids and
+        # revisions, but not their shapes.
+        self._doc_epoch: int = 0
         self._rebuild_timer: Any | None = None
         self._rebuilding: bool = False
         self._rebuild_pending: bool = False
@@ -202,6 +206,8 @@ class IntentController:
         self._pause_count: int = 0
         self._auto_rebuild: bool = True
         self._data_stale_flag: bool = False
+        self._doc_changes: int = 0
+        self._shut_down: bool = False
         # Node keys currently reported as active by ``on_batch_progress``
         # mapped to their raw payload (translated when shown), first seen first.
         # Completed nodes are removed via the ``\t{key}`` completion
@@ -315,10 +321,13 @@ class IntentController:
         if self._pause_count == 0:
             return
         self._pause_count -= 1
-        if self._pause_count == 0 and self._data_stale_flag:
+        if (
+            self._pause_count == 0
+            and self._data_stale_flag
+            and self._auto_rebuild
+        ):
             self._data_stale_flag = False
-            if self._auto_rebuild:
-                self._schedule_rebuild()
+            self._schedule_rebuild()
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -352,6 +361,7 @@ class IntentController:
 
     def _on_doc_changed(self, *args: Any, **kwargs: Any) -> None:
         """Trigger a debounced intent rebuild on any doc change."""
+        self._doc_changes += 1
         if self._pause_count > 0 or not self._auto_rebuild:
             if not self._data_stale_flag:
                 self._data_stale_flag = True
@@ -393,11 +403,15 @@ class IntentController:
         """Replace the document and trigger a rebuild.
 
         Preserves the existing :class:`RaygeoPipeline` and
-        :class:`~raygeo.Intent` so cache entries survive the doc
-        swap.
+        :class:`~raygeo.Intent`; the new epoch keeps the new document
+        from being given what was made for the old one. The epoch goes
+        up after the document is in place: a build that is starting
+        reads them the other way round, so it can never store the old
+        document's shapes under the new epoch.
         """
         self.disconnect()
         self._doc = doc
+        self._doc_epoch += 1
         self.reset_deliveries()
         if doc is not None:
             self.connect()
@@ -461,19 +475,43 @@ class IntentController:
         self._rebuild_timer = None
         self._generation_id += 1
         self._rebuilding = True
+        self._data_stale_flag = False
         self._active_progress = {}
         gen = self._generation_id
         self.rebuild_started.send(self)
 
+        failed = False
+
         def _worker() -> None:
+            nonlocal failed
+            try:
+                _build()
+            except Exception:
+                failed = True
+                raise
+
+        def _build() -> None:
             if self._doc is None or self._machine is None:
                 return
             builder = IntentBuilder(
                 machine=self._machine,
                 generation_id=gen,
                 loop=getattr(self._task_manager, "loop", None),
+                doc_epoch=self._doc_epoch,
             )
+            changes = self._doc_changes
             nodes = builder.build(self._doc)
+            if self._shut_down:
+                return
+            if self._rebuild_pending or self._doc_changes != changes:
+                # Edited while it was read: a node may hold one state
+                # of a shape or step under the token of another, and
+                # would stay in the cache as that. The edit asks for
+                # the next build itself, at the latest when a pause
+                # ends; without Auto-update nothing else does.
+                if not self._auto_rebuild:
+                    self._rebuild_pending = True
+                return
             self._refresh_key_to_item_map(nodes)
             new_intent = create_intent_from_nodes(nodes)
             if self._intent is None:
@@ -508,6 +546,12 @@ class IntentController:
                 self._rebuild_pending = False
                 self._rebuild()
             else:
+                if failed:
+                    # No node will say that there is no job.
+                    self._task_manager.schedule_on_main_thread(
+                        self._emit_job_encode_failed,
+                        _("the drawing could not be worked out"),
+                    )
                 self._task_manager.schedule_on_main_thread(
                     self._emit_rebuild_finished
                 )
@@ -892,7 +936,12 @@ class IntentController:
         return self._steps_by_uid.get(uid)
 
     def shutdown(self) -> None:
-        """Cancel any pending rebuild timer and disconnect signals."""
+        """Cancel the running and any pending rebuild and disconnect
+        signals."""
+        self._shut_down = True
+        self._rebuild_pending = False
+        if self._intent is not None:
+            self._intent.cancel()
         if self._rebuild_timer is not None:
             self._rebuild_timer.cancel()
             self._rebuild_timer = None

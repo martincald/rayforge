@@ -1,5 +1,6 @@
 import logging
 from abc import ABC
+from copy import deepcopy
 from gettext import gettext as _
 from typing import (
     TYPE_CHECKING,
@@ -51,6 +52,10 @@ _REMOVED_STEP_TYPES = {
 # them. Documents saved without a step_type name the type by its label.
 _LEGACY_TYPELABELS = {
     "Contour": "ContourStep",
+    "Engrave (Raster)": "EngraveStep",
+    "Engrave (Depth-Aware)": "EngraveStep",
+    "Engrave (Dither)": "EngraveStep",
+    "Frame Outline": "FrameStep",
     "Shrink Wrap": "ShrinkWrapStep",
     "Wavefront": "WavefrontStep",
 }
@@ -373,12 +378,14 @@ class Step(DocItem, ABC):
     def get_cache_params(self) -> dict[str, Any]:
         """JSON-serialisable step attributes that influence compute output.
 
-        UIDs and cosmetic fields are intentionally omitted so the token
-        only changes when the actual compute inputs change. Domain bases
+        The step's own uid and cosmetic fields are intentionally omitted
+        so the token only changes when the actual compute inputs change.
+        The head's uid is one of those: the ops select it. Domain bases
         extend this with their own process attributes.
         """
         return {
             "type": type(self).__name__,
+            "selected_head_uid": self.selected_head_uid,
             "visible": self.visible,
             "cut_speed": self.cut_speed,
             "max_cut_speed": self.max_cut_speed,
@@ -598,9 +605,11 @@ class Step(DocItem, ABC):
 
         Adds any transformers from defaults that are not present in loaded,
         preserving order where new transformers appear in the defaults list.
+        The loaded ones are copied: to_dict hands out a step's own, and a
+        duplicate must not share its settings with the original.
         """
         loaded_names = {t.get("name") for t in loaded if t.get("name")}
-        result = list(loaded)
+        result = deepcopy(loaded)
         for default_t in defaults:
             name = default_t.get("name")
             if name and name not in loaded_names:

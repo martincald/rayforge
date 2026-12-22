@@ -528,6 +528,9 @@ class Doc(DocItem):
         ]
         new_children_list = new_layers_list + non_layer_children
         self.set_children(new_children_list)
+        # The job runs the layers in this order, and a reorder adds and
+        # removes nothing, so no other signal reaches the pipeline.
+        self.job_assembly_invalidated.send(self)
 
         # After the state is consistent, send the active_layer_changed signal
         # if the active layer instance has actually changed.

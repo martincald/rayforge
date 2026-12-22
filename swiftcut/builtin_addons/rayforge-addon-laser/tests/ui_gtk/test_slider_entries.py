@@ -185,7 +185,7 @@ def test_min_power_entry_commits_typed_values(
         ("100/4", 0.25, None),
         ("150", 1.0, "Max 100"),
         ("-5", 0.0, "Min 0"),
-        ("abc", 0.10, None),
+        ("abc", 0.10, "Enter a number"),
     ],
 )
 def test_min_power_entry_expressions(

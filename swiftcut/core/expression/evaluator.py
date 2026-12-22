@@ -6,10 +6,35 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
+# The largest whole number a power may give, in bits: far beyond what any
+# formula uses (a float ends at 1024), and still quick to work out.
+MAX_POWER_BITS = 10_000
+
+
+def _power(base: Any, exponent: Any) -> Any:
+    """
+    base ** exponent, refused when it is a whole number of more than
+    MAX_POWER_BITS. 9**9**9 has 1.2 billion: Python works on it for
+    minutes, and nothing else in the program runs meanwhile.
+    """
+    if (
+        isinstance(base, int)
+        and isinstance(exponent, int)
+        and abs(base) > 1
+        and (abs(base).bit_length() - 1) * exponent > MAX_POWER_BITS
+    ):
+        raise UnsafeExpressionError("the power is too large")
+    return base**exponent
+
+
+# What a compiled expression calls for **. A formula cannot name it: names
+# with an underscore are refused.
+_POWER_NAME = "_power"
+
 # Allowed functions and constants in expressions
 MATH_CONTEXT = {
     k: v for k, v in math.__dict__.items() if not k.startswith("__")
-}
+} | {_POWER_NAME: _power}
 
 # Expressions arrive in sketch and project files, so they are checked
 # before eval: an empty __builtins__ alone does not stop
@@ -44,6 +69,28 @@ class UnsafeExpressionError(SyntaxError):
     """An expression that uses more of Python than a formula needs."""
 
 
+def _checked(value: Any) -> Any:
+    """A part of an expression, _power(a, b) for an a ** b."""
+    if not isinstance(value, ast.BinOp) or not isinstance(value.op, ast.Pow):
+        return value
+    name = ast.copy_location(ast.Name(_POWER_NAME, ast.Load()), value)
+    call = ast.Call(name, [value.left, value.right], [])
+    return ast.copy_location(call, value)
+
+
+def _check_powers(tree: ast.AST) -> None:
+    """
+    Has _power work out every ** of an expression. The inner ones first,
+    and without recursion: a long sum is as deep as it has terms.
+    """
+    for node in reversed(list(ast.walk(tree))):
+        for name, value in ast.iter_fields(node):
+            if isinstance(value, list):
+                value[:] = map(_checked, value)
+            else:
+                setattr(node, name, _checked(value))
+
+
 def compile_expression(
     expression: str, allow_attributes: bool = False
 ) -> CodeType:
@@ -53,7 +100,8 @@ def compile_expression(
     A formula is constants, names, arithmetic, comparisons and calls,
     nothing that defines a function, makes a generator or names a
     private attribute. Text templates may read public attributes
-    (`{today().year}`); numeric expressions never need to.
+    (`{today().year}`); numeric expressions never need to. The code
+    is evaluated with the names in MATH_CONTEXT.
 
     Raises:
         SyntaxError: The expression does not parse, or (as
@@ -65,6 +113,7 @@ def compile_expression(
         tree = ast.parse(expression.strip(), mode="eval")
         for node in ast.walk(tree):
             _check_node(node, allow_attributes)
+        _check_powers(tree)
         return compile(tree, "<expression>", "eval")
     except (RecursionError, MemoryError) as e:
         raise UnsafeExpressionError("expression nested too deeply") from e

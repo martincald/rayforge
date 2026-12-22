@@ -165,6 +165,16 @@ class StepCmd:
                 on_change_callback=send_updated,
             )
         )
+        if getattr(step, "picked_min_power", None) is not None:
+            # The recipe's powers take its place. Nothing to do for that,
+            # but Undo has to bring it back, after the powers.
+            transaction.execute(
+                ChangePropertyCommand(
+                    target=step,
+                    property_name="picked_min_power",
+                    new_value=None,
+                )
+            )
         # Set each setting the recipe carries; skip keys this step
         # does not own.
         for key, value in recipe.settings_for(self._context.machine).items():
@@ -463,7 +473,7 @@ class StepCmd:
             if not workflow or workflow.has_steps():
                 continue
 
-            rule_cls = self._step_class_from_color_rule(layer)
+            rule_cls = self.color_rule(layer)
             if rule_cls is not None:
                 step = rule_cls.create(self._context)
                 self.apply_best_recipe_to_step(step)
@@ -492,7 +502,7 @@ class StepCmd:
                     f"layer '{layer.name}' (has fills)."
                 )
 
-    def _step_class_from_color_rule(self, layer) -> type[Step] | None:
+    def color_rule(self, layer) -> type[Step] | None:
         """
         Resolve the step class a color rule maps to for a layer.
 

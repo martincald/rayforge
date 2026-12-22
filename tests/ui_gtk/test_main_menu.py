@@ -78,3 +78,22 @@ def test_recent_filenames_render_literally():
     assert "my_laser_job.ryp" in labels
     assert "x&y.ryp" in labels
     assert not any("&amp;" in label for label in labels)
+
+
+@pytest.mark.ui
+def test_the_view_menu_keeps_its_own_items():
+    """Filling in the addons' items must not remove the menu's own."""
+    group = MainMenu()._view_addon_group
+
+    actions = [
+        group.get_item_attribute_value(i, "action", None).get_string()
+        for i in range(group.get_n_items())
+    ]
+
+    for action in (
+        "win.toggle_right_panel",
+        "win.toggle_bottom_panel",
+        "win.toggle_pan_inertia",
+        "win.toggle_snapping",
+    ):
+        assert actions.count(action) == 1

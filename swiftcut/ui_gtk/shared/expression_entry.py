@@ -1,3 +1,4 @@
+import locale
 import logging
 
 from blinker import Signal
@@ -9,6 +10,7 @@ from ...core.expression import (
     ExpressionValidator,
     Token,
     TokenType,
+    with_decimal_points,
 )
 from ..layout import stylesheet
 from .gtk import apply_css
@@ -199,6 +201,16 @@ class ExpressionEntry(Gtk.Box):
         start, end = self._buffer.get_bounds()
         return self._buffer.get_text(start, end, True)
 
+    def get_expression(self) -> str:
+        """
+        Returns what the text means as an expression: in a region with a
+        decimal comma, "80,5" is 80.5.
+        """
+        text = self.get_text().strip()
+        if locale.localeconv()["decimal_point"] == ",":
+            text = with_decimal_points(text)
+        return text
+
     def set_text(self, text: str):
         """Sets the text content of the entry."""
         self._buffer.set_text(text, len(text))
@@ -217,7 +229,7 @@ class ExpressionEntry(Gtk.Box):
 
         text = self.get_text()
         # Validation
-        result = self._validator.validate(text, self._context)
+        result = self._validator.validate(self.get_expression(), self._context)
 
         if result.is_valid:
             self.frame.remove_css_class("error")

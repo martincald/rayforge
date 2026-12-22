@@ -1,8 +1,9 @@
 import logging
 import warnings
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Any, Optional, cast
 from xml.etree import ElementTree as ET
 
+from ...core.vectorization_spec import TraceSpec
 from ..base_renderer import Renderer, RenderSpecification
 from ..ops_renderer import OPS_RENDERER, surface_to_vips
 from ..svg.svg_fallback import (
@@ -16,11 +17,51 @@ with warnings.catch_warnings():
     import pyvips
 
 if TYPE_CHECKING:
+    from raygeo.geo import Matrix
+    from raygeo.geo.types import Rect
+
     from ...core.source_asset_segment import SourceAssetSegment
     from ...core.workpiece import RenderContext
     from ...image.structures import ImportResult
 
 logger = logging.getLogger(__name__)
+
+# Source metadata of a project with pictures: whether a layer holds
+# nothing else, by layer id.
+PICTURE_LAYERS = "lightburn_picture_layers"
+
+
+def shown_picture_layers(
+    segment: Optional["SourceAssetSegment"], metadata: dict[str, Any]
+) -> list[str]:
+    """
+    The layers whose pictures a workpiece of a LightBurn project is made
+    of, none for one made of shapes.
+    """
+    layers = metadata.get(PICTURE_LAYERS, {})
+    if segment is None:
+        return []
+    if segment.layer_id is not None:
+        shown = [segment.layer_id]
+    else:
+        spec = segment.vectorization_spec
+        shown = list(getattr(spec, "active_layer_ids", None) or layers)
+    return shown if all(layers.get(layer) for layer in shown) else []
+
+
+def _svg_window(
+    segment: "SourceAssetSegment",
+) -> tuple[float, float, float, float]:
+    """
+    The part of the picture SVG (Y down) a workpiece shows. Its crop
+    window is in the project's coordinates (Y up), but counted from the
+    top of the layer's box, as every piece split off a workpiece is.
+    """
+    x, y, width, height = cast("Rect", segment.crop_window_px)
+    to_native = cast("Matrix", segment.normalization_matrix).invert()
+    _left, bottom = to_native.transform_point((0.0, 0.0))
+    _right, top = to_native.transform_point((1.0, 1.0))
+    return x, (y - bottom) - top, width, height
 
 
 class LightBurnRenderer(Renderer):
@@ -30,13 +71,28 @@ class LightBurnRenderer(Renderer):
         target_size: tuple[int, int],
         source_context: "RenderContext",
     ) -> "RenderSpecification":
-        kwargs = {
+        kwargs: dict[str, Any] = {
             "boundaries": source_context.boundaries,
         }
+        data = source_context.data
+        metadata = source_context.metadata
+        if (
+            segment is not None
+            and segment.crop_window_px
+            and PICTURE_LAYERS in metadata
+        ):
+            shown = shown_picture_layers(segment, metadata)
+            if isinstance(segment.vectorization_spec, TraceSpec):
+                kwargs["viewbox"] = _svg_window(segment)
+            elif shown:
+                kwargs["picture_layers"] = shown
+                kwargs["viewbox"] = _svg_window(segment)
+            else:
+                data = b""
         return RenderSpecification(
             width=target_size[0],
             height=target_size[1],
-            data=source_context.data,
+            data=data,
             kwargs=kwargs,
             apply_mask=False,
         )
@@ -67,7 +123,13 @@ class LightBurnRenderer(Renderer):
         **kwargs,
     ) -> pyvips.Image | None:
         if data and data.startswith(b"<svg"):
-            return self._render_svg_image(data, width, height)
+            return self._render_svg_image(
+                data,
+                width,
+                height,
+                kwargs.get("picture_layers"),
+                kwargs.get("viewbox"),
+            )
 
         boundaries = kwargs.get("boundaries")
         if not boundaries or boundaries.is_empty():
@@ -112,8 +174,17 @@ class LightBurnRenderer(Renderer):
         return surface_to_vips(surface) if surface else None
 
     def _render_svg_image(
-        self, svg_data: bytes, width: int, height: int
+        self,
+        svg_data: bytes,
+        width: int,
+        height: int,
+        layers: list[str] | None = None,
+        viewbox: tuple[float, float, float, float] | None = None,
     ) -> pyvips.Image | None:
+        """
+        The project's pictures; only those of the layers, and only the
+        viewbox stretched over the image, when these are given.
+        """
         try:
             root = ET.fromstring(svg_data)
         except ET.ParseError:
@@ -121,6 +192,13 @@ class LightBurnRenderer(Renderer):
         root.set("width", f"{width}px")
         root.set("height", f"{height}px")
         root.set("preserveAspectRatio", "xMidYMid meet")
+        if viewbox is not None:
+            root.set("preserveAspectRatio", "none")
+            root.set("viewBox", " ".join(str(value) for value in viewbox))
+        if layers is not None:
+            for image in list(root):
+                if image.get("data-layer") not in layers:
+                    root.remove(image)
         svg_bytes = ET.tostring(root)
         try:
             if svg_load_available():

@@ -36,7 +36,7 @@ from ..structures import (
 )
 from ..util import to_mm
 from .pdf_layers import PdfLayer, PdfLayers, read_layers
-from .renderer import PDF_RENDERER
+from .renderer import LAYER_GROUPS, PDF_RENDERER
 
 logger = logging.getLogger(__name__)
 
@@ -259,6 +259,14 @@ class PdfVectorImporter(Importer):
                 for layer_id, geo in geometries.items()
                 if layer_id in active_layers_set
             }
+            loose = geometries.get(None)
+            if loose is not None and not loose.is_empty():
+                self.add_warning(
+                    _(
+                        "Shapes that are on no layer were not imported. "
+                        "Put them on a layer in the drawing program."
+                    )
+                )
         else:
             geometries_to_process = geometries
 
@@ -297,6 +305,13 @@ class PdfVectorImporter(Importer):
             width_mm=width_mm,
             height_mm=height_mm,
         )
+        groups: dict[str, list[int]] = {}
+        for top in self._layers.top:
+            groups.setdefault(top.name, []).extend(
+                layer.xref for layer in top.walk() if layer.visible
+            )
+        if groups:
+            source.metadata[LAYER_GROUPS] = groups
 
         return source
 
@@ -413,6 +428,11 @@ class PdfVectorImporter(Importer):
             text = text[: _TEXT_PREVIEW - 1] + "\u2026"
         return text
 
+    @property
+    def left_out(self) -> list[str]:
+        """What the page shows that the paths do not have."""
+        return list(self._tree_warnings)
+
     def _ensure_paths(self) -> list[PathNode]:
         """The paths, opening the document first if parse() has not."""
         if self._paths is not None:
@@ -449,7 +469,7 @@ class PdfVectorImporter(Importer):
             root=root,
             unit_to_mm=PT_TO_MM,
             is_y_down=True,
-            warnings=list(self._tree_warnings),
+            warnings=self.left_out,
         )
 
     def _add_sublayers(
@@ -507,12 +527,8 @@ class PdfVectorImporter(Importer):
         pattern, phase = self._parse_dash_pattern(dashes_str)
         if pattern:
             items = self._expand_dashed_items(items, pattern, phase)
-
-        first_cmd = items[0][0] if items else None
-        if first_cmd != "m":
-            start_pt = self._get_start_point(items[0])
-            if start_pt is not None:
-                geometry.move_to(float(start_pt.x), float(start_pt.y))
+            if not items:
+                return
 
         last_end_pt: pymupdf.Point | None = None
         for item in items:
@@ -531,7 +547,7 @@ class PdfVectorImporter(Importer):
                 if len(item) >= 3 and isinstance(item[2], pymupdf.Point):
                     start_pt = item[1]
                     end_pt = item[2]
-                    if last_end_pt is not None and self._points_differ(
+                    if last_end_pt is None or self._points_differ(
                         start_pt, last_end_pt
                     ):
                         geometry.move_to(float(start_pt.x), float(start_pt.y))
@@ -546,7 +562,7 @@ class PdfVectorImporter(Importer):
                     c1 = item[2]
                     c2 = item[3]
                     end_pt = item[4]
-                    if last_end_pt is not None and self._points_differ(
+                    if last_end_pt is None or self._points_differ(
                         start_pt, last_end_pt
                     ):
                         geometry.move_to(float(start_pt.x), float(start_pt.y))
@@ -574,6 +590,15 @@ class PdfVectorImporter(Importer):
                         self._add_rect_to_geometry(geometry, x, y, w, h)
                         last_end_pt = None
 
+            elif cmd == "qu":
+                # Four lines that end where they began.
+                first, *rest = self._corners(item)
+                geometry.move_to(float(first.x), float(first.y))
+                for corner in rest:
+                    geometry.line_to(float(corner.x), float(corner.y))
+                geometry.close_path()
+                last_end_pt = None
+
             elif cmd == "q" or cmd == "Q":
                 pass
 
@@ -585,21 +610,11 @@ class PdfVectorImporter(Importer):
             or abs(float(p1.y) - float(p2.y)) > tolerance
         )
 
-    def _get_start_point(self, item: tuple) -> pymupdf.Point | None:
-        cmd = item[0] if item else None
-        if (
-            cmd == "l"
-            and len(item) >= 2
-            and isinstance(item[1], pymupdf.Point)
-        ):
-            return item[1]
-        if (
-            cmd == "c"
-            and len(item) >= 2
-            and isinstance(item[1], pymupdf.Point)
-        ):
-            return item[1]
-        return None
+    @staticmethod
+    def _corners(item: tuple) -> list[pymupdf.Point]:
+        """The corners of a rectangle or quad item, one after the other."""
+        quad = item[1] if item[0] == "qu" else item[1].quad
+        return [quad.ul, quad.ur, quad.lr, quad.ll]
 
     def _add_rect_to_geometry(
         self, geometry: Geometry, x: float, y: float, w: float, h: float
@@ -627,10 +642,21 @@ class PdfVectorImporter(Importer):
     ) -> list[tuple]:
         if not pattern:
             return items
+        lines: list[tuple] = []
+        for item in items:
+            if item[0] in ("re", "qu"):
+                corners = self._corners(item)
+                lines.append(("m", corners[0]))
+                lines.extend(
+                    ("l", start, end)
+                    for start, end in zip(corners, corners[1:] + corners[:1])
+                )
+            else:
+                lines.append(item)
         expanded = []
         dash_pos = phase
         pattern_idx = 0
-        for item in items:
+        for item in lines:
             cmd = item[0]
             if cmd == "m":
                 expanded.append(item)
@@ -684,7 +710,7 @@ class PdfVectorImporter(Importer):
                 dash_pos, pattern_idx = self._advance_dash(
                     length, pattern, dash_pos, pattern_idx
                 )
-            elif cmd == "h" or cmd == "re" and len(item) >= 5:
+            elif cmd == "h":
                 expanded.append(item)
         return expanded
 

@@ -24,7 +24,7 @@ from ..structures import (
 )
 from ..tracing import trace_surface
 from ..util import to_mm
-from .renderer import PDF_RENDERER
+from .renderer import PDF_RENDERER, shown_page_points
 
 logger = logging.getLogger(__name__)
 
@@ -61,10 +61,7 @@ class PdfTraceImporter(Importer):
                 return ImportManifest(
                     title=self.source_file.name, errors=self._errors
                 )
-            media_box = reader.pages[0].mediabox
-            width_pt = float(media_box.width)
-            height_pt = float(media_box.height)
-            size_mm = (to_mm(width_pt, "pt"), to_mm(height_pt, "pt"))
+            size_mm = self._page_size_mm(reader.pages[0])
             title = reader.metadata.title if reader.metadata else None
             return ImportManifest(
                 title=title or self.source_file.name,
@@ -144,10 +141,7 @@ class PdfTraceImporter(Importer):
 
         try:
             reader = PdfReader(io.BytesIO(self.raw_data))
-            media_box = reader.pages[0].mediabox
-            width_pt = float(media_box.width)
-            height_pt = float(media_box.height)
-            size_mm = (to_mm(width_pt, "pt"), to_mm(height_pt, "pt"))
+            size_mm = self._page_size_mm(reader.pages[0])
         except (PdfReadError, ValueError, TypeError, KeyError) as e:
             logger.error(f"Failed to read PDF size: {e}")
             self.add_error(
@@ -217,6 +211,12 @@ class PdfTraceImporter(Importer):
             world_frame_of_reference=world_frame,
             background_world_transform=bg_item.world_matrix,
         )
+
+    @staticmethod
+    def _page_size_mm(page) -> tuple[float, float]:
+        width, height = shown_page_points(page)
+        unit = float(page.user_unit)
+        return to_mm(width * unit, "pt"), to_mm(height * unit, "pt")
 
     def _calculate_render_resolution(
         self, w_mm: float, h_mm: float

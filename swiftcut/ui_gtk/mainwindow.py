@@ -709,7 +709,7 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_work_zero_requested(self, sender, *, x: float, y: float):
         """Handle work zero request from canvas click."""
         config = get_context().config
-        if not config.machine:
+        if not config.machine or self.machine_cmd.is_job_running:
             return
 
         async def set_zero_func(ctx):
@@ -2176,8 +2176,11 @@ class MainWindow(Adw.ApplicationWindow):
         For GTK signals, returning True PREVENTS the default handler from
         running (i.e., stops the close). Returning False allows it.
         """
-        self._save_geometry()
-        self._save_bottom_panel()
+        try:
+            self._save_geometry()
+            self._save_bottom_panel()
+        except OSError:
+            logger.exception("Could not save the window's settings")
         if self.doc_editor.is_saved:
             return False  # Allow the window to close
 
@@ -2638,6 +2641,7 @@ class MainWindow(Adw.ApplicationWindow):
     def on_cut_requested(self, sender, items: list[DocItem]):
         """Handles the 'cut-requested' signal from the WorkSurface."""
         self.doc_editor.edit.cut_items(items)
+        self.drag_drop_cmd.claim_clipboard()
         self._update_actions_and_ui()
 
     def on_copy_requested(self, sender, items: list[DocItem]):
@@ -2645,6 +2649,7 @@ class MainWindow(Adw.ApplicationWindow):
         Handles the 'copy-requested' signal from the WorkSurface.
         """
         self.doc_editor.edit.copy_items(items)
+        self.drag_drop_cmd.claim_clipboard()
         self._update_actions_and_ui()
 
     def on_paste_requested(self, sender, *args):
@@ -2685,12 +2690,14 @@ class MainWindow(Adw.ApplicationWindow):
         selection = self.surface.get_selected_items()
         if selection:
             self.doc_editor.edit.cut_items(list(selection))
+            self.drag_drop_cmd.claim_clipboard()
             self._update_actions_and_ui()
 
     def on_menu_copy(self, action, param):
         selection = self.surface.get_selected_items()
         if selection:
             self.doc_editor.edit.copy_items(list(selection))
+            self.drag_drop_cmd.claim_clipboard()
             self._update_actions_and_ui()
 
     def on_menu_duplicate(self, action, param):

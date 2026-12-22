@@ -77,6 +77,25 @@ class TestMachineManager:
         assert len(manager.machines) == 1
         assert manager.machines[machine.id] == machine
 
+    def test_a_machine_that_cannot_be_saved_stays_for_the_session(
+        self, lite_context, tmp_path
+    ):
+        """A full disk: the machine is there and can be changed."""
+        manager = MachineManager(tmp_path)
+        machine = Machine(lite_context)
+        updated = []
+        manager.machine_updated.connect(
+            lambda _sender, machine_id: updated.append(machine_id),
+            weak=False,
+        )
+
+        with patch("os.replace", side_effect=OSError("no space left")):
+            manager.add_machine(machine)
+            machine.set_name("Second")
+
+        assert manager.machines == {machine.id: machine}
+        assert updated == [machine.id]
+
     def test_machine_save_is_atomic_and_falls_back_to_backup(
         self, lite_context, tmp_path
     ):

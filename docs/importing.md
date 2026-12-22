@@ -34,6 +34,11 @@ Individual shapes, as before.
   are groups.
 - Groups, nested as they are in the file.
 - Colors of strokes and fills, including Illustrator's style classes.
+  With **Layer Source** on Colors, a shape with a stroke and a fill of
+  two colors goes on the layer of its stroke's color, so its line is
+  cut once. To cut the outline and engrave the fill, choose **New
+  Layers**: each color gets a layer, and the shape is on both. A fill
+  whose color has a color rule keeps its layer in every mode.
 - Placed images, embedded or linked, together with their clip paths.
   An image that is rotated, skewed or flipped is not imported; the
   dialog says so.

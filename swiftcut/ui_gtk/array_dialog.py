@@ -101,6 +101,7 @@ class _BaseArrayDialog(PatchedDialogWindow):
             self._updating = False
 
         self.connect("close-request", self._on_close_request)
+        editor.document_changed.connect(self._on_document_changed)
 
         self._initial_sync()
         self._update_preview()
@@ -263,7 +264,14 @@ class _BaseArrayDialog(PatchedDialogWindow):
         self._detach_preview()
         return False
 
+    def _on_document_changed(self, sender) -> None:
+        """Another project is open: the shapes to copy are gone."""
+        self._detach_preview()
+        self._items.clear()
+        self.close()
+
     def _detach_preview(self) -> None:
+        self._editor.document_changed.disconnect(self._on_document_changed)
         self._preview.clear()
         self._surface.transform_moved.disconnect(self._on_canvas_transform)
         for item in self._items:

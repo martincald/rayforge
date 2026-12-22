@@ -897,13 +897,13 @@ class LayerColumn(Gtk.Box):
         if drop_index == -1:
             drop_index = len(current_items)
 
-        new_order = [i for i in current_items if i not in items]
-        for i in reversed(items):
-            if drop_index >= len(new_order):
-                new_order.append(i)
-            else:
-                new_order.insert(drop_index, i)
-        self.editor.layer.reorder_content_items(self.layer, new_order)
+        # The gap is counted with the dragged rows still in the list.
+        above = [i for i in current_items[:drop_index] if i not in items]
+        below = [i for i in current_items[drop_index:] if i not in items]
+        moved = [i for i in current_items if i in items]
+        new_order = above + moved + below
+        if new_order != current_items:
+            self.editor.layer.reorder_content_items(self.layer, new_order)
         return True
 
     def _remove_drop_markers(self):

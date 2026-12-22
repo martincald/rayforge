@@ -1,6 +1,7 @@
 import logging
 import uuid
 from collections.abc import Sequence
+from dataclasses import replace
 from gettext import gettext as _
 from typing import (
     TYPE_CHECKING,
@@ -17,6 +18,7 @@ from ..core.item_group import (
     copy_groups,
     map_copy_uids,
 )
+from ..core.path_fills import PathFills, paths_of
 from ..core.stock import StockItem
 from ..core.undo import (
     AddItemsCommand,
@@ -38,6 +40,76 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def _without_segments(
+    geometry: Geometry, removed: set[int]
+) -> tuple[Geometry, dict[int, int]]:
+    """
+    The geometry without some of its commands, and the new index of
+    each one that is left.
+
+    A segment starts where the one before it ends, so one that has lost
+    its predecessor gets a move to its own start.
+    """
+    data = geometry.data
+    result = Geometry()
+    new_index: dict[int, int] = {}
+    run: set[int] = set()
+
+    def flush() -> None:
+        if run:
+            result.extend(geometry.filter(run))
+            run.clear()
+
+    size = 0
+    for i, command in enumerate(data):
+        is_move = isinstance(command, Move)
+        if i in removed or (is_move and i + 1 in removed):
+            continue
+        if not is_move and i > 0 and i - 1 not in new_index:
+            flush()
+            result.move_to(*data[i - 1].end)
+            size += 1
+        run.add(i)
+        new_index[i] = size
+        size += 1
+    flush()
+    return result, new_index
+
+
+def _fills_left(
+    geometry: Geometry,
+    path_fills: PathFills,
+    left: Geometry,
+    new_index: dict[int, int],
+) -> PathFills | None:
+    """
+    The path fills of what _without_segments left of a geometry: each
+    contour, or piece of one, is filled as the path it came from.
+    """
+    paths = paths_of(geometry, path_fills)
+    if paths is None:
+        return None
+    path_of = [
+        number
+        for number, (contours, _rule) in enumerate(paths)
+        for contour in contours
+        for _command in contour.data
+    ]
+    old_index = {new: old for old, new in new_index.items()}
+    result: PathFills = []
+    last = None
+    end = 0
+    for contour in left.split_into_contours():
+        end += len(contour)
+        number = path_of[old_index[end - 1]]
+        if number == last:
+            result[-1] = (result[-1][0] + 1, result[-1][1])
+        else:
+            result.append((1, paths[number][1]))
+        last = number
+    return result
+
+
 class EditCmd:
     """Handles clipboard, duplication, and removal of document items."""
 
@@ -48,6 +120,8 @@ class EditCmd:
         # The groups wholly inside the copied items, and each item's
         # layer, by the items' uids at the time of the copy.
         self._clipboard_groups: list[dict] = []
+        # The assets they use, for a paste into another document.
+        self._clipboard_assets: list[IAsset] = []
         self._clipboard_layers: dict[str, str] = {}
         self._paste_counter = 0
         self._paste_increment_mm: tuple[float, float] = (10.0, -10.0)
@@ -125,6 +199,16 @@ class EditCmd:
             item.uid for item in top_level_items
         )
         self._clipboard_groups = [g.to_dict() for g in groups]
+        copied = [
+            d
+            for item in top_level_items
+            for d in (item, *item.get_descendants())
+        ]
+        self._clipboard_assets = [
+            asset
+            for asset in self._editor.doc.get_all_assets()
+            if any(item.depends_on_asset(asset) for item in copied)
+        ]
         self._clipboard_layers = {
             item.uid: layer.uid
             for item in top_level_items
@@ -149,6 +233,15 @@ class EditCmd:
         self._paste_counter = 0
 
         self.remove_items(items, "Cut item(s)")
+
+    def _add_asset_command(self, asset: "IAsset") -> ListItemCommand:
+        return ListItemCommand(
+            owner_obj=self._editor.doc,
+            item=asset,
+            undo_command="remove_asset",
+            redo_command="add_asset",
+            name=_("Add asset"),
+        )
 
     def paste_items(self) -> list[DocItem]:
         """
@@ -213,14 +306,20 @@ class EditCmd:
                 uid_map,
             )
             grouped = {uid for g in new_groups for uid in g.member_uids}
+            doc = self._editor.doc
             placements = []
             for new_item in newly_pasted_items:
-                layer = target_layer
-                if new_item.uid in grouped:
-                    layer = self._source_layer(
+                owner = target_layer
+                if isinstance(new_item, StockItem):
+                    owner = doc
+                elif new_item.uid in grouped:
+                    owner = self._source_layer(
                         source_layers.get(new_item.uid), target_layer
                     )
-                placements.append((layer, new_item))
+                placements.append((owner, new_item))
+            for asset in self._clipboard_assets:
+                if asset.uid not in doc.assets:
+                    t.execute(self._add_asset_command(asset))
             t.execute(AddItemsCommand(placements))
             self._add_groups(t, new_groups)
 
@@ -265,6 +364,10 @@ class EditCmd:
 
                 if isinstance(new_item, StockItem):
                     owner = self._editor.doc
+                    # duplicate() has added it; this is for the undo.
+                    asset = owner.get_asset_by_uid(new_item.stock_asset_uid)
+                    if asset is not None:
+                        t.execute(self._add_asset_command(asset))
                 elif item.uid in grouped:
                     owner = self._source_layer(
                         source_layers[new_item.uid], target_layer
@@ -392,35 +495,13 @@ class EditCmd:
         if boundaries is None or boundaries.is_empty():
             return
 
-        contours = boundaries.split_into_contours()
-        if not contours:
-            return
-
-        remaining = [
-            c for i, c in enumerate(contours) if i not in indices_to_remove
-        ]
-
-        new_geo = Geometry()
-        for contour in remaining:
-            new_geo.extend(contour)
-
-        old_value = workpiece._edited_boundaries
-
-        def _on_changed():
-            workpiece.clear_render_cache()
-            workpiece.updated.send(workpiece)
-
-        history = self._editor.history_manager
-        with history.transaction(_("Delete contour(s)")) as t:
-            cmd = ChangePropertyCommand(
-                target=workpiece,
-                property_name="_edited_boundaries",
-                new_value=new_geo,
-                old_value=old_value,
-                on_change_callback=_on_changed,
-                name=_("Delete contour(s)"),
-            )
-            t.execute(cmd)
+        doomed: set[int] = set()
+        start = 0
+        for i, contour in enumerate(boundaries.split_into_contours()):
+            if i in indices_to_remove:
+                doomed.update(range(start, start + len(contour)))
+            start += len(contour)
+        self._remove_segments(workpiece, doomed, _("Delete contour(s)"))
 
     def delete_segments(
         self,
@@ -429,9 +510,8 @@ class EditCmd:
     ):
         """Removes selected segments from a workpiece's boundaries.
 
-        Each segment index refers to a command in the geometry. The MOVE
-        commands that precede removed segments are also removed to keep
-        the path well-formed.
+        Each segment index refers to a command in the geometry. What is
+        left stays where it was drawn.
 
         Args:
             workpiece: The workpiece to modify.
@@ -444,32 +524,67 @@ class EditCmd:
         if boundaries is None or boundaries.is_empty():
             return
 
-        to_remove = set(segment_indices)
-        data = boundaries.data
-        for idx in segment_indices:
-            if idx > 0 and isinstance(data[idx - 1], Move):
-                to_remove.add(idx - 1)
+        self._remove_segments(
+            workpiece, segment_indices, _("Delete segment(s)")
+        )
 
-        keep = set(range(len(data))) - to_remove
-        new_geo = boundaries.filter(keep)
-
-        old_value = workpiece._edited_boundaries
+    def _remove_segments(
+        self, workpiece: WorkPiece, segment_indices: set[int], name: str
+    ):
+        """Drops segments from the outline and keeps each tab in place."""
+        boundaries = workpiece.boundaries
+        assert boundaries is not None
+        if not any(
+            i in segment_indices and not isinstance(command, Move)
+            for i, command in enumerate(boundaries.data)
+        ):
+            return
+        new_geo, new_index = _without_segments(boundaries, segment_indices)
+        segment = workpiece.source_segment
+        tabs = [
+            replace(tab, segment_index=new_index[tab.segment_index])
+            for tab in workpiece.tabs
+            if tab.segment_index in new_index
+        ]
 
         def _on_changed():
             workpiece.clear_render_cache()
             workpiece.updated.send(workpiece)
 
-        history = self._editor.history_manager
-        with history.transaction(_("Delete segment(s)")) as t:
-            cmd = ChangePropertyCommand(
-                target=workpiece,
-                property_name="_edited_boundaries",
-                new_value=new_geo,
-                old_value=old_value,
-                on_change_callback=_on_changed,
-                name=_("Delete segment(s)"),
+        with self._editor.history_manager.transaction(name) as t:
+            t.execute(
+                ChangePropertyCommand(
+                    target=workpiece,
+                    property_name="_edited_boundaries",
+                    new_value=new_geo,
+                    old_value=workpiece._edited_boundaries,
+                    on_change_callback=_on_changed,
+                    name=name,
+                )
             )
-            t.execute(cmd)
+            if tabs != workpiece.tabs:
+                t.execute(
+                    ChangePropertyCommand(
+                        target=workpiece,
+                        property_name="tabs",
+                        new_value=tabs,
+                        old_value=workpiece.tabs,
+                        name=name,
+                    )
+                )
+            if segment is not None and segment.path_fills is not None:
+                fills = _fills_left(
+                    boundaries, segment.path_fills, new_geo, new_index
+                )
+                t.execute(
+                    ChangePropertyCommand(
+                        target=workpiece,
+                        property_name="source_segment",
+                        new_value=replace(segment, path_fills=fills),
+                        old_value=segment,
+                        name=name,
+                    )
+                )
 
     def add_geometry_provider_instance(
         self,

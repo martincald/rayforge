@@ -133,6 +133,27 @@ class TestVarSet:
         vs.add(Var(key="a", label="A", var_type=str))
         assert len(vs) == 1
 
+    @pytest.mark.parametrize(
+        "var_type, value",
+        [(str, "ray"), (int, 7), (float, 2.5), (bool, False)],
+    )
+    def test_a_var_keeps_its_type_in_a_file(self, var_type, value):
+        saved = VarSet([Var("a", "A", var_type, value=value)]).to_dict(True)
+
+        var = VarSet.from_dict(saved)["a"]
+
+        assert var.var_type is var_type
+        assert var.value == value
+
+    def test_an_unknown_type_in_a_file_is_read_as_text(self):
+        saved = VarSet([Var("a", "A", str, value="ray")]).to_dict(True)
+        saved["vars"][0]["var_type"] = "os.system"
+
+        var = VarSet.from_dict(saved)["a"]
+
+        assert var.var_type is str
+        assert var.value == "ray"
+
     def test_get_values(self):
         """
         Test the get_values method for returning a dict of current values.

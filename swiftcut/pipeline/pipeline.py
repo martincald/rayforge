@@ -553,7 +553,11 @@ class Pipeline:
             return
 
         ctl = self._intent_ctl
-        if not self._job_handle_stale and not ctl.is_rebuild_queued:
+        if not (
+            self._job_handle_stale
+            or ctl.is_rebuild_queued
+            or ctl.is_data_stale
+        ):
             # The last generation describes the current document: hand
             # out what it produced, or the reason it produced nothing.
             if self._job_error is not None:

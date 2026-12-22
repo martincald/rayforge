@@ -1,4 +1,5 @@
 import asyncio
+import io
 import json
 import logging
 import mimetypes
@@ -60,6 +61,7 @@ from ..machine.driver.ruida.ruida_encoder import export_rd
 from ..pipeline.artifact import JobArtifact
 from ..pipeline.artifact.handle import BaseArtifactHandle
 from ..shared.placement import find_position
+from ..shared.util.atomic import atomic_write_bytes
 from .import_materializer import (
     ImportGrouping,
     ImportOptions,
@@ -122,11 +124,13 @@ def write_project(file_path: Path, text: str) -> None:
 
     The one project writer, so a copy kept anywhere else (the job
     history keeps one per job) opens with File > Open like any project.
+    It is written beside the file, which it replaces when complete: a
+    save that fails leaves the project that was there.
     """
-    with zipfile.ZipFile(
-        file_path, "w", compression=zipfile.ZIP_DEFLATED
-    ) as zf:
+    content = io.BytesIO()
+    with zipfile.ZipFile(content, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("project.json", text.encode("utf-8"))
+    atomic_write_bytes(file_path.resolve(), content.getvalue())
 
 
 @dataclass
@@ -342,6 +346,8 @@ class FileCmd:
             result = self._generate_rich_preview_result(
                 import_result, file_bytes, spec, preview_size_px
             )
+            if result is not None:
+                result.warnings.extend(import_result.warnings)
             if result is not None and isinstance(spec, PassthroughSpec):
                 self._add_structure(result, importer, importer_cls, spec)
             return result
@@ -650,7 +656,16 @@ class FileCmd:
             items, vectorization_spec, prepared.options
         )
         doc = self._editor.doc
-        pairs = self._resolve_destinations(items, mode, own_layers=operations)
+        own_layers = {
+            item.uid
+            for item in items
+            if isinstance(item, Layer)
+            and item.workflow is not None
+            and item.workflow.has_steps()
+        }
+        own_layers.update(operations)
+        own_layers.update(self._layers_a_color_rule_keeps_apart(items))
+        pairs = self._resolve_destinations(items, mode, own_layers=own_layers)
         pairs = materialize(pairs, source, prepared, doc)
         order = dict(operations)
         if prepared.interior_layer is not None:
@@ -690,6 +705,27 @@ class FileCmd:
                 dest_layers.append(_item)
                 seen.add(_item.uid)
         return dest_layers, content
+
+    def _layers_a_color_rule_keeps_apart(
+        self, items: list[DocItem]
+    ) -> list[str]:
+        """
+        The uids of an import's color layers that a color rule gives
+        another operation than the layer of the document they would go
+        to: what is there already decides, so the rule would be lost.
+        """
+        found = []
+        for item, existing in zip(
+            items, self._editor.doc.layers, strict=False
+        ):
+            workflow = existing.workflow
+            if not isinstance(item, Layer) or workflow is None:
+                continue
+            rule = self._editor.step.color_rule(item)
+            kinds = {type(step) for step in workflow.steps}
+            if rule is not None and kinds and rule not in kinds:
+                found.append(item.uid)
+        return found
 
     def _add_operation_step(
         self, layer: Layer, operation: str, transaction: Any
@@ -825,6 +861,7 @@ class FileCmd:
         position_mm: Point | None = None,
         split_paths: bool = False,
         options: ImportOptions | None = None,
+        when_done: Callable[[], None] | None = None,
     ):
         """
         Public, synchronous method to launch a file import in the background.
@@ -845,6 +882,8 @@ class FileCmd:
                 see import_materializer). Without them, a single shape
                 (individual shapes with split_paths) and no placed
                 images, as before there were options.
+            when_done: Called on the main thread once the import has
+                ended, whatever came of it.
         """
         logger.debug(
             f"Loading file: {filename} "
@@ -1017,6 +1056,7 @@ class FileCmd:
             vectorization_spec,
             position_mm,
             key=f"import-{filename}",
+            when_done=when_done and (lambda _task: when_done()),
         )
 
     def execute_batch_import(
@@ -1569,11 +1609,16 @@ class FileCmd:
                 self._editor.notification_requested.send(self, message=msg)
                 return False
 
-            from ..core.asset import UnknownAsset
-
             new_doc, stamp = build()
 
-            self._editor.set_doc(new_doc)
+            old_doc, was_saved = self._editor.doc, self._editor.is_saved
+            try:
+                self._editor.set_doc(new_doc)
+            except Exception:
+                self._editor.set_doc(old_doc)
+                if was_saved:
+                    self._editor.mark_as_saved()
+                raise
             self._editor.set_file_path(None if untitled else file_path)
             if not untitled:
                 # The file as read: a save elsewhere since is not it.
@@ -1581,44 +1626,11 @@ class FileCmd:
             self._editor.mark_as_saved()
             self._editor.doc.updated.send(self._editor.doc)
 
-            if new_doc.converted_step_types:
-                self._editor.notification_requested.send(
-                    self,
-                    message=_(
-                        "Shrink Wrap and Wavefront steps are no longer "
-                        "available; they were converted to Cut."
-                    ),
-                    persistent=True,
-                )
-
-            labels = _unsupported_coolant_labels(
-                new_doc, self._editor.context.machine
-            )
-            if labels:
-                self._editor.notification_requested.send(
-                    self,
-                    message=_(
-                        "This project uses cooling methods not supported by "
-                        "the current machine: {methods}"
-                    ).format(methods=", ".join(labels)),
-                    persistent=True,
-                )
-
-            unknown_assets = [
-                asset
-                for asset in new_doc.get_all_assets()
-                if isinstance(asset, UnknownAsset)
-            ]
-            if unknown_assets:
-                self._editor.notification_requested.send(
-                    self,
-                    message=_(
-                        "{count} asset(s) require disabled addon(s)"
-                    ).format(count=len(unknown_assets)),
-                    persistent=True,
-                )
-
-            self.check_machine_fit()
+            try:
+                self._report_opened(new_doc)
+            except Exception:
+                # The project is open by now, whatever became of these.
+                logger.exception("Could not tell what the load found")
 
             logger.info(f"Successfully loaded project from {file_path}")
             return True
@@ -1639,6 +1651,49 @@ class FileCmd:
                 self, message=_("Load failed: {error}").format(error=str(e))
             )
             return False
+
+    def _report_opened(self, new_doc) -> None:
+        """Says what the project just opened has that needs a look."""
+        from ..core.asset import UnknownAsset
+
+        if new_doc.converted_step_types:
+            self._editor.notification_requested.send(
+                self,
+                message=_(
+                    "Shrink Wrap and Wavefront steps are no longer "
+                    "available; they were converted to Cut."
+                ),
+                persistent=True,
+            )
+
+        labels = _unsupported_coolant_labels(
+            new_doc, self._editor.context.machine
+        )
+        if labels:
+            self._editor.notification_requested.send(
+                self,
+                message=_(
+                    "This project uses cooling methods not supported by "
+                    "the current machine: {methods}"
+                ).format(methods=", ".join(labels)),
+                persistent=True,
+            )
+
+        unknown_assets = [
+            asset
+            for asset in new_doc.get_all_assets()
+            if isinstance(asset, UnknownAsset)
+        ]
+        if unknown_assets:
+            self._editor.notification_requested.send(
+                self,
+                message=_("{count} asset(s) require disabled addon(s)").format(
+                    count=len(unknown_assets)
+                ),
+                persistent=True,
+            )
+
+        self.check_machine_fit()
 
     def off_bed_workpieces(self) -> list[WorkPiece]:
         """The workpieces that lie outside the active machine's bed."""

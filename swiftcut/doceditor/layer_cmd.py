@@ -9,8 +9,10 @@ from ..core.group import Group
 from ..core.item import DocItem
 from ..core.layer import Layer
 from ..core.undo import (
+    AddItemsCommand,
     ChangePropertyCommand,
     Command,
+    RemoveItemsCommand,
 )
 from ..core.undo.list_cmd import ReorderListCommand
 from ..core.workpiece import WorkPiece
@@ -43,21 +45,20 @@ class MoveWorkpiecesLayerCommand(Command):
         if not name:
             self.name = _("Move to another layer")
 
-    def _move(self, from_layer: Layer, to_layer: Layer):
-        """The core logic for moving workpieces, model-only."""
-        # The UI will react to the model changes automatically through signals.
-        # The DocItem.add_child() method handles removing the child from its
-        # previous parent.
-        for wp in self.workpieces:
-            to_layer.add_child(wp)
+        self._remove = RemoveItemsCommand(workpieces)
+        self._add = AddItemsCommand([(new_layer, wp) for wp in workpieces])
 
     def execute(self):
         """Executes the command, moving workpieces to the new layer."""
-        self._move(self.old_layer, self.new_layer)
+        # The UI will react to the model changes automatically through signals.
+        self._remove.execute()
+        self._add.execute()
 
     def undo(self):
-        """Undoes the command, moving workpieces back to the old layer."""
-        self._move(self.new_layer, self.old_layer)
+        """Puts each workpiece back in its place, which is its turn in
+        the cutting order."""
+        self._add.undo()
+        self._remove.undo()
 
 
 class MoveItemsLayerCommand(Command):
@@ -80,15 +81,16 @@ class MoveItemsLayerCommand(Command):
         if not name:
             self.name = _("Move to another layer")
 
-    def _move(self, from_layer: Layer, to_layer: Layer):
-        for item in self.items:
-            to_layer.add_child(item)
+        self._remove = RemoveItemsCommand(items)
+        self._add = AddItemsCommand([(new_layer, item) for item in items])
 
     def execute(self):
-        self._move(self.old_layer, self.new_layer)
+        self._remove.execute()
+        self._add.execute()
 
     def undo(self):
-        self._move(self.new_layer, self.old_layer)
+        self._add.undo()
+        self._remove.undo()
 
 
 class AddLayerAndSetActiveCommand(Command):

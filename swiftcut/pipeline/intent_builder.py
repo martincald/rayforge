@@ -21,11 +21,14 @@ sole invalidation signal.  Tokens are SHA-1 digests of a canonical
 representation of the inputs that affect a node's output:
 
 * **Compute tokens** hash
-  ``(geometry_revision, step.params, transformer_params)``.
+  ``(doc_epoch, geometry_revision, step.params, transformer_params)``.
+  Revisions count from zero in every document that is opened, so the
+  epoch tells two documents with the same uids apart.
   For step scopes declaring a position-sensitive transformer (see
   :meth:`Step.is_position_sensitive`),
-  ``transform_revision`` of the workpiece is folded into the token;
-  otherwise it is omitted so pure moves do not invalidate workpiece
+  ``transform_revision`` and the world transform of the workpiece (a
+  move of its group changes only the latter) are folded into the token;
+  otherwise they are omitted so pure moves do not invalidate workpiece
   compute results.
 
 * **Aggregate tokens** hash
@@ -39,8 +42,8 @@ import asyncio
 import hashlib
 import json
 import logging
-import math
 from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import wait
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -66,6 +69,8 @@ from raygeo.ops.convert import (
     GcodeSpec,
     PythonEncoder,
 )
+from raygeo.ops.transform.optimize import OptimizeSpec
+from raygeo.ops.transform.tabs import TabsSpec
 from raygeo.pipeline.request import NodeRequest
 from raygeo.pipeline.stage import StageSpec
 
@@ -156,11 +161,16 @@ class IntentBuilder:
         machine: Machine,
         generation_id: int = 0,
         loop: asyncio.AbstractEventLoop | None = None,
+        doc_epoch: int = 0,
     ):
         self._machine = machine
         self._generation_id = generation_id
         self._loop = loop
+        self._doc_epoch = doc_epoch
         self._doc: Doc | None = None
+        # Read once: a driver that is replaced during the build must not
+        # put its rows under the token of the other one.
+        self._driver_settings = self._transformer_settings()
 
     @property
     def generation_id(self) -> int:
@@ -231,6 +241,12 @@ class IntentBuilder:
         """
         pos_sensitive = step.is_position_sensitive()
         inputs: list[tuple[str, int, WorkPiece]] = []
+        # Before the stages: an edit in between then leaves something
+        # newer under the old token, never something older under the
+        # new one.
+        tokens = [
+            self._compute_token(step, wp, pos_sensitive) for wp in workpieces
+        ]
 
         # Parallelise per-workpiece Part construction (rendering + image
         # preprocessing) when we have a reference to the TaskManager's
@@ -255,13 +271,18 @@ class IntentBuilder:
                 return await asyncio.gather(*coros)
 
             future = asyncio.run_coroutine_threadsafe(_gather(), loop)
+            # A loop that stops at quit takes the call and never
+            # answers it.
+            while not wait([future], timeout=0.5).done:
+                if not loop.is_running():
+                    future.cancel()
+                    break
             stages = future.result()
         else:
             stages = [self._wp_stage(step, wp) for wp in workpieces]
 
-        for wp, stage in zip(workpieces, stages):
+        for wp, token, stage in zip(workpieces, tokens, stages, strict=True):
             key = workpiece_key(wp.uid, step.uid)
-            token = self._compute_token(step, wp, pos_sensitive)
             inputs.append((key, token, wp))
             out.append(self._make_request(key, token, stage))
         return inputs
@@ -351,10 +372,13 @@ class IntentBuilder:
     # ------------------------------------------------------------------
 
     def _stock_revision(self) -> int:
-        """Hash of visible stock items' world transforms and asset UIDs.
+        """Hash of visible stock items' world transforms and asset UIDs,
+        and of the machine's work area, which stands in for the stock
+        when there is none.
 
-        Ensures that moving, adding, or removing a stock item
-        invalidates crop-dependent compute caches.
+        Ensures that moving, adding, or removing a stock item, or
+        choosing another machine, invalidates crop-dependent compute
+        caches.
         """
         if self._doc is None:
             return 0
@@ -369,13 +393,20 @@ class IntentBuilder:
                     "asset_uid": item.stock_asset_uid,
                 }
             )
-        return _hash_int({"kind": "stock", "items": payload})
+        workarea = None
+        if self._machine is not None:
+            space = MachineSpace.from_machine(self._machine)
+            workarea = space.get_workarea_world_rect()
+        return _hash_int(
+            {"kind": "stock", "items": payload, "workarea": workarea}
+        )
 
     def _compute_token(
         self, step: Step, wp: WorkPiece, pos_sensitive: bool
     ) -> int:
         payload = {
             "kind": "compute",
+            "doc_epoch": self._doc_epoch,
             "step_uid": step.uid,
             "wp_uid": wp.uid,
             "geo_rev": wp.geometry_revision,
@@ -383,9 +414,11 @@ class IntentBuilder:
             "step_params": step.get_cache_params(),
             "assembler_params": _canonical(self._assembler_params(step, wp)),
             "wpxf": _canonical(step.per_workpiece_transformers_dicts),
+            "driver": self._driver_settings,
         }
         if pos_sensitive:
             payload["xf_rev"] = wp.transform_revision
+            payload["world"] = wp.get_world_transform().to_list()
             payload["stock_rev"] = self._stock_revision()
         if step.uses_global_state and step.layer and step.layer.workflow:
             chain = [
@@ -497,10 +530,13 @@ class IntentBuilder:
         """
         part, payload = step.build_compute_payload(self._machine, wp)
         step.populate_payload(payload, self._machine)
-        payload.transformers = self._build_transformer_specs(
-            step.per_workpiece_transformers_dicts,
-            workpiece=wp,
-        )
+        payload.transformers = [
+            *payload.transformers,
+            *self._build_transformer_specs(
+                step.per_workpiece_transformers_dicts,
+                workpiece=wp,
+            ),
+        ]
 
         if step.uses_global_state and step.layer:
             workflow = step.layer.workflow
@@ -577,14 +613,39 @@ class IntentBuilder:
         if not transformers:
             return []
         stock = self._resolve_stock_geometries()
-        settings = self._transformer_settings()
+        settings = self._driver_settings
 
         specs: list = []
         for t in transformers:
             if not t.enabled:
                 continue
             specs.append(t.to_spec(workpiece, stock, settings))
-        return specs
+        return self._settle_gaps(specs)
+
+    @staticmethod
+    def _settle_gaps(specs: list[Any]) -> list[Any]:
+        """
+        Keep tabs and perforation from being undone by raygeo 1.38.
+
+        It applies only the first :class:`TabsSpec` it is given, so all
+        gaps go into that one. And its Optimize loses the start of the
+        first path that has gaps, which cuts across the part from the
+        corner of its box; a shape with gaps goes without it. The
+        step's own Optimize, which orders the shapes, still runs.
+        """
+        gaps = [s for s in specs if isinstance(s, TabsSpec) and s.clips]
+        if not gaps:
+            return specs
+        merged = TabsSpec(
+            tab_power=gaps[0].tab_power,
+            original_power=gaps[0].original_power,
+            clips=[clip for s in gaps for clip in s.clips],
+        )
+        kept = [s for s in specs if not isinstance(s, OptimizeSpec)]
+        first = next(i for i, s in enumerate(kept) if isinstance(s, TabsSpec))
+        kept = [s for s in kept if not isinstance(s, TabsSpec)]
+        kept.insert(first, merged)
+        return kept
 
     def _transformer_settings(self) -> dict[str, Any] | None:
         """Return the settings dict forwarded to ``to_spec``.
@@ -597,7 +658,8 @@ class IntentBuilder:
             return None
         try:
             native = bool(self._machine.driver.native_overscan)
-        except AttributeError:
+        except (AttributeError, ValueError):
+            # No driver, or a machine the manager does not know.
             native = False
         return {"driver_native_overscan": native}
 
@@ -1043,18 +1105,16 @@ def _workpiece_placement_matrix(wp: WorkPiece) -> list[list[float]]:
     """
     Build the 4×4 placement matrix for a workpiece's aggregate input.
 
-    The workpiece's world transform is decomposed and re-composed with
-    the absolute scale normalised to ``1.0`` (the sign of the Y scale
-    is preserved to keep flips).  Absolute scaling is handled by the
-    aggregate via ``target_dimensions`` for scalable artifacts, so the
-    placement matrix only carries translation, rotation, flip, and skew.
+    The workpiece's world transform with its absolute scale taken out.
+    That scale is handled by the aggregate via ``target_dimensions`` for
+    scalable artifacts, so the placement matrix only carries
+    translation, rotation, flip, and skew.  It is divided out, not
+    decomposed and re-composed at scale ``1.0``: the skew acts before
+    the scale, so it has another slope once the scale is gone.
     """
     world = wp.get_world_transform()
-    tx, ty, angle, _sx, sy, skew = world.decompose()
-    placement = Matrix.compose(
-        tx, ty, angle, 1.0, math.copysign(1.0, sy), skew
-    )
-    return placement.to_4x4_list()
+    width, height = (size or 1.0 for size in wp.size)
+    return (world @ Matrix.scale(1 / width, 1 / height)).to_4x4_list()
 
 
 def _canonical(obj: Any) -> Any:

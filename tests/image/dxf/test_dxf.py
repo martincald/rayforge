@@ -293,6 +293,34 @@ class TestDXFImporter:
         assert inches_workpiece is not None
         assert inches_workpiece.size == pytest.approx((25.4, 25.4))
 
+    @pytest.mark.parametrize(
+        ("code", "per_metre"),
+        [
+            (3, 1 / 1609.344),
+            (7, 0.001),
+            (8, 1e6 / 0.0254),
+            (9, 1e3 / 0.0254),
+            (11, 1e10),
+            (12, 1e9),
+            (15, 0.1),
+            (16, 0.01),
+            (22, 39.37),
+            (23, 3937 / 3600),
+            (24, 3937 / 1200 / 5280),
+        ],
+    )
+    def test_every_drawing_unit_has_its_size(self, code, per_metre):
+        """A metre in the less usual units of the DXF reference."""
+        doc = ezdxf.new()  # type: ignore
+        doc.header["$INSUNITS"] = code
+        doc.modelspace().add_line((0, 0), (per_metre, 0))
+        buffer = io.StringIO()
+        doc.write(buffer)
+
+        manifest = DxfImporter(buffer.getvalue().encode()).scan()
+
+        assert manifest.natural_size_mm == pytest.approx((1000, 0))
+
     def test_get_natural_size(self, line_workpiece: WorkPiece):
         assert line_workpiece is not None
         size = line_workpiece.natural_size

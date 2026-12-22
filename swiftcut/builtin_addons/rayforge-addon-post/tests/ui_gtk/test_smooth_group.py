@@ -119,7 +119,7 @@ def test_amount_commits_typed_values(ui_context):
         ("(50+10)/2", 30, None),
         ("150", 100, "Max 100"),
         ("-1", 0, "Min 0"),
-        ("", None, None),
+        ("", None, "Enter a number"),
     ],
 )
 def test_amount_expressions(ui_context, text, value, note):

@@ -297,7 +297,7 @@ def test_the_job_layers_are_the_visible_steps_with_their_settings(
             "name": "Layer 1",
             "steps": [
                 {
-                    "type": "Engrave (Raster)",
+                    "type": "Engrave",
                     "speed": 6000,
                     "power": 0.4,
                     "min_power": 0.25,

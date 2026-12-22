@@ -87,3 +87,59 @@ def test_formulas_with_calls_and_comparisons_still_evaluate():
     context = {"a": 3.0, "b": 4.0}
     assert evaluator.safe_evaluate("hypot(a, b) if a < b else 0", context) == 5
     assert evaluator.safe_evaluate("floor(a / b) - -1", context) == 1.0
+
+
+@pytest.mark.parametrize(
+    "expression, value",
+    [
+        ("2**3", 8),
+        ("10**2", 100),
+        ("2**0.5", math.sqrt(2)),
+        ("2**3**2", 512),
+        ("a**2 + b**2", 25),
+        ("-a**2", -9),
+        ("2**-1", 0.5),
+        ("10**300", 1e300),
+        ("sqrt(a**2 + b**2) / 2**2", 1.25),
+        ("1**10**9", 1),
+        ("(-1)**10**9", 1),
+        ("0**10**9", 0),
+    ],
+)
+def test_ordinary_powers_evaluate(expression, value):
+    context = {"a": 3.0, "b": 4.0}
+    assert evaluator.safe_evaluate(expression, context) == value
+
+
+@pytest.mark.parametrize(
+    "expression",
+    ["9**9**9", "(-9)**9**9", "a**a**a", "2**20000", "sqrt(9**9**9)"],
+)
+def test_a_power_without_end_is_refused(expression):
+    with pytest.raises(ValueError, match="too large"):
+        evaluator.safe_evaluate(expression, {"a": 9})
+
+
+@pytest.mark.parametrize("name", ["_power", "_power(2, 3)"])
+def test_the_power_helper_is_no_name_in_a_formula(name):
+    with pytest.raises(ValueError, match="Invalid expression"):
+        evaluator.safe_evaluate(name, {})
+
+
+def test_a_long_sum_is_worked_out():
+    """As long as an expression may be; Python itself reads it."""
+    assert evaluator.safe_evaluate("+".join(["1"] * 400), {}) == 400
+
+
+def test_a_long_sum_with_a_power_is_worked_out():
+    """A sketch kept its old size when its formula was refused."""
+    total = "+".join(["1"] * 400) + "+2**2"
+    assert evaluator.safe_evaluate(total, {}) == 404
+
+
+@pytest.mark.parametrize(
+    ("formula", "value"),
+    [("3**2**2", 81), ("(1+2)**2+sqrt(2**4)", 13), ("-2**2", -4)],
+)
+def test_powers_in_powers_are_worked_out(formula, value):
+    assert evaluator.safe_evaluate(formula, {}) == value

@@ -351,6 +351,23 @@ def test_config_save_is_atomic_and_corrupt_file_recovers(tmp_path, caplog):
     assert "backup" in caplog.text
 
 
+def test_a_change_that_cannot_be_saved_stays_for_the_session(tmp_path):
+    """A full disk: the change that wanted to be saved goes on."""
+    from unittest.mock import MagicMock, patch
+
+    from swiftcut.core.config import ConfigManager
+
+    manager = ConfigManager(tmp_path / "config.yaml", MagicMock())
+    heard = []
+    manager.config.changed.connect(heard.append, weak=False)
+
+    with patch("os.replace", side_effect=OSError("no space left")):
+        manager.config.set_theme("dark")
+
+    assert manager.config.theme == "dark"
+    assert heard == [manager.config]
+
+
 WRONG_TYPES = b"machine: 5\nlanguage: [1]\nunits: {}\n"
 
 

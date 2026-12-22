@@ -32,6 +32,41 @@ _DOCTYPE_RE = re.compile(
     re.DOTALL | re.IGNORECASE,
 )
 
+# The XML declaration, up to and with the name of its encoding.
+_ENCODING_RE = re.compile(
+    r"""\A(\s*<\?xml[^>]*?\sencoding\s*=\s*["'])([\w.:-]+)"""
+)
+
+
+def utf8_svg(data: bytes) -> bytes:
+    """
+    The SVG in UTF-8, the one encoding raygeo reads, by its byte order
+    mark or its XML declaration, which then says UTF-8. Data already in
+    UTF-8, or that its encoding does not read, comes back unchanged.
+    """
+    codec = None
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        codec = "utf-16"
+    elif data[:4] == b"<\0?\0":
+        codec = "utf-16-le"
+    elif data[:4] == b"\0<\0?":
+        codec = "utf-16-be"
+    elif match := _ENCODING_RE.match(data[:200].decode("latin-1")):
+        codec = match.group(2).lower()
+        if codec.startswith(("utf-16", "utf16")):
+            # Not so, its declaration being in single bytes: .NET
+            # writes this in a file it then saves as UTF-8.
+            codec = "utf-8-sig"
+        elif codec in ("utf-8", "utf8"):
+            return data
+    if codec is None:
+        return data
+    try:
+        text = data.decode(codec)
+    except (LookupError, UnicodeDecodeError):
+        return data
+    return _ENCODING_RE.sub(r"\1UTF-8", text, count=1).encode("utf-8")
+
 
 def strip_doctype(data: bytes) -> bytes:
     """
@@ -387,7 +422,7 @@ def units_per_inch(data: bytes, override: float | None = None) -> float:
     """
     if override is not None:
         return override
-    return ILLUSTRATOR_PPI if is_illustrator_svg(data) else PPI
+    return ILLUSTRATOR_PPI if is_illustrator_svg(utf8_svg(data)) else PPI
 
 
 def get_natural_size(data: bytes, ppi: float) -> tuple[float, float] | None:
@@ -525,7 +560,8 @@ def _draws(element: ET.Element, tag: str) -> bool:
 def extract_layer_manifest(data: bytes) -> list[dict[str, Any]]:
     """
     Parses the SVG to find top-level groups with IDs, treating them as layers.
-    Also counts the number of geometric elements in each layer.
+    Also counts the number of geometric elements in each layer, a <use>
+    (a clone, a symbol) as one.
     """
     if not data:
         return []
@@ -538,7 +574,8 @@ def extract_layer_manifest(data: bytes) -> list[dict[str, Any]]:
             # Count visual elements recursively to detect empty layers
             feature_count = 0
             for elem in child.iter():
-                if _get_local_tag_name(elem) in SHAPE_TAGS:
+                tag = _get_local_tag_name(elem)
+                if tag in SHAPE_TAGS or tag == "use":
                     feature_count += 1
 
             layers.append(

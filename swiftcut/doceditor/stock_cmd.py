@@ -91,11 +91,13 @@ class ConvertToStockCommand(Command):
         self.stock_item = StockItem(
             stock_asset_uid=self.asset.uid, name=workpiece.name
         )
+        # The outline is in world space, turned and mirrored already.
         w, h = self.asset.get_natural_size()
         if w > 0 and h > 0:
-            self.stock_item.matrix = Matrix.scale(w, h)
-        self.stock_item.pos = workpiece.pos
-        self.stock_item.angle = workpiece.angle
+            x, y = geometry.rect()[:2]
+            self.stock_item.matrix = Matrix.translation(x, y) @ Matrix.scale(
+                w, h
+            )
         self.asset_uid = self.asset.uid
 
     def execute(self):

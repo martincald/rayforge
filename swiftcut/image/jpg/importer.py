@@ -29,6 +29,23 @@ from .renderer import JPG_RENDERER
 logger = logging.getLogger(__name__)
 
 
+def _upright(data: bytes) -> bytes:
+    """
+    The photo the way up it was taken, as every viewer shows it: a
+    camera stores it as the sensor lay and notes how to turn it.
+    """
+    try:
+        image = pyvips.Image.jpegload_buffer(data)
+        if (
+            image.get_typeof("orientation") == 0
+            or image.get("orientation") == 1
+        ):
+            return data
+        return image.autorot().jpegsave_buffer(Q=95)
+    except pyvips.Error:
+        return data
+
+
 class JpgImporter(Importer):
     label = "JPEG files"
     mime_types = ("image/jpeg",)
@@ -36,7 +53,7 @@ class JpgImporter(Importer):
     features: ClassVar[set[ImporterFeature]] = {ImporterFeature.BITMAP_TRACING}
 
     def __init__(self, data: bytes, source_file: Path | None = None):
-        super().__init__(data, source_file)
+        super().__init__(_upright(data), source_file)
         self._image: pyvips.Image | None = None
 
     def scan(self) -> ImportManifest:

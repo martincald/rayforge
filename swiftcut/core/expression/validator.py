@@ -1,4 +1,5 @@
 import ast
+from gettext import gettext as _
 from typing import ClassVar
 
 from .context import ExpressionContext
@@ -67,6 +68,10 @@ class ExpressionValidator:
         try:
             type_checker = _TypeCheckVisitor(context)
             type_checker.visit(ast_node)
+        except _TupleError as e:
+            return ValidationResult.failure(
+                SyntaxErrorInfo(_("more than one value"), e.offset)
+            )
         except _TypeMismatchError as e:
             return ValidationResult.failure(
                 TypeMismatchInfo(e.op_str, e.left, e.right)
@@ -86,6 +91,14 @@ class _TypeMismatchError(TypeError):
         self.left = left
         self.right = right
         super().__init__(f"Type mismatch: {left} {op_str} {right}")
+
+
+class _TupleError(TypeError):
+    """Values with a comma between them, which are no number."""
+
+    def __init__(self, offset: int):
+        self.offset = offset
+        super().__init__("More than one value")
 
 
 class _TypeCheckVisitor(ast.NodeVisitor):
@@ -122,6 +135,10 @@ class _TypeCheckVisitor(ast.NodeVisitor):
         # Assumes unknown variable check has already passed
         var_type = self.context.get_variable_type(node.id)
         return var_type or float  # Default to float for functions
+
+    def visit_Tuple(self, node: ast.Tuple) -> type:
+        # A function's arguments are not visited: dist((0, 0), (3, 4)).
+        raise _TupleError(node.col_offset + 1)
 
     def visit_BinOp(self, node: ast.BinOp) -> type:
         left_type = self.visit(node.left)

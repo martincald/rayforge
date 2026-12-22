@@ -5,6 +5,7 @@ This module encapsulates all drag-and-drop import functionality and clipboard
 paste operations, keeping them separate from the core UI components.
 """
 
+import atexit
 import json
 import logging
 import tempfile
@@ -363,6 +364,17 @@ class DragDropCmd:
 
         return files
 
+    def claim_clipboard(self):
+        """
+        Take the system clipboard over for shapes just copied or cut: a
+        picture another program had put there would be pasted instead.
+        """
+        self.main_window.get_clipboard().set_content(
+            Gdk.ContentProvider.new_for_bytes(
+                "application/x-swiftcut-shapes", GLib.Bytes.new(b"")
+            )
+        )
+
     def handle_clipboard_paste(self):
         """
         Handle paste operation, checking clipboard for image data first,
@@ -413,7 +425,7 @@ class DragDropCmd:
 
                 logger.info(f"Saved clipboard image to {temp_path}")
 
-                # Import the file and schedule it for future cleanup.
+                # Import the file, which is deleted once that is done.
                 self._import_temp_file_and_cleanup(temp_path)
 
                 # Now that the data has been successfully read and saved,
@@ -447,6 +459,9 @@ class DragDropCmd:
                 delete=False, suffix=".png"
             ) as tmp_file:
                 temp_path = Path(tmp_file.name)
+            # For what never gets to _cleanup_temp_file: SwiftCut may be
+            # closed with the import dialog open.
+            atexit.register(temp_path.unlink, missing_ok=True)
 
             # Get pixbuf from texture and save as PNG
             pixbuf = Gdk.pixbuf_get_from_texture(texture)
@@ -463,8 +478,8 @@ class DragDropCmd:
 
     def _import_temp_file_and_cleanup(self, temp_path: Path) -> bool:
         """
-        Import temporary file and schedule cleanup.
-        Runs on main thread.
+        Import temporary file, and delete it once the import has ended
+        or its dialog was closed. Runs on main thread.
 
         Args:
             temp_path: Path to temporary file
@@ -486,10 +501,8 @@ class DragDropCmd:
                 temp_path,
                 "image/png",
                 (center_x, center_y),
+                when_done=lambda: self._cleanup_temp_file(temp_path),
             )
-
-            # Schedule cleanup after delay
-            GLib.timeout_add_seconds(5, self._cleanup_temp_file, temp_path)
 
             # Show success notification
             show_toast(
@@ -503,23 +516,18 @@ class DragDropCmd:
 
         return False  # Don't repeat
 
-    def _cleanup_temp_file(self, temp_path: Path) -> bool:
+    def _cleanup_temp_file(self, temp_path: Path):
         """
         Clean up temporary file.
 
         Args:
             temp_path: Path to file to delete
-
-        Returns:
-            False (to not repeat GLib.timeout_add_seconds)
         """
         try:
             temp_path.unlink()
             logger.debug(f"Cleaned up clipboard temp file: {temp_path}")
         except OSError as e:
             logger.warning(f"Failed to clean up temp file: {e}")
-
-        return False  # Don't repeat
 
     def _show_clipboard_error(self):
         """

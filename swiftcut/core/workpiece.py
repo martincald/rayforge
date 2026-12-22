@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import math
 import warnings
+from collections import defaultdict
 from collections.abc import Generator
 from copy import deepcopy
 from dataclasses import asdict, replace
@@ -879,7 +880,7 @@ class WorkPiece(DocItem):
 
         if source is not None and not spec.kwargs:
             raw_image = source.get_cached_base_image(
-                id(spec.data), spec.width, spec.height
+                hash(spec.data), spec.width, spec.height
             )
 
         if raw_image is None:
@@ -891,7 +892,7 @@ class WorkPiece(DocItem):
                 return None
             if source is not None and not spec.kwargs:
                 source.cache_base_image(
-                    id(spec.data), spec.width, spec.height, raw_image
+                    hash(spec.data), spec.width, spec.height, raw_image
                 )
 
         # 4. Process (Crop/Mask/Resize) based on the spec
@@ -1381,6 +1382,13 @@ class WorkPiece(DocItem):
         # Return the bounding box of the transformed geometry
         return world_geometry.rect()
 
+    @property
+    def all_lines_deleted(self) -> bool:
+        """True for a shape that was edited until no line was left, as
+        opposed to one that never had an outline, such as a photo."""
+        edited = self._edited_boundaries
+        return edited is not None and edited.is_empty()
+
     def get_world_geometry(self) -> Geometry | None:
         """
         Returns the final, world-space geometry of the workpiece in
@@ -1394,6 +1402,7 @@ class WorkPiece(DocItem):
             self.source_segment
             and self.source_segment.pristine_geometry
             and self.source_segment.normalization_matrix is not None
+            and self._edited_boundaries is None
         ):
             pristine_geo = self.source_segment.pristine_geometry.copy()
             norm_matrix = self.source_segment.normalization_matrix
@@ -1569,8 +1578,9 @@ class WorkPiece(DocItem):
         # Get current physical dimensions to filter noise.
         phys_w, phys_h = self.size
         fills_index = self._path_fills_index()
+        tabs_of = self._tabs_by_fragment(fragments)
 
-        for frag_geo in fragments:
+        for number, frag_geo in enumerate(fragments):
             # 1. Calculate bounding box of the fragment in the local 0-1 space.
             min_x, min_y, max_x, max_y = frag_geo.rect()
             w = max_x - min_x
@@ -1623,6 +1633,7 @@ class WorkPiece(DocItem):
                 )
 
             new_wp = WorkPiece(self.name, new_segment)
+            new_wp.tabs = tabs_of.get(number, [])
             new_wp.tabs_enabled = self.tabs_enabled
             new_wp.source_layer = self.source_layer
             new_wp.source_color = self.source_color
@@ -1677,6 +1688,57 @@ class WorkPiece(DocItem):
             new_workpieces.append(new_wp)
 
         return new_workpieces
+
+    def _tabs_by_fragment(
+        self, fragments: list[Geometry]
+    ) -> dict[int, list[Tab]]:
+        """
+        This workpiece's tabs, by the number of the fragment that has
+        their contour, and renumbered to it. Contours are matched whole:
+        outlines side by side can have a line in common.
+        """
+        boundaries = self.boundaries
+        if not self._tabs or boundaries is None:
+            return {}
+
+        def places(contour: Geometry) -> tuple:
+            """Where each segment runs: its start, middle and end."""
+            points = (
+                contour.get_point_at(index, t)
+                for index in range(len(contour))
+                for t in (0, 0.5, 1)
+            )
+            return tuple(
+                p and (round(p[0], 9), round(p[1], 9)) for p in points
+            )
+
+        # Each contour's fragment and its first segment's number there.
+        # Of two contours that are the same, the first is used first.
+        found: defaultdict[tuple, list[tuple[int, int]]] = defaultdict(list)
+        for number, fragment in enumerate(fragments):
+            start = 0
+            for contour in fragment.split_into_contours():
+                found[places(contour)].append((number, start))
+                start += len(contour)
+
+        result: dict[int, list[Tab]] = {}
+        start = 0
+        for contour in boundaries.split_into_contours():
+            end = start + len(contour)
+            matches = found.get(places(contour))
+            if matches:
+                number, first = matches.pop(0)
+                tabs = [
+                    replace(
+                        tab, segment_index=tab.segment_index - start + first
+                    )
+                    for tab in self._tabs
+                    if start <= tab.segment_index < end
+                ]
+                if tabs:
+                    result.setdefault(number, []).extend(tabs)
+            start = end
+        return result
 
     def _path_fills_index(self) -> ContourIndex | None:
         """

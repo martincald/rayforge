@@ -112,7 +112,7 @@ jobs:
           fi
           TEST_ONLY='ruida_pa|pytest|_pytest|pytest_asyncio|pytest_mock'
           TEST_ONLY="$TEST_ONLY|xdist|pytest_cov|flake8|pyflakes|pyright"
-          TEST_ONLY="$TEST_ONLY|ruff|pre_commit|importlinter|gi-stubs"
+          TEST_ONLY="$TEST_ONLY|ruff|pre_commit|importlinter|gi-stubs|hypothesis"
           FILES=$(find "$APP" | grep -E "/($TEST_ONLY)(/|[.-]|$)" || true)
           PYZ_TOC=$(find build -name 'PYZ-*.toc' -path '*SwiftCut*' \
             -print -quit)

@@ -1,7 +1,6 @@
-import math
 from typing import Any
 
-from swiftcut.core.expression import compile_expression
+from swiftcut.core.expression import MATH_CONTEXT, compile_expression
 
 
 class ParameterContext:
@@ -16,9 +15,7 @@ class ParameterContext:
         self._dirty: bool = False
 
         # Safe math context
-        self._math_context = {
-            k: v for k, v in vars(math).items() if not k.startswith("_")
-        }
+        self._math_context = MATH_CONTEXT.copy()
 
     def to_dict(self) -> dict[str, Any]:
         """Serializes the parameter context to a dictionary."""

@@ -26,12 +26,16 @@ def resize_linear(
     Converts to scRGB (linear float) before resizing, then back to
     sRGB.  pyvips streams the pipeline tile-by-tile so the float32
     intermediate is never fully resident in memory.
+
+    The kernel must not ring: pyvips' default, lanczos3, leaves a
+    faint gray in the white beside every black edge, and an engraving
+    at one power burns all that is not pure white.
     """
     linear = image.colourspace("scrgb")
     if vscale is not None:
-        resized = linear.resize(h_scale, vscale=vscale)
+        resized = linear.resize(h_scale, vscale=vscale, kernel="linear")
     else:
-        resized = linear.resize(h_scale)
+        resized = linear.resize(h_scale, kernel="linear")
     return resized.colourspace("srgb")
 
 

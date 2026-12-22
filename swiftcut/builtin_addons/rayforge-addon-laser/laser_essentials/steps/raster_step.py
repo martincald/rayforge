@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from gettext import gettext as _
 from typing import (
     TYPE_CHECKING,
@@ -12,10 +13,12 @@ import cairo
 import numpy as np
 from raygeo.cnc.execution.specs import ComputePayload
 from raygeo.geo import Geometry
+from raygeo.image.scan import ScanMode
 from raygeo.ops.assembly import Assembler
 from raygeo.ops.assembly.raster import RasterSpec
 from raygeo.ops.part import Part
 from raygeo.ops.part.image_source import WholeImageSource
+from raygeo.ops.transform.clip import CropSpec
 
 from swiftcut.core.capability import MachineCapability
 from swiftcut.core.path_fills import PathFills, paths_of
@@ -30,6 +33,10 @@ from swiftcut.core.varset import (
 from swiftcut.core.vectorization_spec import TraceSpec
 from swiftcut.image.dither import DitherAlgorithm
 from swiftcut.image.geo_renderer import geometry_to_cairo
+from swiftcut.image.lightburn.renderer import (
+    PICTURE_LAYERS,
+    shown_picture_layers,
+)
 from swiftcut.machine.models.laser import LaserHead
 from swiftcut.pipeline.stage.assembler_helpers import (
     DepthMode,
@@ -66,6 +73,10 @@ _FILL_RULES = {
 # Narrowest line a vector outline is engraved with; the head's spot
 # size wins when it is wider.
 MIN_ENGRAVE_STROKE_MM = 0.2
+
+# As fine as raygeo's samples go; the image already holds the step's own
+# number of levels, see _reduce_to_power_levels.
+RAYGEO_POWER_LEVELS = 256
 
 
 class EngraveStep(LaserStep):
@@ -214,12 +225,14 @@ class EngraveStep(LaserStep):
             "angle_increment": self.angle_increment,
             "engrave_mode": self.engrave_mode,
             "stroke_width_mm": max(spot_x, spot_y, MIN_ENGRAVE_STROKE_MM),
+            "spot_size_mm": (spot_x, spot_y),
         }
 
     def apply_import_settings(self, settings: dict[str, Any]) -> None:
         """Apply importer-provided raster settings this step owns."""
         super().apply_import_settings(settings)
         for key in (
+            "engrave_mode",
             "min_power_level",
             "max_power_level",
             "dot_width_correction_mm",
@@ -249,6 +262,12 @@ class EngraveStep(LaserStep):
         part, alpha = _build_raster_part(self, machine, workpiece)
         kwargs = self.get_assembler_kwargs(machine, workpiece)
         depth_mode = DepthMode[self.depth_mode]
+        if depth_mode is DepthMode.POWER_MODULATION and part.image_source:
+            part.image_source = _reduce_to_power_levels(
+                part.image_source,
+                self.num_power_levels,
+                self.min_power_level,
+            )
         line_interval = kwargs["line_interval_mm"] or spot_y
         sample_interval = kwargs["sample_interval_mm"] or spot_x / 2.0
         dot_width = (
@@ -256,6 +275,17 @@ class EngraveStep(LaserStep):
             if kwargs["dot_width_correction_mm"] is not None
             else spot_x / 2.0
         )
+        scan_mode = kwargs["scan_mode"]
+        crop = []
+        if depth_mode is DepthMode.POWER_MODULATION:
+            # raygeo 1.38 turns the samples of every other segmented
+            # row around, but not the row: it was burnt mirrored. The
+            # other modes burn a run at one power, so it does not show.
+            scan_mode = ScanMode.FULL_SWEEP.name.lower()
+            # The sweep crosses the white margins too, which would move
+            # the corner the job is placed by.
+            if self.scan_mode == ScanMode.SEGMENTED.name:
+                crop = _crop_to_ink(part, alpha)
         x_off, y_off, _w, _h = workpiece.bbox
         alpha_arr = (
             (alpha * 255).astype(np.uint8).tobytes()
@@ -269,11 +299,11 @@ class EngraveStep(LaserStep):
             min_power=kwargs["min_power"],
             max_power=kwargs["max_power"],
             step_power=kwargs["step_power"],
-            num_power_levels=kwargs["num_power_levels"],
+            num_power_levels=RAYGEO_POWER_LEVELS,
             angle=kwargs["angle"],
             offset_x_mm=x_off,
             offset_y_mm=y_off,
-            scan_mode=kwargs["scan_mode"],
+            scan_mode=scan_mode,
             cross_hatch=kwargs["cross_hatch"],
             num_depth_levels=kwargs["num_depth_levels"],
             z_step_down=kwargs["z_step_down"],
@@ -281,7 +311,9 @@ class EngraveStep(LaserStep):
             dot_width_correction_mm=dot_width,
             alpha=alpha_arr,
         )
-        return part, ComputePayload(assembler=Assembler(spec))
+        return part, ComputePayload(
+            assembler=Assembler(spec), transformers=crop
+        )
 
     def assembler_token_params(
         self,
@@ -289,6 +321,29 @@ class EngraveStep(LaserStep):
         workpiece: WorkPiece,
     ) -> dict | None:
         return self.get_assembler_kwargs(machine, workpiece)
+
+    def get_cache_params(self) -> dict[str, Any]:
+        """Adds the settings that shape the image before assembly.
+
+        They are baked into the image source, not passed to the
+        assembler, so its kwargs do not hold them.
+        """
+        params = super().get_cache_params()
+        params.update(
+            {
+                "invert": self.invert,
+                "auto_levels": self.auto_levels,
+                "black_point": self.black_point,
+                "white_point": self.white_point,
+                "threshold": self.threshold,
+                "dither_algorithm": (
+                    self.dither_algorithm.value
+                    if self.dither_algorithm
+                    else None
+                ),
+            }
+        )
+        return params
 
     def to_dict(self) -> dict:
         result = super().to_dict()
@@ -363,6 +418,9 @@ class EngraveStep(LaserStep):
             "max_power_level",
             legacy.get("max_power", data.get("max_power", 1.0)),
         )
+        if step.max_power_level > 1:
+            # The oldest files have the machine's highest power there.
+            step.max_power_level = 1.0
         if "max_power_level" not in data:
             # Legacy engrave files stored the raster ceiling under the
             # max_power key; don't let it leak into the hardware max slot.
@@ -533,6 +591,12 @@ def _build_raster_part(
     size = workpiece.size
     if size[0] <= 0 or size[1] <= 0:
         return Part(size_mm=size), None
+    if workpiece.all_lines_deleted and _holds_only_lines(workpiece):
+        # Its picture still shows them. One white pixel burns nothing;
+        # a part without an image would fail the whole job.
+        part = Part(size_mm=size, pixels_per_mm=(1 / size[0], 1 / size[1]))
+        part.image_source = WholeImageSource(np.full((1, 1), 255, np.uint8))
+        return part, None
 
     spot_x, spot_y = LaserHead.get_spot_size(step.get_selected_laser(machine))
     px_per_mm_x = 1.0 / (step.sample_interval_mm or spot_x / 2.0)
@@ -614,6 +678,90 @@ def _build_raster_part(
     return part, alpha
 
 
+def _reduce_to_power_levels(
+    source: WholeImageSource, levels: int, min_power_level: float
+) -> WholeImageSource:
+    """Round a gray image to the step's number of power levels.
+
+    raygeo spreads the levels it is given over 0 to 100 % and rounds
+    the power to the nearest, which burnt black above the step's power,
+    or not at all. Here black is the step's power and white its floor.
+    """
+    steps = max(1, levels - 1)
+    gray = np.arange(256)
+    dark = np.rint((255 - gray) / 255 * steps) / steps
+    table = np.rint(255 * (1 - dark)).astype(np.uint8)
+    if min_power_level > 0:
+        # Pure white is off; any other gray gets at least the floor.
+        table[:255] = np.minimum(table[:255], 254)
+    image = np.frombuffer(cast("bytes", source.read_all()), np.uint8)
+    return WholeImageSource(table[image.reshape(source.height, source.width)])
+
+
+def _crop_to_ink(part: Part, alpha: np.ndarray | None) -> list[CropSpec]:
+    """Cuts the rows to the outline drawn tight around all that is burnt,
+    one pixel wider so that the rows on its edge are inside. A box would
+    stand out past the ink once the picture is turned."""
+    source, density = part.image_source, part.pixels_per_mm
+    if source is None or density is None:
+        return []
+    image = np.frombuffer(cast("bytes", source.read_all()), np.uint8)
+    ink = image.reshape(source.height, source.width) < 255
+    if alpha is not None:
+        ink &= alpha > 0
+    rows = np.flatnonzero(ink.any(axis=1))
+    if not rows.size:
+        return []
+    left = ink[rows].argmax(axis=1) - 1
+    right = ink.shape[1] - ink[rows][:, ::-1].argmax(axis=1) + 1
+    corners = np.concatenate(
+        [
+            np.column_stack([columns, edge])
+            for columns in (left, right)
+            for edge in (rows - 1, rows + 2)
+        ]
+    )
+    outline = [
+        (x / density[0], part.size_mm[1] - y / density[1])
+        for x, y in _hull(corners)
+    ]
+    return [CropSpec(0.0, 0.0, [outline])]
+
+
+def _hull(points: np.ndarray) -> list[tuple[float, float]]:
+    """The convex outline around points."""
+
+    def half(ordered):
+        kept = []
+        for x, y in ordered:
+            while len(kept) > 1:
+                (ax, ay), (bx, by) = kept[-2:]
+                if (bx - ax) * (y - ay) > (by - ay) * (x - ax):
+                    break
+                kept.pop()
+            kept.append((x, y))
+        return kept[:-1]
+
+    ordered = np.unique(points, axis=0).tolist()
+    return half(ordered) + half(ordered[::-1])
+
+
+def _holds_only_lines(workpiece: WorkPiece) -> bool:
+    """False for a file with a photo or text of its own, which stays
+    to be engraved when its lines are deleted."""
+    source = workpiece.source
+    vspec = getattr(workpiece.source_segment, "vectorization_spec", None)
+    if isinstance(vspec, TraceSpec):
+        return False
+    if source is not None and PICTURE_LAYERS in source.metadata:
+        return not _is_lightburn_picture(workpiece)
+    data = workpiece.data or b""
+    return not (
+        data.startswith(b"%PDF")
+        or re.search(rb"<(?:\w+:)?(?:image|text)\b", data)
+    )
+
+
 def _is_vector_workpiece(workpiece: WorkPiece) -> bool:
     """True for shapes drawn from vector geometry. A traced bitmap
     also has boundaries, but its pixels are the content to engrave."""
@@ -621,7 +769,17 @@ def _is_vector_workpiece(workpiece: WorkPiece) -> bool:
     if boundaries is None or boundaries.is_empty():
         return False
     vspec = getattr(workpiece.source_segment, "vectorization_spec", None)
-    return not isinstance(vspec, TraceSpec)
+    return not (
+        isinstance(vspec, TraceSpec) or _is_lightburn_picture(workpiece)
+    )
+
+
+def _is_lightburn_picture(workpiece: WorkPiece) -> bool:
+    """Its boundaries are the box around the picture, not ink."""
+    source = workpiece.source
+    return source is not None and bool(
+        shown_picture_layers(workpiece.source_segment, source.metadata)
+    )
 
 
 def _paint_vector_ink(

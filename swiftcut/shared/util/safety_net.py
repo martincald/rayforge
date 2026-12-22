@@ -28,6 +28,8 @@ logger = logging.getLogger(__name__)
 MIN_INTERVAL_S = 60.0
 
 _notifier: Callable[[str], None] | None = None
+_settings_failed = False
+_settings_told = False
 _last_notice = float("-inf")
 _suppressed = 0
 _clock: Callable[[], float] = time.monotonic
@@ -43,13 +45,22 @@ def message() -> str:
     )
 
 
+def settings_message() -> str:
+    return _(
+        "Changes to settings cannot be saved. The disk may be full, or "
+        "the settings folder is read-only."
+    )
+
+
 def set_notifier(notifier: Callable[[str], None] | None) -> None:
     """
     Sets what shows a message to the user (a toast on the main window);
     it may be called from any thread. None turns the messages off.
+    Settings that could not be saved during startup are told now.
     """
     global _notifier
     _notifier = notifier
+    _tell_settings_not_saved()
 
 
 def is_active() -> bool:
@@ -90,6 +101,27 @@ def notify_user() -> None:
     if suppressed:
         logger.info("%d further error messages were not shown", suppressed)
     notifier(message())
+
+
+def settings_not_saved(error: OSError) -> None:
+    """
+    Logs that a change of the settings could not be written and tells
+    the user, once: the next changes fail the same way.
+    """
+    global _settings_failed
+    logger.error("Could not save the settings: %s", error)
+    _settings_failed = True
+    _tell_settings_not_saved()
+
+
+def _tell_settings_not_saved() -> None:
+    global _settings_told
+    with _lock:
+        notifier = _notifier
+        if notifier is None or not _settings_failed or _settings_told:
+            return
+        _settings_told = True
+    notifier(settings_message())
 
 
 def report_current(where: str) -> None:

@@ -21,6 +21,8 @@ def net(monkeypatch):
     monkeypatch.setattr(safety_net, "_last_notice", float("-inf"))
     monkeypatch.setattr(safety_net, "_suppressed", 0)
     monkeypatch.setattr(safety_net, "_installed", False)
+    monkeypatch.setattr(safety_net, "_settings_failed", False)
+    monkeypatch.setattr(safety_net, "_settings_told", False)
     monkeypatch.setattr(threading, "excepthook", threading.excepthook)
     monkeypatch.setattr(sys, "unraisablehook", sys.unraisablehook)
     safety_net.set_notifier(shown.append)
@@ -74,6 +76,27 @@ def test_no_window_no_message(net):
 
     assert shown == []
     assert not safety_net.is_active()
+
+
+def test_settings_that_cannot_be_saved_are_told_once(net, caplog):
+    shown, _now = net
+
+    for _ in range(3):
+        safety_net.settings_not_saved(OSError("the disk is full"))
+
+    assert shown == [safety_net.settings_message()]
+    assert caplog.text.count("the disk is full") == 3
+
+
+def test_settings_not_saved_during_startup_are_told_with_the_window(net):
+    shown, _now = net
+    safety_net.set_notifier(None)
+
+    safety_net.settings_not_saved(OSError("the disk is full"))
+    assert shown == []
+    safety_net.set_notifier(shown.append)
+
+    assert shown == [safety_net.settings_message()]
 
 
 def test_a_failing_notifier_does_not_raise(net):
