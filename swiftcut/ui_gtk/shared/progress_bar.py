@@ -42,14 +42,22 @@ class ProgressBar(Gtk.ProgressBar):
         state of the TaskManager.
         """
         if not tasks:
-            if self._show_timer:
-                GLib.source_remove(self._show_timer)
-                self._show_timer = 0
+            self._cancel_show()
             self.set_opacity(0)
             return
         self.set_fraction(progress)
         if not self._show_timer and self.get_opacity() == 0:
             self._show_timer = GLib.timeout_add(SHOW_AFTER_MS, self._show)
+
+    def do_unrealize(self):
+        # Its window closed while the wait was running.
+        self._cancel_show()
+        Gtk.ProgressBar.do_unrealize(self)
+
+    def _cancel_show(self):
+        if self._show_timer:
+            GLib.source_remove(self._show_timer)
+            self._show_timer = 0
 
     def _show(self) -> bool:
         self._show_timer = 0

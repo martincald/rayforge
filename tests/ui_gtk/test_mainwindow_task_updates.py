@@ -10,7 +10,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from blinker import Signal
-from gi.repository import GLib
+from gi.repository import GLib, Gtk
 
 from swiftcut.ui_gtk.mainwindow import MainWindow
 from swiftcut.ui_gtk.shared.progress_bar import SHOW_AFTER_MS, ProgressBar
@@ -112,4 +112,19 @@ def test_short_work_does_not_flash_the_progress_bar(ui_context_initializer):
     send(manager, tasks=["long"], progress=0.7)
     assert (bar.get_opacity(), bar.get_fraction()) == (1, 0.7)
     send(manager, tasks=[], progress=1.0)
+    assert bar.get_opacity() == 0
+
+
+def test_a_closed_window_ends_the_wait_of_its_bar(ui_context_initializer):
+    manager = SimpleNamespace(tasks_updated=Signal())
+    bar = ProgressBar(manager)
+    window = Gtk.Window(child=bar)
+    window.present()
+    manager.tasks_updated.send(manager, tasks=["long"], progress=0.2)
+    assert bar._show_timer
+
+    window.destroy()
+
+    assert not bar._show_timer
+    _window(SHOW_AFTER_MS + 100)
     assert bar.get_opacity() == 0

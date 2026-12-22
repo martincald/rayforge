@@ -7,7 +7,7 @@ from functools import partial
 from gettext import gettext as _
 from pathlib import Path
 
-from gi.repository import Adw, GLib, GObject, Gdk, Gio, Gtk
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 from raygeo.ops.axis import Axis
 
 from .. import __version__, const

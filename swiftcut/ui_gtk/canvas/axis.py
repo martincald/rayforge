@@ -451,6 +451,7 @@ class AxisRenderer:
         y_start_px = view_transform.transform_point(y_axis_start_mm)
         y_end_px = view_transform.transform_point(y_axis_end_mm)
 
+        bed = (0.0, 0.0, 0.0, 0.0)  # for the plates of pinned labels
         if pinned is None:
             ctx.move_to(x_start_px[0], x_start_px[1])
             ctx.line_to(x_end_px[0], x_end_px[1])
@@ -458,27 +459,13 @@ class AxisRenderer:
             ctx.move_to(y_start_px[0], y_start_px[1])
             ctx.line_to(y_end_px[0], y_end_px[1])
             ctx.stroke()
-
-        bed = (
-            x_start_px[0],
-            y_start_px[1],
-            x_end_px[0] - x_start_px[0],
-            y_end_px[1] - y_start_px[1],
-        )
-
-        def draw_plate(x: float, y: float, extents: cairo.TextExtents):
-            # On whole pixels: a soft edge would show as an outline.
-            left, top = math.floor(x - 2), math.floor(y - extents.height - 2)
-            right, bottom = math.ceil(x + extents.width + 2), math.ceil(y + 2)
-            ctx.save()
-            ctx.rectangle(left, top, right - left, bottom - top)
-            ctx.set_source_rgb(*background)
-            ctx.fill_preserve()
-            ctx.clip()
-            ctx.rectangle(*bed)
-            ctx.set_source_rgba(*bed_tint)
-            ctx.fill()
-            ctx.restore()
+        else:
+            bed = (
+                x_start_px[0],
+                y_start_px[1],
+                x_end_px[0] - x_start_px[0],
+                y_end_px[1] - y_start_px[1],
+            )
 
         # --- Draw Labels ---
         corner_x_label_value = None
@@ -543,7 +530,9 @@ class AxisRenderer:
                 # Cut at the canvas's side, "1200" would read "200".
                 if not 0 <= label_x <= width_px - extents.width:
                     continue
-                draw_plate(label_x, x_label_y, extents)
+                self._draw_plate(
+                    ctx, label_x, x_label_y, extents, background, bed, bed_tint
+                )
             elif not -extents.width < label_x < width_px:
                 continue
             ctx.move_to(label_x, x_label_y)
@@ -607,7 +596,9 @@ class AxisRenderer:
                 on_x_row = abs(label_y - x_row_y) < 1.5 * digit_h
                 if pinned_x == label_x or (on_x_row and not in_view):
                     continue
-                draw_plate(pinned_x, label_y, extents)
+                self._draw_plate(
+                    ctx, pinned_x, label_y, extents, background, bed, bed_tint
+                )
                 if on_x_row:
                     continue
                 label_x = pinned_x
@@ -615,6 +606,33 @@ class AxisRenderer:
                 continue
             ctx.move_to(label_x, label_y)
             ctx.show_text(label)
+
+    @staticmethod
+    def _draw_plate(
+        ctx: cairo.Context,
+        x: float,
+        y: float,
+        extents: cairo.TextExtents,
+        background: tuple[float, float, float],
+        bed: tuple[float, float, float, float],
+        bed_tint: tuple[float, float, float, float],
+    ):
+        """
+        Clears the place of a pinned label to what the empty canvas has
+        there: its background, and the bed's tint where the bed is.
+        """
+        # On whole pixels: a soft edge would show as an outline.
+        left, top = math.floor(x - 2), math.floor(y - extents.height - 2)
+        right, bottom = math.ceil(x + extents.width + 2), math.ceil(y + 2)
+        ctx.save()
+        ctx.rectangle(left, top, right - left, bottom - top)
+        ctx.set_source_rgb(*background)
+        ctx.fill_preserve()
+        ctx.clip()
+        ctx.rectangle(*bed)
+        ctx.set_source_rgba(*bed_tint)
+        ctx.fill()
+        ctx.restore()
 
     def get_x_axis_height(self) -> int:
         """Calculates the maximum height of the X-axis labels."""
