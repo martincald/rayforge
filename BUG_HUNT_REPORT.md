@@ -38,7 +38,8 @@
 
 - **`bughunt/0.4.x`: safe to merge, not yet to ship.** It cures 118 faults, the
   whole suite and all UI files pass, and nothing I know of is worse than
-  0.4.0 in a normal lesson. What is new and wrong is rare (item 3 above). Before a build goes to the lab: cut the F (JOB-01), approve
+  0.4.0 in a normal lesson. What is new and wrong is rare (item 3
+  above). Before a build goes to the lab: cut the F (JOB-01), approve
   the changed job content, and try sketch dimensions on a Mac (PLT-01).
 - **`ui/smoother` (`390b54854`): do not ship without this branch.** It still
   has the undo fault (UIS-04): 6 of 6 tests for it fail there.
@@ -68,7 +69,8 @@ I ran the tests of the findings on the code of the tag `v0.4.0`. **All S1 and
 S2 findings in the tables below are in the shipped PKG**, with these
 exceptions: EDT-21, IMP-57 and IMP-58 came with my fixes; so did the machine
 switch in JOB-18 (a project opened before the driver is ready had the fault
-before; no test shows that half); and UIS-06 is a bug of GTK on Linux, not seen on a Mac.
+before; no test shows that half); and UIS-06 is
+a bug of GTK on Linux, not seen on a Mac.
 
 ### Tell the lab now
 
