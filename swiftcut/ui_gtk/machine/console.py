@@ -10,6 +10,7 @@ from ...logging_setup import (
     get_ui_log_records,
 )
 from ...machine.models.machine import Machine
+from ...shared.util.glib import connect_weak
 from ..icons import get_icon
 from ..layout import COMPACT_SPACE_CONTROL, COMPACT_SPACE_GROUP, stylesheet
 from ..shared.gtk import apply_css
@@ -113,8 +114,10 @@ class Console(Gtk.Box):
         self._apply_theme_colors()
         # A tag holds a colour, not its name, so a switch between light
         # and dark has to set it again.
-        Adw.StyleManager.get_default().connect(
-            "notify::dark", self._apply_theme_colors
+        connect_weak(
+            Adw.StyleManager.get_default(),
+            "notify::dark",
+            self._apply_theme_colors,
         )
 
     def _apply_theme_colors(self, *_args):

@@ -1,3 +1,4 @@
+import weakref
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -5,6 +6,23 @@ from typing import Any
 from gi.repository import GLib
 
 _discrete_edits = 0
+
+
+def connect_weak(source, signal: str, method: Callable) -> None:
+    """
+    Call an object's method on a signal of something that outlives it,
+    such as the style manager, without keeping the object alive.
+    """
+    ref = weakref.WeakMethod(method)
+
+    def call(*args):
+        alive = ref()
+        if alive is None:
+            source.disconnect(handler)
+        else:
+            alive(*args)
+
+    handler = source.connect(signal, call)
 
 
 @contextmanager

@@ -6,7 +6,9 @@ every surface the text or glyph is drawn on, in both themes: small text
 section 1.6).
 """
 
+import gc
 import re
+import weakref
 from itertools import pairwise
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,6 +19,7 @@ from gi.repository import Adw, GLib, Gtk
 from raygeo.geo import Matrix
 
 from swiftcut.shared.gcodeedit.editor import GcodeEditor
+from swiftcut.shared.util.glib import connect_weak
 from swiftcut.ui_gtk import theme
 from swiftcut.ui_gtk.canvas.overlays import (
     ACCENT_RGB,
@@ -229,6 +232,31 @@ def test_code_and_console_follow_a_theme_switch(ui_context_initializer):
         manager.set_color_scheme(Adw.ColorScheme.DEFAULT)
     light, dark = inks.values()
     assert all(one != other for one, other in zip(light, dark, strict=True))
+
+
+def test_a_theme_switch_hook_keeps_nothing_alive():
+    """The style manager outlives every window: it must not hold them."""
+    calls = []
+
+    class Follower:
+        def restyle(self, *_args):
+            calls.append(self)
+
+    source = Gtk.Adjustment()
+    follower = Follower()
+    gone = weakref.ref(follower)
+    connect_weak(source, "value-changed", follower.restyle)
+    source.set_upper(9)
+    source.set_value(1)
+    assert calls == [follower]
+
+    calls.clear()
+    del follower
+    gc.collect()
+    source.set_value(2)
+
+    assert gone() is None
+    assert calls == []
 
 
 @BOTH_THEMES
