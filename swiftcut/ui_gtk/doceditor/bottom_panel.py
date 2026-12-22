@@ -576,6 +576,8 @@ class BottomPanel(Gtk.Box):
             self.machine.wcs_updated.connect(self._on_wcs_updated)
             self.machine.state_changed.connect(self._on_machine_state_changed)
             self.machine.changed.connect(self._on_wcs_updated)
+        if self.machine_cmd:
+            self.machine_cmd.job_state_changed.connect(self._on_wcs_updated)
 
     def _disconnect_machine_signals(self):
         if self.machine:
@@ -584,6 +586,13 @@ class BottomPanel(Gtk.Box):
                 self._on_machine_state_changed
             )
             self.machine.changed.disconnect(self._on_wcs_updated)
+        if self.machine_cmd:
+            self.machine_cmd.job_state_changed.disconnect(self._on_wcs_updated)
+
+    @property
+    def _job_running(self) -> bool:
+        """While a job runs, nothing here may reach the machine."""
+        return self.machine_cmd is not None and self.machine_cmd.is_job_running
 
     def set_machine(
         self,
@@ -650,7 +659,7 @@ class BottomPanel(Gtk.Box):
             return
         is_dummy = isinstance(self.machine.driver, NoDeviceDriver)
         is_connected = self.machine.is_connected()
-        is_active = is_connected or is_dummy
+        is_active = (is_connected or is_dummy) and not self._job_running
 
         has_bounds = (
             self._get_bounds_callback is not None
@@ -765,7 +774,9 @@ class BottomPanel(Gtk.Box):
         layer_has_wcs = (
             self.doc and self.doc.active_layer and self.doc.active_layer.wcs
         )
-        self.wcs_row.set_sensitive(not layer_has_wcs)
+        self.wcs_row.set_sensitive(
+            not layer_has_wcs and not self._job_running
+        )
         if layer_has_wcs:
             self.wcs_row.set_tooltip_text(
                 _(
@@ -807,7 +818,7 @@ class BottomPanel(Gtk.Box):
         is_active = is_connected or is_dummy
 
         is_mcs = current_wcs == self.machine.machine_space_wcs
-        can_zero = is_active and not is_mcs
+        can_zero = is_active and not is_mcs and not self._job_running
         can_manual = not is_mcs
 
         self.zero_x_btn.set_sensitive(can_zero)

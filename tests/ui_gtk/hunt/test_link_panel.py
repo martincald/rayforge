@@ -145,11 +145,13 @@ def _press(button: Gtk.Button) -> None:
 
 @pytest.mark.ui
 @pytest.mark.parametrize(
-    "button", ["home_all_btn", "move_origin_btn", "zero_here_btn"]
-)
-@pytest.mark.xfail(
-    strict=True,
-    reason="Home, Move To and Zero Here stay on during a job",
+    "button",
+    [
+        "home_all_btn",
+        "move_origin_btn",
+        "zero_here_btn",
+        "zero_x_btn",
+    ],
 )
 def test_the_panel_sends_nothing_into_a_running_job(rig, button):
     """
@@ -161,6 +163,7 @@ def test_the_panel_sends_nothing_into_a_running_job(rig, button):
     assert rig.win.machine_cmd.is_job_running
     assert not actions.get_action("machine-home").get_enabled()
     assert not actions.get_action("zero-here").get_enabled()
+    assert not rig.panel.wcs_row.is_sensitive()
     owner = rig.jog if button == "home_all_btn" else rig.panel
     before = len(rig.fake.sent)
 

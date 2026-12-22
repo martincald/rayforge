@@ -709,7 +709,7 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_work_zero_requested(self, sender, *, x: float, y: float):
         """Handle work zero request from canvas click."""
         config = get_context().config
-        if not config.machine:
+        if not config.machine or self.machine_cmd.is_job_running:
             return
 
         async def set_zero_func(ctx):
