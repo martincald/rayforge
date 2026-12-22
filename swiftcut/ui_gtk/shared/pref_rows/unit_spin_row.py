@@ -1,8 +1,6 @@
 import logging
 from gettext import gettext as _
 
-from gi.repository import Gtk
-
 from ....context import get_context
 from ....shared.units.definitions import Unit, get_unit
 from .base import SpinRow
@@ -68,12 +66,6 @@ class UnitSpinRow(SpinRow):
         self._lower = lower
         self._upper = upper
 
-        self._unit_label = Gtk.Label()
-        self._unit_label.add_css_class("sc-caption")
-        self._unit_label.set_valign(Gtk.Align.CENTER)
-        self._unit_label.set_xalign(0)
-        self._suffix.append(self._unit_label)
-
         self._config_handler_id = get_context().config.changed.connect(
             self._on_config_changed
         )
@@ -89,11 +81,6 @@ class UnitSpinRow(SpinRow):
                 )
         finally:
             self._is_updating = False
-
-    @property
-    def unit_label(self) -> Gtk.Label:
-        """The unit suffix after the field."""
-        return self._unit_label
 
     def _display_unit(self) -> Unit | None:
         """The row's unit: a typed "2in" converts into it."""
@@ -123,10 +110,10 @@ class UnitSpinRow(SpinRow):
             logger.warning(
                 "UnitSpinRow: no unit found for quantity %r", self.quantity
             )
-            self._unit_label.set_label("")
+            self.unit_label.set_label("")
             return
 
-        self._unit_label.set_label(self._unit.label)
+        self.unit_label.set_label(self._unit.label)
         self._spin_button.set_tooltip_text(
             _("Value in {unit}").format(unit=self._unit.label)
         )

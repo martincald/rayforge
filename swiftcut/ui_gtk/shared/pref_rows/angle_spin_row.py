@@ -6,8 +6,8 @@ class AngleSpinRow(SpinRow):
     A spin row for angle values in degrees.
 
     Builds on :class:`SpinRow` with degree-appropriate defaults: a full
-    rotation range of -360..360 degrees, whole-degree stepping and one
-    decimal place. Pass ``lower``/``upper``/``digits`` to override
+    rotation range of -360..360 degrees, whole-degree stepping, one
+    decimal place and the unit. Pass ``lower``/``upper``/``digits`` to override
     (e.g. a 0..180 half-turn or an integer-degree field).
     """
 
@@ -29,5 +29,6 @@ class AngleSpinRow(SpinRow):
             lower=lower,
             upper=upper,
             digits=digits,
+            unit="°",
             **kwargs,
         )

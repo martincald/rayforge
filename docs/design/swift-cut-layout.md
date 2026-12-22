@@ -197,7 +197,11 @@ with no visible unit anywhere, and a value whose unit is only
 discoverable by hovering is a value an operator will get wrong.
 
 Because every unit-aware row goes through `UnitSpinRow`, this is one
-change serving 110 rows, not 110 edits.
+change serving 110 rows, not 110 edits. A row whose unit never changes
+says it with `SpinRow(unit="%")`, and an `AngleSpinRow` has its "°".
+
+Rows of different units in one group share a `unit_column(...)`, a row
+without a unit included, so every field in the group ends at one edge.
 
 ### 5.4 One placeholder
 
@@ -226,7 +230,7 @@ quantity — but in the same format, and the duplicate
 | Every value: spacing, control sizes, row heights, max widths, radii, strokes, shadows | `swiftcut/ui_gtk/layout.py` (`COMPACT`, constants, `CSS_LENGTHS`) |
 | Icon-button sizing, dock row rhythm, spin fields, radii, type roles | `swiftcut/ui_gtk/theme.py` (`_LAYOUT`, naming roles) |
 | Suffix box, row-action buttons, compact spin field, position formatting | `swiftcut/ui_gtk/layout.py` (helpers) |
-| Unit suffix | `swiftcut/ui_gtk/shared/pref_rows/unit_spin_row.py` |
+| Unit suffix and unit column | `swiftcut/ui_gtk/shared/pref_rows/base.py`, `unit_spin_row.py` |
 
 ### 6.1 The legacy colour names
 

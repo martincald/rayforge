@@ -4,7 +4,7 @@ from gi.repository import Adw, Gdk, Gtk
 
 from ...machine.models.laser import LaserHead
 from ...machine.models.machine import Machine
-from ..shared.pref_rows.base import SpinRow
+from ..shared.pref_rows.base import SpinRow, unit_column
 from ..shared.pref_rows.length_spin_row import LengthSpinRow
 from ..shared.pref_rows.speed_spin_row import SpeedSpinRow
 from ..shared.preferences_page import TrackedPreferencesPage
@@ -49,6 +49,7 @@ class LaserHeadDetailWidget:
             step_increment=0.1,
             digits=2,
             value=0,
+            unit="%",
         )
         self.focus_power_row.value_changed.connect(
             self._on_focus_power_changed
@@ -78,6 +79,9 @@ class LaserHeadDetailWidget:
         )
         self.spot_size_y_row.value_changed.connect(self._on_spot_size_changed)
         self.properties_group.add(self.spot_size_y_row)
+        self._properties_units = unit_column(
+            self.focus_power_row, self.spot_size_x_row, self.spot_size_y_row
+        )
 
         self.cut_color_button = Gtk.ColorButton()
         self.cut_color_button.set_size_request(32, 32)
@@ -112,6 +116,7 @@ class LaserHeadDetailWidget:
             step_increment=0.1,
             digits=2,
             value=0,
+            unit="%",
         )
         self.frame_power_row.value_changed.connect(
             self._on_frame_power_changed
@@ -149,11 +154,18 @@ class LaserHeadDetailWidget:
             step_increment=0.1,
             digits=1,
             value=0,
+            unit="s",
         )
         self.frame_corner_pause_row.value_changed.connect(
             self._on_frame_corner_pause_changed
         )
         self.frame_group.add(self.frame_corner_pause_row)
+        self._frame_units = unit_column(
+            self.frame_power_row,
+            self.frame_speed_row,
+            self.frame_repeat_row,
+            self.frame_corner_pause_row,
+        )
 
     def set_head(self, head: LaserHead | None):
         """Syncs the laser rows with the given head."""
