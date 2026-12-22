@@ -1,6 +1,15 @@
 # Status (2026-12-22)
 
-**Bug hunt (branch `bughunt/0.4.x`): done, not pushed**, see
+**Release 0.4.1: a test build, not for the lab yet**, see
+`RELEASE_0.4.1_REPORT.md`. `fix/ruida-driver` now holds `bughunt/0.4.x`,
+`ui/smoother` and `docs/agent-rules-opus-5-6`, merged in that order. The Mac
+app is built with scipy this time, so sketch dimensions should be applied
+(PLT-01). The owner approved the changed job content listed in
+`BUG_HUNT_REPORT.md`. Nothing in it has been tried on a real laser or by hand
+on a Mac. Before the lab gets it: the letter F on scrap (JOB-01), sketch
+dimensions on a Mac, then the other Mac checks in the reports.
+
+**Bug hunt (branch `bughunt/0.4.x`): done, merged into 0.4.1**, see
 `BUG_HUNT_REPORT.md` (2026-12-22). 118 faults fixed, 84 listed, 27 of them
 S1. Safe to merge; not to ship before three owner checks: cut a letter F on
 scrap to see which way up a job is (JOB-01), approve the changed job content,
@@ -92,7 +101,7 @@ artifacts and are in `~/projects/swiftcut/dist-release/0.4.0/`. Next: the
 first five Mac checks on a lab Mac, then Tech (Santa must allow it).
 
 **UI smoother round (branch `ui/smoother`): done**, see
-`UI_SMOOTHER_REPORT.md`. From `783677c3a`, not pushed, not merged. 25
+`UI_SMOOTHER_REPORT.md`. From `783677c3a`, merged into 0.4.1. 25
 findings fixed with before/after pictures in `docs/screens/ui-smoother/`:
 contrast of text and switched-off buttons, one look for what is switched on,
 the layer strip (PT-08), full material names (PT-15), no blank Layer 1 after
