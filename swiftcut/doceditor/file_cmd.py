@@ -342,6 +342,8 @@ class FileCmd:
             result = self._generate_rich_preview_result(
                 import_result, file_bytes, spec, preview_size_px
             )
+            if result is not None:
+                result.warnings.extend(import_result.warnings)
             if result is not None and isinstance(spec, PassthroughSpec):
                 self._add_structure(result, importer, importer_cls, spec)
             return result

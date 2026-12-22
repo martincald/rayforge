@@ -164,4 +164,4 @@ def test_the_dialog_sends_what_the_import_tests_send(
     assert sent["spec"] == spec
     assert sent["options"] == options
     assert shown == "\n".join(warnings)
-    assert bool(shown) == (name == "text.ai")
+    assert bool(shown) == (name in ("text.ai", "scaled.plt"))

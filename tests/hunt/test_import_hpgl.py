@@ -65,7 +65,6 @@ async def test_each_pen_is_a_layer(doc_editor, tmp_path):
     assert len([la for la in found.doc.layers if la.all_workpieces]) == 2
 
 
-@bug("the importer's warning about scaling is shown nowhere")
 async def test_a_scale_that_is_not_applied_is_reported(doc_editor, tmp_path):
     """IP and SC map 0..100 user units on 0..4000 plotter units: the F
     is 32 x 50 mm. It comes in at 1/40. The importer knows (it warns
