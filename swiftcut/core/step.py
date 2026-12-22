@@ -1,5 +1,6 @@
 import logging
 from abc import ABC
+from copy import deepcopy
 from gettext import gettext as _
 from typing import (
     TYPE_CHECKING,
@@ -600,9 +601,11 @@ class Step(DocItem, ABC):
 
         Adds any transformers from defaults that are not present in loaded,
         preserving order where new transformers appear in the defaults list.
+        The loaded ones are copied: to_dict hands out a step's own, and a
+        duplicate must not share its settings with the original.
         """
         loaded_names = {t.get("name") for t in loaded if t.get("name")}
-        result = list(loaded)
+        result = deepcopy(loaded)
         for default_t in defaults:
             name = default_t.get("name")
             if name and name not in loaded_names:

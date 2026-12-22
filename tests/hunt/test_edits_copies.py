@@ -38,9 +38,6 @@ def _setting(step, name):
     return found
 
 
-@pytest.mark.xfail(
-    strict=True, reason="a copied step shares its post-processing settings"
-)
 def test_changing_a_copied_step_leaves_the_original(bench):
     """Ctrl+drag a step to another layer, then set 3 passes there."""
     editor, machine, layer = bench
