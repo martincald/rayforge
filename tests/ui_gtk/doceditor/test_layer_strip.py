@@ -174,7 +174,9 @@ def test_a_hidden_layer_looks_it(tab):
     tab.editor.layer.set_layer_visibility(layer, False)
     _settle()
 
-    assert column.name_label.get_color().to_string() != shown
+    dimmed = column.name_label.get_color().to_string()
+    assert dimmed != shown
+    assert column.listbox.get_color().to_string() == dimmed
     assert column.visibility_button.get_child() is column.visibility_off_icon
 
     tab.editor.history_manager.undo()

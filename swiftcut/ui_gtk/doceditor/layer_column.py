@@ -70,7 +70,8 @@ card said nothing. */
 .layer-column-header .toggle:checked:not(:hover):not(:active) {
     background-color: transparent;
 }
-.layer-column.hidden-layer {
+.layer-column.hidden-layer,
+.layer-column.hidden-layer .layer-workpiece-list {
     color: @sc_fg_dim;
 }
 .layer-card.step-drop-target {

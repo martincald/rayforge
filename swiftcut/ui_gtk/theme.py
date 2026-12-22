@@ -239,6 +239,12 @@ box.dock-area > box.dock-icon-strip button.active-tab,
     box-shadow: inset 0 0 0 $hairline @sc_accent_edge;
 }
 
+/* A toolbar button has a border already: that one turns blue. */
+.sc-toolbar > button.toggle:checked {
+    border-color: @sc_accent_edge;
+    box-shadow: none;
+}
+
 /* Off, a canvas toggle has no fill: libadwaita's grey one looked more
    pressed than the ones that were on. */
 .visibility-overlay button:not(:checked):not(:hover) {
