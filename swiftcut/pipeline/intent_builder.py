@@ -42,7 +42,6 @@ import asyncio
 import hashlib
 import json
 import logging
-import math
 from collections.abc import Callable, Mapping, Sequence
 from typing import (
     TYPE_CHECKING,
@@ -1059,18 +1058,16 @@ def _workpiece_placement_matrix(wp: WorkPiece) -> list[list[float]]:
     """
     Build the 4×4 placement matrix for a workpiece's aggregate input.
 
-    The workpiece's world transform is decomposed and re-composed with
-    the absolute scale normalised to ``1.0`` (the sign of the Y scale
-    is preserved to keep flips).  Absolute scaling is handled by the
-    aggregate via ``target_dimensions`` for scalable artifacts, so the
-    placement matrix only carries translation, rotation, flip, and skew.
+    The workpiece's world transform with its absolute scale taken out.
+    That scale is handled by the aggregate via ``target_dimensions`` for
+    scalable artifacts, so the placement matrix only carries
+    translation, rotation, flip, and skew.  It is divided out, not
+    decomposed and re-composed at scale ``1.0``: the skew acts before
+    the scale, so it has another slope once the scale is gone.
     """
     world = wp.get_world_transform()
-    tx, ty, angle, _sx, sy, skew = world.decompose()
-    placement = Matrix.compose(
-        tx, ty, angle, 1.0, math.copysign(1.0, sy), skew
-    )
-    return placement.to_4x4_list()
+    width, height = (size or 1.0 for size in wp.size)
+    return (world @ Matrix.scale(1 / width, 1 / height)).to_4x4_list()
 
 
 def _canonical(obj: Any) -> Any:

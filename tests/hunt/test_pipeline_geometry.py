@@ -105,11 +105,6 @@ def lab_editor(task_mgr, context_initializer):
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="the placement drops the shear",
-)
 async def test_a_sheared_part_is_cut_as_it_is_drawn(lab_editor):
     """The Shear field of the item's properties."""
     editor, doc, machine = lab_editor
@@ -122,11 +117,6 @@ async def test_a_sheared_part_is_cut_as_it_is_drawn(lab_editor):
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="the placement drops the shear",
-)
 async def test_a_turned_part_in_a_stretched_selection_is_cut_as_drawn(
     lab_editor,
 ):
@@ -146,11 +136,6 @@ async def test_a_turned_part_in_a_stretched_selection_is_cut_as_drawn(
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="the placement drops the shear",
-)
 async def test_a_turned_part_in_a_stretched_group_is_cut_as_drawn(
     lab_editor,
 ):
