@@ -168,6 +168,9 @@ class IntentBuilder:
         self._loop = loop
         self._doc_epoch = doc_epoch
         self._doc: Doc | None = None
+        # Read once: a driver that is replaced during the build must not
+        # put its rows under the token of the other one.
+        self._driver_settings = self._transformer_settings()
 
     @property
     def generation_id(self) -> int:
@@ -411,6 +414,7 @@ class IntentBuilder:
             "step_params": step.get_cache_params(),
             "assembler_params": _canonical(self._assembler_params(step, wp)),
             "wpxf": _canonical(step.per_workpiece_transformers_dicts),
+            "driver": self._driver_settings,
         }
         if pos_sensitive:
             payload["xf_rev"] = wp.transform_revision
@@ -609,7 +613,7 @@ class IntentBuilder:
         if not transformers:
             return []
         stock = self._resolve_stock_geometries()
-        settings = self._transformer_settings()
+        settings = self._driver_settings
 
         specs: list = []
         for t in transformers:
@@ -654,7 +658,8 @@ class IntentBuilder:
             return None
         try:
             native = bool(self._machine.driver.native_overscan)
-        except AttributeError:
+        except (AttributeError, ValueError):
+            # No driver, or a machine the manager does not know.
             native = False
         return {"driver_native_overscan": native}
 

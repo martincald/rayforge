@@ -71,6 +71,14 @@ class Bench:
     def layer(self):
         return self.doc.active_layer
 
+    async def driver_ready(self):
+        """Until its driver is there, a machine's rows have a run-up."""
+        for _ in range(500):
+            if self.machine.driver.native_overscan:
+                return
+            await asyncio.sleep(0.01)
+        raise RuntimeError("the machine has no driver")
+
     def switch_machine(self, name):
         self.machine = lab_machine(self.context, name)
         if self.editor.pipeline._machine is not self.machine:
@@ -237,6 +245,7 @@ async def test_rescan_content_reaches_the_cut(bench, key, value, given):
     ids=["cut", "engrave"],
 )
 async def test_every_other_setting_reaches_the_job(bench, kind, changes):
+    await bench.driver_ready()
     step = add_step(bench.context, bench.layer, kind)
     if kind == "ContourStep":
         _add_plate_with_hole(bench.layer)
