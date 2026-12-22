@@ -128,6 +128,25 @@ jobs:
             exit 1
           fi
           echo "No test-only package in $APP or in $PYZ_TOC."
+          # The sketcher solves with scipy. 0.4.0 shipped without it, and
+          # sketch dimensions were never applied.
+          for MODULE in scipy scipy.linalg scipy.optimize; do
+            if ! grep -q "('$MODULE'" "$PYZ_TOC"; then
+              echo "$MODULE is not in the app."
+              exit 1
+            fi
+          done
+          for PART in linalg optimize; do
+            if [ -z "$(find "$APP/Contents/Frameworks/scipy/$PART" \
+                -name '*.so' -print -quit)" ]; then
+              echo "scipy/$PART has no compiled code in the app."
+              exit 1
+            fi
+          done
+          echo "scipy is in the app:" \
+            "$(grep -c "('scipy[.']" "$PYZ_TOC") modules," \
+            "$(find "$APP/Contents/Frameworks/scipy" -name '*.so' | \
+              wc -l | tr -d ' ') compiled files."
 
       - name: Checksums
         run: |
@@ -156,6 +175,34 @@ jobs:
           name: SwiftCut-${{ env.VERSION }}-dmg
           path: dist/SwiftCut-${{ env.VERSION }}.dmg
           if-no-files-found: error
+
+      # The built app itself applies a sketch dimension. A wrong answer
+      # fails the run. An app that gets no window on the runner is only a
+      # warning: that says nothing about the package.
+      - name: Solve a sketch in the built app
+        run: |
+          export SKETCH_PROBE_OUT="$RUNNER_TEMP/sketch-probe.txt"
+          LOG="$RUNNER_TEMP/sketch-probe.log"
+          env -i HOME="$HOME" USER="$USER" LOGNAME="$USER" \
+            TMPDIR="$RUNNER_TEMP" PATH=/usr/bin:/bin:/usr/sbin:/sbin \
+            SKETCH_PROBE_OUT="$SKETCH_PROBE_OUT" \
+            dist/SwiftCut.app/Contents/MacOS/SwiftCut \
+            --config "$RUNNER_TEMP/sketch-probe-config" \
+            --uiscript "$PWD/scripts/mac/sketch_probe.py" >"$LOG" 2>&1 &
+          PID=$!
+          for _ in $(seq 120); do
+            [ -f "$SKETCH_PROBE_OUT" ] && break
+            kill -0 "$PID" 2>/dev/null || break
+            sleep 1
+          done
+          kill "$PID" 2>/dev/null || true
+          if [ ! -f "$SKETCH_PROBE_OUT" ]; then
+            tail -40 "$LOG"
+            echo "::warning::The app did not get as far as the sketch."
+            exit 0
+          fi
+          cat "$SKETCH_PROBE_OUT"
+          grep -q "^ok " "$SKETCH_PROBE_OUT"
 
       - name: Install the PKG on the runner
         run: |
