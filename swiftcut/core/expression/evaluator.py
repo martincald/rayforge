@@ -103,7 +103,10 @@ def compile_expression(
         tree = ast.parse(expression.strip(), mode="eval")
         for node in ast.walk(tree):
             _check_node(node, allow_attributes)
-        tree = _CheckedPowers().visit(tree)
+        # Not without need: it goes less deep than compile does, and a
+        # long sum is as deep as it has terms.
+        if any(isinstance(node, ast.Pow) for node in ast.walk(tree)):
+            tree = _CheckedPowers().visit(tree)
         return compile(tree, "<expression>", "eval")
     except (RecursionError, MemoryError) as e:
         raise UnsafeExpressionError("expression nested too deeply") from e
