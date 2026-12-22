@@ -152,6 +152,8 @@ Ratios are light / dark, each on its worst surface, rounded down.
 | Stop glyph (`sc_danger_text`) | 4.5:1 | 3.1 / 3.8 | 4.8 / 4.8 |
 | Console and G-code text (`sc_ok_text`, `sc_warn_text`, `sc_info_text`), the faintest | 4.5:1 | 1.5 / 4.9 | 4.8 / 6.1 |
 | Disabled control (`sc_fg_disabled`; was two dims on top of each other) | 3:1 | 1.2 / 1.4 | 3.5 / 3.4 |
+| Keyboard focus ring (`sc_accent_text`; was half of it) | 3:1 | 2.4 / 2.5 | 6.3 / 5.5 |
+| Edge of a colour swatch (`sc_fg_disabled`; had none) | 3:1 | none | 3.5 / 3.3 |
 
 One look means "on": the soft accent, `sc_accent_text` and a
 `sc_accent_edge` hairline, on toolbar toggles, the canvas toggles, the

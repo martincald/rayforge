@@ -306,8 +306,17 @@ button.suggested-action,
 
 .sc-toolbar > button:focus-visible,
 .sc-jog button:focus-visible {
-    outline: $stroke solid @sc_accent;
+    outline: $stroke solid @sc_accent_text;
     outline-offset: -$hairline;
+}
+
+/* Everywhere else libadwaita places the ring, and at half strength:
+   2.4:1. The same colour at full strength. */
+:focus-visible,
+entry:focus-within:not(.error),
+spinbutton:focus-within:not(.error),
+row.entry:focus-within:not(.error) {
+    outline-color: @sc_accent_text;
 }
 
 /* --- Panels ----------------------------------------------------- */

@@ -329,6 +329,22 @@ def test_the_selection_frame_is_drawn_in_the_accent():
 
 
 @BOTH_THEMES
+def test_the_keyboard_focus_ring_stands_out(dark):
+    """One colour everywhere, at full strength; libadwaita's own is half
+    of it."""
+    rings = re.findall(
+        r":focus-visible[^{]*\{\s*outline[^:]*: (?:\S+ solid )?(@\w+);",
+        theme._RULES,
+    )
+    assert len(rings) == 2 and len(set(rings)) == 1
+    tokens = _tokens(dark)
+    drawn = _resolve(rings[0], tokens)
+    for name, surface in _surfaces(tokens).items():
+        assert _contrast(drawn[:3], surface) >= 3.0, name
+        assert drawn[3] == 1.0
+
+
+@BOTH_THEMES
 def test_a_swatch_has_an_edge_where_its_colour_has_none(dark):
     """White acrylic in the light theme, black acrylic in the dark one."""
     tokens = _tokens(dark)
