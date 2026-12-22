@@ -9,6 +9,7 @@ keeps HP-GL's own orientation, with Y pointing up.
 import logging
 import math
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from raygeo.geo import Geometry
@@ -19,9 +20,10 @@ PLOTTER_UNITS_PER_MM = 40.0
 MAX_ARC_SWEEP_DEG = 90.0
 
 _ESCAPE_RE = re.compile(rb"\x1b(?:%-?\d*[AB]|E|[^A-Za-z]*[A-Za-z@])")
-_LABEL_RE = re.compile(rb"LB[^\x03]*\x03?", re.IGNORECASE)
+_COMMENT_RE = re.compile(r'\s*"[^"]*"')
 _INSTRUCTION_RE = re.compile(r"([A-Za-z]{2})([^A-Za-z;]*)")
 _NUMBER_RE = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)")
+_END_OF_TEXT = "\x03"
 
 HARMLESS = frozenset(
     {
@@ -202,29 +204,51 @@ def _execute(plotter: _Plotter, name: str, values: list[float]):
         plotter.drawing.unsupported.add(name)
 
 
+def _instructions(text: str) -> Iterator[tuple[str, str]]:
+    """
+    Each instruction's name and parameters, read one after the other:
+    the text of a label (LB) runs to the terminator in force (the
+    character DT gave, else ETX), that of a comment (CO) to its closing
+    quote, and neither is read as instructions.
+    """
+    terminator = _END_OF_TEXT
+    position = 0
+    while match := _INSTRUCTION_RE.search(text, position):
+        name = match.group(1).upper()
+        start, position = match.end(1), match.end()
+        if name in ("IN", "DF"):
+            terminator = _END_OF_TEXT
+        elif name == "DT":
+            given = text[start : start + 1]
+            position = start + 1
+            terminator = _END_OF_TEXT if given in ";\r\n" else given
+        elif name == "LB":
+            end = text.find(terminator, start)
+            position = end + 1 if end >= 0 else len(text)
+        elif name == "CO":
+            comment = _COMMENT_RE.match(text, start)
+            if comment is not None:
+                position = comment.end()
+        yield name, match.group(2)
+
+
 def parse_hpgl(data: bytes) -> HpglDrawing:
     """
     Parses HP-GL data into geometry per pen, in millimetres.
 
     Supported are IN, DF, SP, PU, PD, PA, PR, CI, AA, AR and the edge
     and fill rectangles EA, ER, RA and RR (drawn as outlines). Labels
-    (LB) are skipped. Other instructions that change the drawing, such
-    as scaling, are listed in ``unsupported``.
+    (LB) are skipped. They and other instructions that change the
+    drawing, such as scaling, are listed in ``unsupported``.
     """
-    cleaned = _ESCAPE_RE.sub(b"", data)
-    has_labels = _LABEL_RE.search(cleaned) is not None
-    cleaned = _LABEL_RE.sub(b";", cleaned)
-    text = cleaned.decode("ascii", errors="ignore")
+    text = _ESCAPE_RE.sub(b"", data).decode("latin-1")
 
     plotter = _Plotter()
-    for match in _INSTRUCTION_RE.finditer(text):
-        name = match.group(1).upper()
-        values = [float(v) for v in _NUMBER_RE.findall(match.group(2))]
+    for name, parameters in _instructions(text):
+        values = [float(v) for v in _NUMBER_RE.findall(parameters)]
         _execute(plotter, name, values)
 
     drawing = plotter.drawing
-    if has_labels:
-        drawing.unsupported.add("LB")
     drawing.geometries_by_pen = {
         pen: geo
         for pen, geo in sorted(drawing.geometries_by_pen.items())

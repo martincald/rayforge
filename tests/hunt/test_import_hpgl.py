@@ -76,7 +76,6 @@ async def test_a_scale_that_is_not_applied_is_reported(doc_editor, tmp_path):
     assert found.told or wrong(found.strokes(), [letter_f()]) is None
 
 
-@bug("a label runs to the end of the file when DT changes its terminator")
 async def test_a_label_ends_where_dt_says(doc_editor, tmp_path):
     data = f"IN;SP1;DT#;{plot_f()}PU3000,0;LBpart 1#PU;{plot_f(60)}SP0;"
 
@@ -87,7 +86,6 @@ async def test_a_label_ends_where_dt_says(doc_editor, tmp_path):
     )
 
 
-@bug("the text of a comment is read as instructions")
 @pytest.mark.parametrize(
     "comment", ["test plot, PD 0,0,4000,4000", "speed 10 mm/s"]
 )
