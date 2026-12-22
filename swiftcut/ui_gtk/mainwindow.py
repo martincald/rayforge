@@ -2176,8 +2176,11 @@ class MainWindow(Adw.ApplicationWindow):
         For GTK signals, returning True PREVENTS the default handler from
         running (i.e., stops the close). Returning False allows it.
         """
-        self._save_geometry()
-        self._save_bottom_panel()
+        try:
+            self._save_geometry()
+            self._save_bottom_panel()
+        except OSError:
+            logger.exception("Could not save the window's settings")
         if self.doc_editor.is_saved:
             return False  # Allow the window to close
 

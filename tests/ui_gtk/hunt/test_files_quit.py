@@ -69,12 +69,7 @@ def _unsaved_shape(win):
     "settings",
     [
         "written",
-        pytest.param(
-            "not written",
-            marks=pytest.mark.xfail(
-                strict=True, reason="the failed write ends in a plain close"
-            ),
-        ),
+        "not written",
     ],
 )
 def test_quit_asks_before_unsaved_work_is_dropped(
