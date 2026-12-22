@@ -45,6 +45,16 @@ class SketchCmd:
                 if old_params == updated_params:
                     continue
 
+                # The setter resizes the shape to its natural size. Undone
+                # last, this gives it back the size it had.
+                t.execute(
+                    ChangePropertyCommand(
+                        target=wp,
+                        property_name="matrix",
+                        new_value=wp.matrix.copy(),
+                        old_value=wp.matrix.copy(),
+                    )
+                )
                 # Use a property change command, which will trigger the
                 # setter on the WorkPiece, causing it to regenerate.
                 cmd = ChangePropertyCommand(

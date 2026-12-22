@@ -113,7 +113,6 @@ def test_undo_of_deleting_the_active_layer_makes_it_active_again(bench):
     assert editor.doc.active_layer is other
 
 
-@pytest.mark.xfail(strict=True, reason="undo gives the natural size")
 def test_undo_of_a_sketch_parameter_restores_a_resized_sketch(bench):
     from sketcher.ui_gtk.sketch_cmd import SketchCmd
 
@@ -124,11 +123,16 @@ def test_undo_of_a_sketch_parameter_restores_a_resized_sketch(bench):
     editor.transform.set_size([shape], 200, 100)
     before = job_bytes(editor.doc, machine)
     SketchCmd(editor).set_workpiece_parameters([shape], {"W": 60})
+    changed = job_bytes(editor.doc, machine)
 
     editor.history_manager.undo()
 
     assert shape.size == pytest.approx((200, 100))
     assert job_bytes(editor.doc, machine) == before
+
+    editor.history_manager.redo()
+
+    assert job_bytes(editor.doc, machine) == changed
 
 
 @pytest.mark.xfail(strict=True, reason="the new asset is added unrecorded")
