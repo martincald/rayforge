@@ -8,6 +8,7 @@ for every element during a pan or zoom.
 from unittest.mock import MagicMock
 
 import cairo
+import numpy as np
 import pytest
 from gi.repository import Gdk, GLib, Gtk
 from raygeo.geo import Geometry
@@ -163,6 +164,35 @@ def test_a_stale_composite_is_painted_as_it_is_while_rebuilding_waits(
     elem._draw_ops(ctx, rebuild=True)
 
     rebuild.assert_called_once()
+
+
+def test_a_resized_shape_keeps_its_old_composite_on_it(surface):
+    """
+    Undoing a resize left the preview at the size and place it had, a
+    grey copy beside the shape, until the pipeline was done.
+    """
+    _, _, add = surface
+    wp, elem = add(_square(), (20, 20), (40, 30))
+    white = cairo.ImageSurface(cairo.FORMAT_ARGB32, 40, 30)
+    paint = cairo.Context(white)
+    paint.set_source_rgb(1, 1, 1)
+    paint.paint()
+    elem._composited_surface = white
+    elem._composited_bbox_mm = (0.0, 0.0, 40.0, 30.0)
+    elem._composited_wp_size_mm = (40.0, 30.0)
+
+    wp.set_size(20, 15)
+
+    # The shape's own 1x1 box, with as much again around it.
+    target = cairo.ImageSurface(cairo.FORMAT_A8, 30, 30)
+    ctx = cairo.Context(target)
+    ctx.translate(10, 10)
+    ctx.scale(10, 10)
+    elem._paint_composite(ctx)
+    target.flush()
+    rows = np.frombuffer(target.get_data(), np.uint8).reshape(30, -1)
+    ys, xs = np.nonzero(rows[:, :30] > 127)
+    assert (xs.min(), xs.max(), ys.min(), ys.max()) == (10, 19, 10, 19)
 
 
 def test_after_the_drag_ends_nothing_is_suppressed(dragging):
