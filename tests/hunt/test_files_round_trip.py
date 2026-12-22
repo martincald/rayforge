@@ -11,7 +11,7 @@ import json
 
 import hypothesis.strategies as st
 from files_harness import add_shape, add_step, job_bytes, lab_machine
-from hypothesis import HealthCheck, given, settings
+from hypothesis import HealthCheck, given, reject, settings
 from raygeo.ops.state import CoolantMode
 
 from swiftcut.core.doc import Doc
@@ -62,6 +62,9 @@ CHOICES = {
     "applied_recipe_uid": [None, "recipe-1"],
 }
 finite = st.floats(allow_nan=False, allow_infinity=False)
+# Shares of the step's power. More than the whole is read as the whole:
+# the oldest files have the machine's highest power there.
+SHARES = {"min_power_level", "max_power_level"}
 
 
 def _like(value):
@@ -94,6 +97,8 @@ def _changes(draw, step):
             changes[key] = blocks
         elif key in CHOICES:
             changes[key] = draw(st.sampled_from(CHOICES[key]))
+        elif key in SHARES:
+            changes[key] = draw(st.floats(0.0, 1.0))
         else:
             changes[key] = draw(_like(known[key]))
     return changes
@@ -214,4 +219,10 @@ def test_a_reopened_project_makes_the_same_job(context_initializer, data):
     again = _reopened(doc)
 
     assert _as_saved(again) == _as_saved(doc)
-    assert job_bytes(again, machine) == job_bytes(doc, machine)
+    try:
+        job = job_bytes(doc, machine)
+    except ValueError:
+        # Over 256 parts there is no job, a finding with its own test
+        # (test_pipeline_post_processing.py).
+        reject()
+    assert job_bytes(again, machine) == job
