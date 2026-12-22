@@ -299,9 +299,10 @@ class RuidaClient:
                 (blob_size, chunk_count).
             on_chunk: Called after each acknowledged chunk with
                 (index, chunk_count, chunk_size, attempts).
-            should_stop: Asked before each chunk; once it returns
-                True nothing more is sent, so a Stop that went out
-                between two chunks is the last thing on the wire.
+            should_stop: Asked before each chunk and each repeat of
+                one; once it returns True nothing more is sent, so a
+                Stop that went out between two of them is the last
+                thing on the wire.
 
         Returns:
             False if should_stop ended the upload, True otherwise.
@@ -316,9 +317,9 @@ class RuidaClient:
         if on_start:
             on_start(len(blob), len(chunks))
         for i, chunk in enumerate(chunks):
-            if should_stop():
+            attempts = await self._send_job_chunk(chunk, should_stop)
+            if not attempts and should_stop():
                 return False
-            attempts = await self._send_job_chunk(chunk)
             if not attempts:
                 raise RuntimeError(
                     f"Controller did not acknowledge job chunk "
@@ -329,18 +330,23 @@ class RuidaClient:
                 on_chunk(i + 1, len(chunks), len(chunk), attempts)
         return True
 
-    async def _send_job_chunk(self, chunk: bytes) -> int:
+    async def _send_job_chunk(
+        self, chunk: bytes, should_stop: Callable[[], bool]
+    ) -> int:
         """
         Send one job chunk and wait for its ACK, retrying on NAK or
         timeout up to JOB_SEND_ATTEMPTS times.
 
         Returns:
             The number of attempts used once the chunk is
-            acknowledged, or 0 if it never was.
+            acknowledged, or 0 if it never was or should_stop ended
+            the attempts.
         """
         loop = asyncio.get_event_loop()
         for attempt in range(1, JOB_SEND_ATTEMPTS + 1):
             async with self._send_lock:
+                if should_stop():
+                    return 0
                 future: asyncio.Future = loop.create_future()
                 self._pending_job_acks.append(future)
                 try:

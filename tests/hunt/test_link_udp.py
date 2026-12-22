@@ -78,10 +78,6 @@ async def driver(lite_context, machine, device, monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(
-    strict=True,
-    reason="the chunk retry loop never checks for a Stop",
-)
 async def test_a_stop_during_the_upload_is_the_last_word(driver, device):
     """
     One ACK is lost and Stop is pressed while the driver waits for it.
