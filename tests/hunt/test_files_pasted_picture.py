@@ -27,7 +27,6 @@ def _photo(path):
     return path
 
 
-@pytest.mark.xfail(strict=True, reason="pasted without its picture")
 @pytest.mark.asyncio
 async def test_a_picture_pasted_into_a_new_project_is_saved_with_it(
     context_initializer, task_mgr, tmp_path
