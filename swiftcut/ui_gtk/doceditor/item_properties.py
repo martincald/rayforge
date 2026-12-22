@@ -3,7 +3,7 @@ import weakref
 from gettext import gettext as _
 from typing import TYPE_CHECKING, Optional
 
-from gi.repository import GLib, Gtk
+from gi.repository import GLib, GObject, Gtk
 from raygeo.geo import Matrix
 
 from ...context import get_context
@@ -72,6 +72,7 @@ class DocItemPropertiesWidget(Gtk.Box):
         )
         self.scroller.set_propagate_natural_height(True)
         self.scroller.set_propagate_natural_width(True)
+        self.scroller.add_css_class("sc-more")
         self.scroller.set_child(self._rows_container)
         self._main_expander.set_child(self.scroller)
 
@@ -167,6 +168,17 @@ class DocItemPropertiesWidget(Gtk.Box):
                 for widget in widgets:
                     widget.set_visible(False)
                     self._rows_container.append(widget)
+                    row = widget.get_parent()
+                    if row is not self._rows_container:
+                        # The list wraps a plain widget in a row of its
+                        # own, which stayed as an empty gap when the
+                        # widget hid.
+                        widget.bind_property(
+                            "visible",
+                            row,
+                            "visible",
+                            GObject.BindingFlags.SYNC_CREATE,
+                        )
 
     def set_items(self, items: list[DocItem] | None, propagate: bool = True):
         """

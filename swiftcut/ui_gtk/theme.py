@@ -342,7 +342,7 @@ button.suggested-action,
 }
 
 /* --- More to scroll ---------------------------------------------- */
-/* GTK marks an edge with content beyond it; its own mark is a 4px
+/* GTK marks an edge with content beyond it; its own mark is a thin
    tint nobody sees. */
 .sc-more > undershoot.left {
     background: linear-gradient(to right, @sc_more, transparent $space_group);

@@ -7,7 +7,7 @@ from gi.repository import Gtk
 from ...core.step_registry import step_registry
 from ...core.undo.list_cmd import ListItemCommand, ReorderListCommand
 from ...core.workflow import Workflow
-from ..layout import ROW_MIN_HEIGHT_COMPACT
+from ..layout import ROW_MIN_HEIGHT_COMPACT, SPACE_CONTROL
 from ..shared.draglist import DragListBox
 from ..shared.expander import ExpanderWithButton
 from ..shared.gtk import release_tree
@@ -41,6 +41,10 @@ class WorkflowView(ExpanderWithButton):
 
         self.draglist = DragListBox()
         self.draglist.reordered.connect(self.on_workflow_reordered)
+        self.empty_label = Gtk.Label(label=_("No steps yet. Add one with +"))
+        self.empty_label.add_css_class("dim-label")
+        self.empty_label.set_margin_top(SPACE_CONTROL)
+        self.empty_label.set_margin_bottom(SPACE_CONTROL)
         # Past its cap the list scrolls inside the card, under a header
         # that stays put.
         self.scroller = Gtk.ScrolledWindow()
@@ -49,8 +53,10 @@ class WorkflowView(ExpanderWithButton):
         )
         self.scroller.set_propagate_natural_height(True)
         self.scroller.set_propagate_natural_width(True)
+        self.scroller.add_css_class("sc-more")
         self.scroller.set_child(self.draglist)
         self.append_content(self.scroller)
+        self.append_content(self.empty_label)
 
         self.add_button.connect("clicked", self.on_button_add_clicked)
 
@@ -106,6 +112,9 @@ class WorkflowView(ExpanderWithButton):
             if count == 1
             else _("{count} steps").format(count=count)
         )
+
+        self.empty_label.set_visible(count == 0)
+        self.scroller.set_visible(count > 0)
 
         # Rebuild the list of step widgets
         self.update_list()
