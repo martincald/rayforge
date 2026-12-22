@@ -20,6 +20,7 @@ from raygeo.svg.transform import parse_svg_transform
 
 from ...shared.util.localized import get_system_language
 from .svg_tree import (
+    INHERITED,
     XLINK_HREF,
     _css,
     _has_stroke,
@@ -375,18 +376,30 @@ class _PlainWriter:
         stretched or slanted: raygeo leaves a circle's arc an arc of a
         circle there, of another size than the oval it draws.
         """
+        has_css = any(_local(e) == "style" for e in root.iter())
         for element in self._stretched(root):
             path = _curves(element)
             if path is None:
                 continue
             if _local(element) != "path":
-                # The rules for its own tag no longer reach it.
-                css = _css(element, self.rules)
-                style = ";".join(f"{name}:{css[name]}" for name in css)
-                if style:
-                    element.set("style", style)
+                if has_css:
+                    self._keep_style(element)
                 element.tag = element.tag[: -len(_local(element))] + "path"
             self._set(element, "d", path)
+
+    def _keep_style(self, element: ET.Element) -> None:
+        """
+        An element's look in its style, before it gets another tag: the
+        rules for its own no longer reach it, and those for the other do.
+        """
+        look = dict.fromkeys(INHERITED, "inherit")
+        look |= {"display": "inline", "opacity": "1", "clip-path": "none"}
+        look |= {name: element.get(name, look[name]) for name in look}
+        look |= _css(element, self.rules)
+        element.set(
+            "style",
+            ";".join(f"{name}:{look[name]} !important" for name in look),
+        )
 
     @staticmethod
     def _stretched(root: ET.Element) -> list[ET.Element]:

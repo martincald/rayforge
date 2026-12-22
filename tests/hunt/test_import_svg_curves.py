@@ -106,3 +106,38 @@ def test_a_stretched_circle_is_filled_where_it_is_cut():
     (path,) = tree.root.paths()
     assert path.filled
     assert path.geometry.rect() == pytest.approx((60, 20, 100, 40), abs=0.01)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("css", "look", "ovals"),
+    [
+        ("path{fill:black}", 'fill="none"', 0),
+        ("path{display:inline}", 'display="none"', 0),
+        (
+            "circle{display:none!important}path{display:inline!important}",
+            "",
+            0,
+        ),
+        ("path{display:none}", LINE, 1),
+        ("circle{fill:none;stroke:#000}path{stroke:none}", "", 1),
+    ],
+)
+async def test_a_stretched_circle_keeps_its_own_look(
+    doc_editor, tmp_path, css, look, ovals
+):
+    """What the file says of its paths is not about its circles."""
+    body = (
+        f"<style>{css}</style>"
+        f'<rect x="5" y="5" width="10" height="10" {LINE}/>'
+        f'<circle cx="40" cy="40" r="10" transform="scale(2 1)" {look}/>'
+    )
+    path = write_svg(tmp_path / "f.svg", body, PAGE)
+
+    found = await import_file(doc_editor, path)
+
+    expected = [polygon([(0, 0), (10, 0), (10, 10), (0, 10)])]
+    if ovals:
+        # The square's lower left corner is at (5, 65), y up.
+        expected += [oval(80 - 5, 40 - 65, 20, 10)]
+    assert wrong(found.strokes(), expected, 0.1) is None
