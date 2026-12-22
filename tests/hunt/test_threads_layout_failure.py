@@ -14,11 +14,6 @@ from pipeline_harness import F_SHAPE, add_shape, lab_machine, place
 from swiftcut.doceditor.editor import DocEditor
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="a failed Auto Layout is written to the log only",
-)
 @pytest.mark.asyncio
 async def test_a_layout_that_dies_is_reported(
     context_initializer, task_mgr, monkeypatch
