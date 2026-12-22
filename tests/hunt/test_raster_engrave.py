@@ -29,20 +29,12 @@ GRADIENT = np.kron(
     np.linspace(0, 240, 20).astype(np.uint8), np.ones((20, 10), np.uint8)
 )
 
-MIRRORED = pytest.mark.xfail(
-    strict=True,
-    reason="raygeo 1.38.3 reverses the samples of every other row but not "
-    "the row, so those rows are engraved mirrored",
-)
-
 
 @pytest.mark.parametrize(
     "values",
     [
-        pytest.param({}, marks=MIRRORED, id="as created"),
-        pytest.param(
-            {"scan_angle": 180.0}, marks=MIRRORED, id="upside down rows"
-        ),
+        pytest.param({}, id="as created"),
+        pytest.param({"scan_angle": 180.0}, id="upside down rows"),
         pytest.param({"scan_mode": "FULL_SWEEP"}, id="full sweep"),
     ],
 )
@@ -63,6 +55,38 @@ def test_every_row_is_darker_where_the_picture_is(
     assert len(halves) >= 20
     mirrored = [n for n, (left, right) in enumerate(halves) if left < right]
     assert not mirrored, halves[:4]
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        pytest.param({}, id="as created"),
+        pytest.param({"scan_angle": 45.0}, id="45 degrees"),
+        pytest.param({"scan_angle": 90.0}, id="90 degrees"),
+        pytest.param({"cross_hatch": True}, id="cross hatch"),
+        pytest.param({"scan_mode": "FULL_SWEEP"}, id="full sweep"),
+    ],
+)
+def test_the_dose_follows_the_picture(values, machine, context_initializer):
+    """Blocks of 1 mm in random grays, every fourth one white: the
+    power burnt on each block against its gray."""
+    rng = np.random.default_rng(5)
+    blocks = rng.integers(0, 256, (12, 20)).astype(np.uint8)
+    blocks[rng.random(blocks.shape) < 0.25] = 255
+    doc = empty_doc()
+    add_picture(doc, np.kron(blocks, np.ones((10, 10), np.uint8)), (20, 12))
+    add_step(context_initializer, doc, "EngraveStep", **values)
+    _, burns = send(doc, machine)
+
+    dose = np.zeros(blocks.shape)
+    for b in burns:
+        steps = max(1, round(b.length / 0.05))
+        at = (np.arange(steps) + 0.5) / steps
+        col = (b.x0 + (b.x1 - b.x0) * at - 100).astype(int).clip(0, 19)
+        row = 11 - (b.y0 + (b.y1 - b.y0) * at - 200).astype(int).clip(0, 11)
+        np.add.at(dose, (row, col), b.power * b.length / steps)
+    match = np.corrcoef(dose.ravel(), 255.0 - blocks.ravel())[0, 1]
+    assert match > 0.98
 
 
 @pytest.mark.parametrize(

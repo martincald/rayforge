@@ -12,6 +12,7 @@ import cairo
 import numpy as np
 from raygeo.cnc.execution.specs import ComputePayload
 from raygeo.geo import Geometry
+from raygeo.image.scan import ScanMode
 from raygeo.ops.assembly import Assembler
 from raygeo.ops.assembly.raster import RasterSpec
 from raygeo.ops.part import Part
@@ -267,6 +268,12 @@ class EngraveStep(LaserStep):
             if kwargs["dot_width_correction_mm"] is not None
             else spot_x / 2.0
         )
+        scan_mode = kwargs["scan_mode"]
+        if depth_mode is DepthMode.POWER_MODULATION:
+            # raygeo 1.38 turns the samples of every other segmented
+            # row around, but not the row: it was burnt mirrored. The
+            # other modes burn a run at one power, so it does not show.
+            scan_mode = ScanMode.FULL_SWEEP.name.lower()
         x_off, y_off, _w, _h = workpiece.bbox
         alpha_arr = (
             (alpha * 255).astype(np.uint8).tobytes()
@@ -284,7 +291,7 @@ class EngraveStep(LaserStep):
             angle=kwargs["angle"],
             offset_x_mm=x_off,
             offset_y_mm=y_off,
-            scan_mode=kwargs["scan_mode"],
+            scan_mode=scan_mode,
             cross_hatch=kwargs["cross_hatch"],
             num_depth_levels=kwargs["num_depth_levels"],
             z_step_down=kwargs["z_step_down"],

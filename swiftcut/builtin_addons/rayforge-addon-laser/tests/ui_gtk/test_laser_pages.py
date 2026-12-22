@@ -213,6 +213,22 @@ def test_raster_page_engrave_row(editor, laser_machine, ui_context):
 
 
 @pytest.mark.ui
+def test_raster_scan_mode_is_offered_where_it_applies(
+    editor, laser_machine, ui_context
+):
+    """Power Modulation sweeps whole rows whatever Scan Mode says."""
+    step: Any = step_registry.get("EngraveStep").create(ui_context)
+    page = RasterSettingsPage(editor, step)
+    assert not page.scan_mode_row.get_visible()
+
+    step.depth_mode = "CONSTANT_POWER"
+    page = RasterSettingsPage(editor, step)
+    assert page.scan_mode_row.get_visible()
+    page.mode_row.set_selected(0)
+    assert not page.scan_mode_row.get_visible()
+
+
+@pytest.mark.ui
 def test_dialog_uses_contour_page(editor, laser_machine, ui_context):
     dialog = StepSettingsDialog(editor, _contour_step(ui_context))
     assert type(dialog.general_view).__name__ == "ContourStepSettingsPage"

@@ -528,6 +528,9 @@ class RasterSettingsPage(LaserStepSettingsPage):
         self.max_power_row.set_visible(is_power_mode)
         self.sample_interval_row.set_visible(is_power_mode)
         self.power_levels_row.set_visible(is_power_mode)
+        # Power Modulation always sweeps the whole row, see
+        # EngraveStep.build_compute_payload.
+        self.scan_mode_row.set_visible(not is_power_mode)
 
         uses_grayscale = is_power_mode or is_multi_pass
         self.histogram_row.set_visible(uses_grayscale)

@@ -231,7 +231,6 @@ async def test_rescan_content_reaches_the_cut(bench, key, value, given):
                 "depth_mode": "CONSTANT_POWER",
                 "line_interval_mm": 0.8,
                 "cross_hatch": True,
-                "scan_mode": "FULL_SWEEP",
             },
         ),
     ],
@@ -251,6 +250,18 @@ async def test_every_other_setting_reaches_the_job(bench, kind, changes):
         )
         bench.editor.history_manager.undo()
         bench.compare(await bench.sent(), before)
+
+
+@pytest.mark.asyncio
+async def test_a_new_scan_mode_reaches_the_job(bench):
+    """Not in Power Modulation, which always sweeps the whole row."""
+    step = add_step(
+        bench.context, bench.layer, "EngraveStep", depth_mode="CONSTANT_POWER"
+    )
+    add_svg(bench.doc, bench.layer, GREY_ART, place(20, 20, 40, 30))
+    await bench.check_change(
+        lambda: bench.change(step, "scan_mode", "FULL_SWEEP")
+    )
 
 
 @pytest.mark.asyncio
