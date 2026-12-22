@@ -413,6 +413,11 @@ class PdfVectorImporter(Importer):
             text = text[: _TEXT_PREVIEW - 1] + "\u2026"
         return text
 
+    @property
+    def left_out(self) -> list[str]:
+        """What the page shows that the paths do not have."""
+        return list(self._tree_warnings)
+
     def _ensure_paths(self) -> list[PathNode]:
         """The paths, opening the document first if parse() has not."""
         if self._paths is not None:
@@ -449,7 +454,7 @@ class PdfVectorImporter(Importer):
             root=root,
             unit_to_mm=PT_TO_MM,
             is_y_down=True,
-            warnings=list(self._tree_warnings),
+            warnings=self.left_out,
         )
 
     def _add_sublayers(

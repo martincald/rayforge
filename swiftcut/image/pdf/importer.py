@@ -68,6 +68,8 @@ class PdfImporter(Importer):
             self._stamp_importer_identity(import_result.payload.source)
 
         if import_result:
+            if isinstance(delegate, PdfVectorImporter):
+                import_result.warnings.extend(delegate.left_out)
             import_result.warnings.extend(self._warnings)
             import_result.errors.extend(self._errors)
 

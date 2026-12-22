@@ -64,10 +64,7 @@ async def test_a_dashed_rectangle_does_not_stop_the_import(
     assert found.doc.all_workpieces, found.told
 
 
-unsaid = bug("a .pdf gets none of the warnings an .ai gets")
-
-
-@pytest.mark.parametrize("suffix", [".ai", pytest.param(".pdf", marks=unsaid)])
+@pytest.mark.parametrize("suffix", [".ai", ".pdf"])
 async def test_text_that_is_not_imported_is_reported(
     doc_editor, tmp_path, suffix
 ):
@@ -110,7 +107,7 @@ def layered_pdf(path, hidden=(), outside=False):
     return path
 
 
-@pytest.mark.parametrize("suffix", [".ai", pytest.param(".pdf", marks=unsaid)])
+@pytest.mark.parametrize("suffix", [".ai", ".pdf"])
 async def test_a_hidden_layer_is_reported(doc_editor, tmp_path, suffix):
     path = layered_pdf(tmp_path / f"f{suffix}", hidden=["Engrave"])
 
