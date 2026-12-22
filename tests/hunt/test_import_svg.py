@@ -105,8 +105,6 @@ L_SHAPE = ((0, 0), (20, 0), (20, 30), (10, 30), (10, 10), (0, 10))
 """Y down, as in the file."""
 L_PATH = f'<path d="M0 0H20V30H10V10H0Z" {LINE}/>'
 
-origin = bug("transform-origin is not read")
-
 
 def placed(x, y, scale=1.0):
     """The L with its corner at (x, y) of a 200 x 100 mm page."""
@@ -152,11 +150,12 @@ def placed(x, y, scale=1.0):
             f'<g style="transform:translate(50px,20px)">{L_PATH}</g>',
             placed(50, 20),
         ),
-        pytest.param(
-            f'<g transform="translate(50 20)"><g transform="scale(2)" '
-            f'transform-origin="20 0">{L_PATH}</g></g>',
-            placed(30, 20, 2),
-            marks=origin,
+        (
+            (
+                '<g transform="translate(90 20)"><g transform="scale(2)" '
+                f'transform-origin="20 0">{L_PATH}</g></g>'
+            ),
+            placed(70, 20, 2),
         ),
         (
             (
