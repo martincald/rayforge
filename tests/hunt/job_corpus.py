@@ -290,7 +290,8 @@ def reopened_min_power(editor, machine):
 
 
 def ungrouped_tab(editor, machine):
-    """Two plates that share an edge, the right one held there by a tab."""
+    """Two plates that share an edge, the right one held there by a tab,
+    apart and moved 20 mm away from each other."""
     layer = editor.doc.active_layer
     layer.workflow.set_steps([])
     _step(editor.context, layer, "ContourStep")
@@ -298,7 +299,9 @@ def ungrouped_tab(editor, machine):
     pair.extend(_geometry([(0.5, 0), (0.5, 1), (1, 1), (1, 0)]))
     tab = Tab(width=3.0, segment_index=6, pos=0.5)
     pair = _vector(editor.doc, layer, pair, _place(100, 100, 100, 100), [tab])
-    editor.group.ungroup_items([pair])
+    pieces = editor.group.ungroup_items([pair])
+    right = max(pieces, key=lambda piece: piece.pos[0])
+    right.matrix = Matrix.translation(20, 0) @ right.matrix
     return editor.doc
 
 
