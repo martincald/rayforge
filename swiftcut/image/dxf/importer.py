@@ -349,8 +349,7 @@ class DxfImporter(Importer):
 
         # 3. Consolidate (Adaptive Tolerance)
         w, h = doc_bounds[2], doc_bounds[3]
-        diag = math.hypot(w, h)
-        adaptive_tolerance = max(0.01, diag / 20000.0)
+        adaptive_tolerance = self._gap_tolerance(doc, math.hypot(w, h))
 
         for layer_name, geo in geometries_by_layer.items():
             if geo and not geo.is_empty():
@@ -491,23 +490,24 @@ class DxfImporter(Importer):
 
         # 2. Sort/Chain paths and Consume
         final_geometries = {}
+        join = self._join_distance(doc)
         for layer_name, paths in raw_paths_by_layer.items():
             if not paths:
                 continue
 
             # Sort paths so end[i] approx== start[i+1]
-            sorted_paths = self._chain_paths(paths)
+            sorted_paths = self._chain_paths(paths, join)
 
             geo = Geometry()
             for path in sorted_paths:
-                self._consume_native_path(geo, path)
+                self._consume_native_path(geo, path, join)
 
             if not geo.is_empty():
                 final_geometries[layer_name] = geo
 
         return final_geometries
 
-    def _chain_paths(self, paths: list) -> list:
+    def _chain_paths(self, paths: list, join: float) -> list:
         """
         Greedy sorting of paths to restore continuity.
         Groups paths that share endpoints into contiguous chains.
@@ -516,12 +516,13 @@ class DxfImporter(Importer):
             return []
 
         # Index start points for O(1) lookups
-        # Precision: 3 decimal places ensures visual continuity matches
+        # Precision: ten times the distance at which ends are joined
+        precision = 0.1 / join
         start_map: defaultdict[tuple[int, int], list[int]] = defaultdict(list)
 
         for i, p in enumerate(paths):
             s = p.start
-            key = (int(s.x * 1000), int(s.y * 1000))
+            key = (int(s.x * precision), int(s.y * precision))
             start_map[key].append(i)
 
         ordered = []
@@ -540,7 +541,7 @@ class DxfImporter(Importer):
 
                 # Look for a path starting where this one ends
                 e = p.end
-                end_key = (int(e.x * 1000), int(e.y * 1000))
+                end_key = (int(e.x * precision), int(e.y * precision))
 
                 candidates = start_map.get(end_key)
                 next_idx = -1
@@ -559,7 +560,7 @@ class DxfImporter(Importer):
 
         return ordered
 
-    def _consume_native_path(self, geo: Geometry, path):
+    def _consume_native_path(self, geo: Geometry, path, join: float):
         from ezdxf.path import Command
 
         if not path:
@@ -573,7 +574,7 @@ class DxfImporter(Importer):
             lx, ly, lz = geo.get_last_point()
             if (lx - start.x) ** 2 + (ly - start.y) ** 2 + (
                 lz - start.z
-            ) ** 2 < 1e-8:
+            ) ** 2 < join**2:
                 is_continuous = True
 
         if not is_continuous:
@@ -599,12 +600,26 @@ class DxfImporter(Importer):
                 cx, cy, cz = geo.get_last_point()
                 if (cx - end.x) ** 2 + (cy - end.y) ** 2 + (
                     cz - end.z
-                ) ** 2 > 1e-8:
+                ) ** 2 > join**2:
                     geo.move_to(end.x, end.y, end.z)
 
     def _get_scale_to_mm(self, doc, default: float = 1.0) -> float:
         insunits = doc.header.get("$INSUNITS", 0)
         return units_to_mm.get(insunits, default) or default
+
+    def _join_distance(self, doc) -> float:
+        """
+        How near two ends are one point, in drawing units: 0.0001, but
+        never over 0.01 mm.
+        """
+        return min(1e-4, 0.01 / self._get_scale_to_mm(doc))
+
+    def _gap_tolerance(self, doc, diagonal: float) -> float:
+        """
+        The gap that is closed in a drawing with this diagonal: 0.01
+        mm, or more in a large one. All in drawing units.
+        """
+        return max(0.01 / self._get_scale_to_mm(doc), diagonal / 20000.0)
 
     def _get_bounds_native(self, doc):
         from ezdxf import bbox

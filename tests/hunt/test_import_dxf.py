@@ -262,15 +262,12 @@ async def test_text_is_converted_to_paths_or_reported(
     assert found.told or length(found.strokes()) > 200
 
 
-gap = bug("gaps are closed up to 0.01 drawing units, not 0.01 mm")
-
-
 @pytest.mark.parametrize(
     ("code", "mm"),
     [
         (4, 1.0),
-        pytest.param(1, 25.4, marks=gap),
-        pytest.param(6, 1000.0, marks=gap),
+        (1, 25.4),
+        (6, 1000.0),
     ],
     ids=["mm", "inches", "metres"],
 )

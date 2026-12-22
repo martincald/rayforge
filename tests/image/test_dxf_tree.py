@@ -199,6 +199,37 @@ def test_each_copy_of_a_block_array_is_a_group():
     assert drawn.rect() == pytest.approx(expected, abs=1e-6)
 
 
+@pytest.mark.parametrize(
+    ("code", "mm"),
+    [(4, 1), (1, 25.4), (2, 304.8), (6, 1e3), (7, 1e6), (13, 1e-3)],
+)
+def test_ends_meet_at_the_same_distance_in_every_unit(code, mm):
+    """
+    A 20 mm square of four LINEs out of order, a mark that starts 0.4
+    mm off its corner, and two cuts that end 0.05 mm apart.
+    """
+    doc = ezdxf.new()
+    doc.header["$INSUNITS"] = code
+    for x0, y0, x1, y1 in (
+        (20, 20, 0, 20),
+        (0.4, 20.4, 3, 23),
+        (0, 0, 20, 0),
+        (0, 20, 0, 0),
+        (20, 0, 20, 20),
+        (30, 0, 40, 0),
+        (40.05, 0, 50, 1),
+    ):
+        doc.modelspace().add_line((x0 / mm, y0 / mm), (x1 / mm, y1 / mm))
+    importer = DxfImporter(_dxf_bytes(doc))
+    importer.parse()
+
+    contours = importer._geometries_by_layer["0"].split_into_contours()
+    paths = list(importer.build_tree().root.paths())
+
+    assert sorted(c.is_closed() for c in contours) == [False] * 3 + [True]
+    assert sorted(p.closed for p in paths) == [False] * 3 + [True]
+
+
 def test_a_turned_insert_in_a_turned_insert_lands_where_cad_draws_it():
     """
     INNER (a 10 x 2 rectangle) inserted turned 90 degrees at (20, 0)

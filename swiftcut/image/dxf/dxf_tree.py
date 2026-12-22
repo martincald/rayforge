@@ -155,7 +155,7 @@ class _DxfTreeBuilder:
             [path for entry in self.pending for path in entry[2]], fast=True
         )
         diagonal = math.hypot(*(box.size.vec2)) if box.has_data else 0.0
-        tolerance = max(0.01, diagonal / 20000.0)
+        tolerance = self.importer._gap_tolerance(self.doc, diagonal)
         loose: dict[str, list[PathNode]] = {}
         for group, layer, raw, colors, transform in self.pending:
             nodes = self._path_nodes(layer, raw, colors, transform, tolerance)
@@ -262,8 +262,9 @@ class _DxfTreeBuilder:
         it starts with.
         """
         geometry = Geometry()
+        join = self.importer._join_distance(self.doc)
         for path in _chain(paths, tolerance):
-            self.importer._consume_native_path(geometry, path)
+            self.importer._consume_native_path(geometry, path, join)
         if geometry.is_empty():
             return []
         geometry.close_gaps(tolerance=tolerance)
