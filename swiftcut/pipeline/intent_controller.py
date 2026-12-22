@@ -206,6 +206,7 @@ class IntentController:
         self._pause_count: int = 0
         self._auto_rebuild: bool = True
         self._data_stale_flag: bool = False
+        self._doc_changes: int = 0
         # Node keys currently reported as active by ``on_batch_progress``
         # mapped to their raw payload (translated when shown), first seen first.
         # Completed nodes are removed via the ``\t{key}`` completion
@@ -356,6 +357,7 @@ class IntentController:
 
     def _on_doc_changed(self, *args: Any, **kwargs: Any) -> None:
         """Trigger a debounced intent rebuild on any doc change."""
+        self._doc_changes += 1
         if self._pause_count > 0 or not self._auto_rebuild:
             if not self._data_stale_flag:
                 self._data_stale_flag = True
@@ -482,7 +484,17 @@ class IntentController:
                 loop=getattr(self._task_manager, "loop", None),
                 doc_epoch=self._doc_epoch,
             )
+            changes = self._doc_changes
             nodes = builder.build(self._doc)
+            if self._rebuild_pending or self._doc_changes != changes:
+                # Edited while it was read: a node may hold one state
+                # of a shape or step under the token of another, and
+                # would stay in the cache as that. The edit asks for
+                # the next build itself, at the latest when a pause
+                # ends; without Auto-update nothing else does.
+                if not self._auto_rebuild:
+                    self._rebuild_pending = True
+                return
             self._refresh_key_to_item_map(nodes)
             new_intent = create_intent_from_nodes(nodes)
             if self._intent is None:

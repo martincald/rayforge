@@ -237,6 +237,12 @@ class IntentBuilder:
         """
         pos_sensitive = step.is_position_sensitive()
         inputs: list[tuple[str, int, WorkPiece]] = []
+        # Before the stages: an edit in between then leaves something
+        # newer under the old token, never something older under the
+        # new one.
+        tokens = [
+            self._compute_token(step, wp, pos_sensitive) for wp in workpieces
+        ]
 
         # Parallelise per-workpiece Part construction (rendering + image
         # preprocessing) when we have a reference to the TaskManager's
@@ -265,9 +271,8 @@ class IntentBuilder:
         else:
             stages = [self._wp_stage(step, wp) for wp in workpieces]
 
-        for wp, stage in zip(workpieces, stages):
+        for wp, token, stage in zip(workpieces, tokens, stages, strict=True):
             key = workpiece_key(wp.uid, step.uid)
-            token = self._compute_token(step, wp, pos_sensitive)
             inputs.append((key, token, wp))
             out.append(self._make_request(key, token, stage))
         return inputs
