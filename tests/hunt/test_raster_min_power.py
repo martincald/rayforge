@@ -1,0 +1,89 @@
+"""Raising a step's Power, after its Min Power was filled in unseen.
+
+The step settings show one power, "Power". Min Power is "Equal to Max
+Power by default" (its text in the recipe editor), and the controller
+burns with it when it moves slowly. So where nobody has picked a Min
+Power, the two a job states for a part have to stay equal.
+"""
+
+import pytest
+from raster_harness import (
+    add_picture,
+    add_step,
+    bundled_machine,
+    empty_doc,
+    job_ops,
+    read_job,
+)
+
+from swiftcut.config import BUILTIN_RECIPES_FILE
+from swiftcut.core.doc import Doc
+from swiftcut.core.recipe_manager import RecipeManager
+from swiftcut.doceditor.step_cmd import StepCmd
+from swiftcut.machine.driver.ruida.ruida_encoder import build_rd_bytes
+
+# Read at import: a fixture clears it for each test.
+SHIPPED_RECIPES = BUILTIN_RECIPES_FILE
+
+
+@pytest.fixture
+def machine(context_initializer):
+    return bundled_machine(context_initializer, "ilab-614")
+
+
+def _powers(doc, machine) -> set[tuple[int, int]]:
+    """(min, max) in percent, as the header and the body state them."""
+    job = read_job(build_rd_bytes(job_ops(doc, machine), machine, doc))
+    assert job.cuts
+    header = {(p["31"], p["32"]) for p in job.parts}
+    body = {(m.min_power, m.max_power) for m in job.cuts}
+    assert header == body
+    return {(round(a / 163.83), round(b / 163.83)) for a, b in body}
+
+
+def _doc(context):
+    doc = empty_doc()
+    add_picture(doc, [[0] * 20] * 20, (20, 20))
+    return doc, add_step(context, doc, "ContourStep")
+
+
+def test_a_new_step_keeps_the_two_powers_equal(machine, context_initializer):
+    doc, step = _doc(context_initializer)
+    step.set_power(0.9)
+    assert _powers(doc, machine) == {(90, 90)}
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="a saved step carries its Min Power as if it had been picked, "
+    "so it no longer follows Power",
+)
+def test_a_power_raised_after_reopening_the_project_is_all_the_power(
+    machine, context_initializer
+):
+    doc, step = _doc(context_initializer)
+    step.set_power(0.65)
+    opened = Doc.from_dict(doc.to_dict())
+    (step,) = opened.active_layer.workflow.steps
+    assert _powers(opened, machine) == {(65, 65)}
+    step.set_power(0.9)
+    assert _powers(opened, machine) == {(90, 90)}
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="a shipped recipe sets Min Power to its own power, and the "
+    "step settings neither show it nor let it follow Power again",
+)
+def test_a_power_raised_after_a_shipped_recipe_is_all_the_power(
+    machine, doc_editor, tmp_path, monkeypatch
+):
+    """The shipped "MDF 6 mm - Cut", 65 % at 12.5 mm/s, turned up to 90 %."""
+    recipes = RecipeManager(tmp_path / "recipes")
+    recipes.sync_builtins(SHIPPED_RECIPES)
+    doc, step = _doc(doc_editor.context)
+    with doc_editor.history_manager.transaction("recipe") as t:
+        StepCmd(doc_editor).apply_recipe(step, recipes.recipes["mdf-6-cut"], t)
+    assert _powers(doc, machine) == {(65, 65)}
+    step.set_power(0.9)
+    assert _powers(doc, machine) == {(90, 90)}
