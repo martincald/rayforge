@@ -349,11 +349,6 @@ async def test_a_newer_copy_of_a_project_cuts_what_is_in_it(bench, tmp_path):
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="the laser head is not in the cache token",
-)
 async def test_the_other_laser_head_is_selected(bench):
     """Only for a machine with two heads; the shop's have one."""
     second = Laser()

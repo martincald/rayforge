@@ -373,12 +373,14 @@ class Step(DocItem, ABC):
     def get_cache_params(self) -> dict[str, Any]:
         """JSON-serialisable step attributes that influence compute output.
 
-        UIDs and cosmetic fields are intentionally omitted so the token
-        only changes when the actual compute inputs change. Domain bases
+        The step's own uid and cosmetic fields are intentionally omitted
+        so the token only changes when the actual compute inputs change.
+        The head's uid is one of those: the ops select it. Domain bases
         extend this with their own process attributes.
         """
         return {
             "type": type(self).__name__,
+            "selected_head_uid": self.selected_head_uid,
             "visible": self.visible,
             "cut_speed": self.cut_speed,
             "max_cut_speed": self.max_cut_speed,
