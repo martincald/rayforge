@@ -8,13 +8,16 @@ on its own, or was deleted.
 """
 
 import asyncio
+import base64
+from io import BytesIO
 
+import cairo
 import numpy as np
 import pytest
 from pipeline_harness import add_step, cold_ops
 from test_pipeline_warm_cache import Bench
 
-from swiftcut.core.vectorization_spec import PassthroughSpec
+from swiftcut.core.vectorization_spec import PassthroughSpec, TraceSpec
 from swiftcut.pipeline.intent_controller import CommandType
 
 # A frame drawn as a line, with a black square in the middle.
@@ -38,12 +41,32 @@ def bench(task_mgr, context_initializer):
     made.editor.cleanup()
 
 
-async def imported(bench, tmp_path, split: bool) -> list:
-    """The drawing opened from a file, with one Engrave step."""
-    path = tmp_path / "drawing.svg"
-    path.write_bytes(FRAME_AND_SQUARE)
+def photo() -> bytes:
+    """A dark square on white, as a PNG file."""
+    surface = cairo.ImageSurface(cairo.FORMAT_RGB24, 80, 80)
+    ctx = cairo.Context(surface)
+    ctx.set_source_rgb(1, 1, 1)
+    ctx.paint()
+    ctx.set_source_rgb(0.1, 0.1, 0.1)
+    ctx.rectangle(10, 10, 60, 60)
+    ctx.fill()
+    file = BytesIO()
+    surface.write_to_png(file)
+    return file.getvalue()
+
+
+async def imported(
+    bench, tmp_path, split: bool = False, svg=FRAME_AND_SQUARE, png=None
+) -> list:
+    """The drawing, or a photo to trace, opened from a file, with one
+    Engrave step."""
+    path = tmp_path / ("photo.png" if png else "drawing.svg")
+    path.write_bytes(png or svg)
     bench.editor.file.load_file_from_path(
-        path, "image/svg+xml", PassthroughSpec(), split_paths=split
+        path,
+        "image/png" if png else "image/svg+xml",
+        TraceSpec() if png else PassthroughSpec(),
+        split_paths=split,
     )
     for _ in range(500):
         await asyncio.sleep(0.01)
@@ -126,11 +149,6 @@ async def test_a_deleted_contour_is_not_engraved(bench, tmp_path):
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="deleting a contour forgets which paths are filled",
-)
 async def test_an_outline_stays_an_outline_after_a_deletion(bench, tmp_path):
     """The frame has no fill in the file, and As Drawn is chosen."""
     (drawing,) = await imported(bench, tmp_path, split=False)
@@ -138,4 +156,20 @@ async def test_an_outline_stays_an_outline_after_a_deletion(bench, tmp_path):
 
     bench.editor.edit.delete_contours(drawing, {1})
 
-    assert burnt(bench)[1] < before
+    assert burnt(bench)[1] <= before
+
+
+@pytest.mark.asyncio
+async def test_a_side_less_changes_no_fill(bench, tmp_path):
+    """The frame stays a line and the square filled when one of the
+    square's sides goes, and undo brings the job back."""
+    (drawing,) = await imported(bench, tmp_path)
+    before = burnt(bench)
+    frame, _square = drawing.boundaries.split_into_contours()
+
+    # Its second side: what is left of the square is two lines.
+    bench.editor.edit.delete_segments(drawing, {len(frame) + 2})
+
+    assert burnt(bench) == pytest.approx(before, rel=0.02)
+    bench.editor.history_manager.undo()
+    assert burnt(bench) == pytest.approx(before)

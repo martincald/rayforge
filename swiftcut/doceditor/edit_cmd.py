@@ -18,6 +18,7 @@ from ..core.item_group import (
     copy_groups,
     map_copy_uids,
 )
+from ..core.path_fills import PathFills, paths_of
 from ..core.stock import StockItem
 from ..core.undo import (
     AddItemsCommand,
@@ -73,6 +74,40 @@ def _without_segments(
         size += 1
     flush()
     return result, new_index
+
+
+def _fills_left(
+    geometry: Geometry,
+    path_fills: PathFills,
+    left: Geometry,
+    new_index: dict[int, int],
+) -> PathFills | None:
+    """
+    The path fills of what _without_segments left of a geometry: each
+    contour, or piece of one, is filled as the path it came from.
+    """
+    paths = paths_of(geometry, path_fills)
+    if paths is None:
+        return None
+    path_of = [
+        number
+        for number, (contours, _rule) in enumerate(paths)
+        for contour in contours
+        for _command in contour.data
+    ]
+    old_index = {new: old for old, new in new_index.items()}
+    result: PathFills = []
+    last = None
+    end = 0
+    for contour in left.split_into_contours():
+        end += len(contour)
+        number = path_of[old_index[end - 1]]
+        if number == last:
+            result[-1] = (result[-1][0] + 1, result[-1][1])
+        else:
+            result.append((1, paths[number][1]))
+        last = number
+    return result
 
 
 class EditCmd:
@@ -505,6 +540,7 @@ class EditCmd:
         ):
             return
         new_geo, new_index = _without_segments(boundaries, segment_indices)
+        segment = workpiece.source_segment
         tabs = [
             replace(tab, segment_index=new_index[tab.segment_index])
             for tab in workpiece.tabs
@@ -533,6 +569,19 @@ class EditCmd:
                         property_name="tabs",
                         new_value=tabs,
                         old_value=workpiece.tabs,
+                        name=name,
+                    )
+                )
+            if segment is not None and segment.path_fills is not None:
+                fills = _fills_left(
+                    boundaries, segment.path_fills, new_geo, new_index
+                )
+                t.execute(
+                    ChangePropertyCommand(
+                        target=workpiece,
+                        property_name="source_segment",
+                        new_value=replace(segment, path_fills=fills),
+                        old_value=segment,
                         name=name,
                     )
                 )
