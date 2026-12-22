@@ -1543,14 +1543,44 @@ class RuidaDriver(Driver):
         )
 
     async def move_to(self, pos_x: float, pos_y: float) -> None:
+        """
+        Send the head to a place and wait for it to land, like jog().
+
+        Ignored while a job or any interactive motion is in flight. A
+        Start pressed on the way is refused by the interlock: a job is
+        cut from where the head is, which would be a point on the way.
+        """
         assert self._client
+        if self._jog_busy or self._job_running:
+            logger.info(
+                "Move To ignored: the machine is busy",
+                extra=self._log_extra("USER_COMMAND"),
+            )
+            return
         logger.info(
             f"move_to x={pos_x:.2f} y={pos_y:.2f}",
             extra=self._log_extra("MACHINE_EVENT"),
         )
         x_um = int(pos_x * 1000)
         y_um = int(pos_y * 1000)
-        await self._rapid_move_to(x_um, y_um)
+        epoch = self._frame_epoch
+        # An unknown start is taken as the far end of the travel, which
+        # only makes the wait below longer.
+        start = self._last_known_pos or (
+            x_um + sum(map(abs, self._axis_range("x"))),
+            y_um + sum(map(abs, self._axis_range("y"))),
+        )
+        self._jog_busy = True
+        try:
+            await self._rapid_move_to(x_um, y_um, epoch)
+            await self._wait_for_jog_settled(
+                start,
+                (x_um, y_um),
+                self._machine.max_travel_speed or self.DEFAULT_TRAVEL_SPEED,
+                epoch,
+            )
+        finally:
+            self._jog_busy = False
 
     async def _set_travel_speed(self, speed_mm_min: float) -> None:
         """
@@ -1569,9 +1599,14 @@ class RuidaDriver(Driver):
             self._machine.max_travel_speed or self.DEFAULT_TRAVEL_SPEED
         )
 
-    async def _rapid_move_to(self, target_x: int, target_y: int) -> None:
+    async def _rapid_move_to(
+        self, target_x: int, target_y: int, epoch: int
+    ) -> None:
+        """Not clamped; dropped after a stop, like _jog_move_to."""
         assert self._client
         await self._set_max_travel_speed()
+        if self._frame_epoch != epoch:
+            return
         await self._client.rapid_move_xy(
             *self._to_controller(target_x, target_y)
         )

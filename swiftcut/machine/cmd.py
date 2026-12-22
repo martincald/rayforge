@@ -1124,8 +1124,11 @@ class MachineCmd:
         """Adds a task to move to an absolute position."""
         driver = machine.driver
         if driver:
+            # Not keyed: a second press would cancel the first task,
+            # and with it the wait that keeps a Start from anchoring
+            # the job at a point on the way.
             self._editor.task_manager.add_coroutine(
-                lambda ctx: driver.move_to(x, y), key="move-to"
+                lambda ctx: driver.move_to(x, y)
             )
 
 

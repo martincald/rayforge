@@ -171,7 +171,6 @@ async def test_home_during_go_scale_sends_nothing(rig):
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(strict=True, reason="Move To has no busy interlock")
 async def test_move_to_during_a_job_sends_nothing(rig):
     """The bottom panel's Move To buttons, pressed while a job runs."""
     await rig.start_and_run()
@@ -186,10 +185,6 @@ async def test_move_to_during_a_job_sends_nothing(rig):
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(
-    strict=True,
-    reason="Move To holds no interlock, so Start anchors mid-move",
-)
 async def test_a_start_during_a_move_to_is_not_cut_on_the_way(rig):
     """
     Move To, then Start while the head is still travelling. A job is
@@ -213,6 +208,26 @@ async def test_a_start_during_a_move_to_is_not_cut_on_the_way(rig):
 
     # The lab's start corner puts the head one job width toward -X.
     assert sent in ([goal], [goal, (goal[0] - 20_000, goal[1])])
+
+
+@pytest.mark.asyncio
+async def test_a_second_move_to_leaves_the_first_one_guarded(rig):
+    """
+    Two presses while the head travels: the second is ignored, and
+    neither frees the interlock before the head has arrived.
+    """
+    rig.fake.travelling = True
+    rig.cmd.move_to(rig.machine, 1000.0, 600.0)
+    await until(lambda: motion(rig.fake.sent))
+    rig.cmd.move_to(rig.machine, 10.0, 10.0)
+    await asyncio.sleep(0.1)
+
+    assert rig.driver._jog_busy
+    assert len(motion(rig.fake.sent)) == 1
+
+    rig.fake.arrive()
+    await rig.idle()
+    assert not rig.driver._jog_busy
 
 
 # Passing: what Stop already does right, wherever the job is.
