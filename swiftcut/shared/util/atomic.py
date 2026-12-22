@@ -1,7 +1,7 @@
 """Atomic file persistence helpers.
 
-Writes YAML payloads to disk without ever leaving a truncated or
-half-written file behind. The previous content is kept as a ``.bak``
+Writes payloads to disk without ever leaving a truncated or half-written
+file behind. The previous content of a YAML file is kept as a ``.bak``
 sidecar so a file damaged by an external event (power loss, disk
 full) can still be recovered.
 
@@ -121,6 +121,29 @@ def atomic_write_yaml(
             except OSError:
                 pass
             raise
+
+
+def atomic_write_bytes(path: Path, content: bytes) -> None:
+    """Replaces ``path`` with ``content``, without a backup.
+
+    The file that was there stays as it is until the new one is written
+    and fsynced beside it. Raises whatever the filesystem raises.
+    """
+    # Named apart from the file, whose name may be as long as names get.
+    tmp_path = _temp_path(path.with_name(".save"))
+    try:
+        with open(tmp_path, "wb") as f:
+            f.write(content)
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            os.chmod(tmp_path, _mode_for(path))
+        except OSError as e:  # a stick that has no permissions
+            logger.debug("Could not set the mode of %s: %s", path, e)
+        os.replace(tmp_path, path)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
 
 
 def load_yaml_with_backup(path: Path) -> tuple[Any | None, bool]:

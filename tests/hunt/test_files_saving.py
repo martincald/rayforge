@@ -29,7 +29,6 @@ def _add_picture(doc, size: int) -> None:
     doc.add_asset(SourceAsset(Path("p.svg"), data, SVG_RENDERER))
 
 
-@pytest.mark.xfail(strict=True, reason="written over the old file")
 @pytest.mark.asyncio
 async def test_a_failed_save_keeps_the_project_that_was_there(
     context_initializer, task_mgr, tmp_path

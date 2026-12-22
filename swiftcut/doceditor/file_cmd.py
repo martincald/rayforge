@@ -1,4 +1,5 @@
 import asyncio
+import io
 import json
 import logging
 import mimetypes
@@ -60,6 +61,7 @@ from ..machine.driver.ruida.ruida_encoder import export_rd
 from ..pipeline.artifact import JobArtifact
 from ..pipeline.artifact.handle import BaseArtifactHandle
 from ..shared.placement import find_position
+from ..shared.util.atomic import atomic_write_bytes
 from .import_materializer import (
     ImportGrouping,
     ImportOptions,
@@ -122,11 +124,15 @@ def write_project(file_path: Path, text: str) -> None:
 
     The one project writer, so a copy kept anywhere else (the job
     history keeps one per job) opens with File > Open like any project.
+    It is written beside the file, which it replaces when complete: a
+    save that fails leaves the project that was there.
     """
+    content = io.BytesIO()
     with zipfile.ZipFile(
-        file_path, "w", compression=zipfile.ZIP_DEFLATED
+        content, "w", compression=zipfile.ZIP_DEFLATED
     ) as zf:
         zf.writestr("project.json", text.encode("utf-8"))
+    atomic_write_bytes(file_path.resolve(), content.getvalue())
 
 
 @dataclass
