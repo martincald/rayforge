@@ -150,9 +150,11 @@ def render_selection_frame(
     ]
 
     # Draw the dashed outline connecting the screen-space corners.
-    # Line width and dash pattern are now in fixed pixels.
-    ctx.set_source_rgb(0.4, 0.4, 0.4)
-    ctx.set_line_width(1.0)
+    # Line width and dash pattern are now in fixed pixels. The accent,
+    # like the handles: grey vanished on the dark bed and between
+    # black cut lines.
+    ctx.set_source_rgb(*ACCENT_RGB)
+    ctx.set_line_width(HANDLE_STROKE)
     ctx.set_dash((5, 5))
 
     ctx.move_to(*corners_screen[0])

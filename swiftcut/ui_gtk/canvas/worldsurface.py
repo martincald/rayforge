@@ -27,6 +27,9 @@ TRACKPAD_ZOOM_SENSITIVITY = 0.1
 INERTIA_DECAY = 0.92
 INERTIA_STOP_THRESHOLD_PX_PER_FRAME = 0.5
 
+# How much of the text colour the grid lines keep.
+_GRID_ALPHA = 0.18
+
 
 def _decay_pan_velocity(
     vx_px_per_frame: float, vy_px_per_frame: float
@@ -227,13 +230,14 @@ class WorldSurface(Canvas):
             (fg_rgba.red, fg_rgba.green, fg_rgba.blue, fg_rgba.alpha)
         )
 
-        # Set the separator color for the grid lines
+        # Set the separator color for the grid lines: enough to count
+        # by, and behind any cut line.
         self._axis_renderer.set_grid_color(
             (
                 fg_rgba.red,
                 fg_rgba.green,
                 fg_rgba.blue,
-                fg_rgba.alpha * 0.3,
+                fg_rgba.alpha * _GRID_ALPHA,
             )
         )
 

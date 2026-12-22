@@ -194,6 +194,13 @@ def test_toolbar_has_no_laser_pulse_button(app_and_window):
 
 
 @pytest.mark.ui
+def test_the_canvas_toggles_stay_off_the_top_ruler(app_and_window):
+    _app, win = app_and_window
+    ruler = win.surface._axis_renderer.get_x_axis_height()
+
+    assert win._surface_vis_overlay.get_margin_top() >= ruler
+
+
 def test_scale_buttons_take_the_frame_slot(app_and_window):
     _app, win = app_and_window
 

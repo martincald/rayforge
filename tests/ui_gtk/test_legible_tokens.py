@@ -9,12 +9,20 @@ section 1.6).
 import re
 from itertools import pairwise
 from pathlib import Path
+from types import SimpleNamespace
 
+import cairo
 import pytest
 from gi.repository import Adw, GLib, Gtk
+from raygeo.geo import Matrix
 
 from swiftcut.shared.gcodeedit.editor import GcodeEditor
 from swiftcut.ui_gtk import theme
+from swiftcut.ui_gtk.canvas.overlays import (
+    ACCENT_RGB,
+    render_selection_frame,
+)
+from swiftcut.ui_gtk.canvas.worldsurface import _GRID_ALPHA
 from swiftcut.ui_gtk.machine.console import Console
 from swiftcut.ui_gtk.machine.jog_widget import JogWidget
 from tests.ui_gtk.test_overlay_material import (
@@ -221,3 +229,32 @@ def test_code_and_console_follow_a_theme_switch(ui_context_initializer):
         manager.set_color_scheme(Adw.ColorScheme.DEFAULT)
     light, dark = inks.values()
     assert all(one != other for one, other in zip(light, dark, strict=True))
+
+
+@BOTH_THEMES
+def test_the_canvas_shows_the_selection_over_the_grid(dark):
+    tokens = _tokens(dark)
+    fg = _resolve("@sc_fg", tokens)[:3]
+    canvas = _resolve("@sc_canvas_bg", tokens)[:3]
+    accent = tuple(255 * c for c in ACCENT_RGB)
+    grid = _over((*fg, _GRID_ALPHA), canvas)
+
+    # The frame has to stand out on the bed and inside black artwork.
+    for surface in (canvas, BLACK):
+        assert _contrast(accent, surface) >= 3
+    assert _contrast(accent, canvas) > 2 * _contrast(grid, canvas)
+    assert 1.2 <= _contrast(grid, canvas) <= 1.8
+
+
+def test_the_selection_frame_is_drawn_in_the_accent():
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 40, 40)
+    target = SimpleNamespace(width=20, height=20)
+    render_selection_frame(
+        cairo.Context(surface), target, Matrix.translation(10.5, 10.5)
+    )
+    surface.flush()
+    row = bytes(surface.get_data())[10 * surface.get_stride() :]
+    blue, green, red, alpha = row[12 * 4 : 13 * 4]
+
+    assert alpha == 255
+    assert (red, green, blue) == tuple(round(255 * c) for c in ACCENT_RGB)

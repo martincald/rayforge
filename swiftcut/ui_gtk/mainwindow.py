@@ -432,6 +432,8 @@ class MainWindow(Adw.ApplicationWindow):
         self._surface_vis_overlay.set_margin_end(
             OVERLAY_PANEL_WIDTH + 2 * SPACE_GROUP
         )
+        # Level with the workflow card, and off the top ruler's numbers.
+        self._surface_vis_overlay.set_margin_top(2 * SPACE_CONTROL)
         self.surface_overlay.add_overlay(self._surface_vis_overlay)
         self._time_estimate_overlay = TimeEstimateOverlay()
         self.surface_overlay.add_overlay(self._time_estimate_overlay)
