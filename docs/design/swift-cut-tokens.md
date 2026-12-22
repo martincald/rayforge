@@ -140,14 +140,18 @@ dims a disabled button itself (flat ones to 30%), and a second dim
 multiplies with the first. `tests/ui_gtk/test_legible_tokens.py`
 works the ratios out from the tokens.
 
-| What | Floor | Was | Is (worst surface, light / dark) |
+Ratios are light / dark, each on its worst surface, rounded down.
+
+| What | Floor | Was | Is |
 | --- | --- | --- | --- |
-| Caption (`sc_fg_dim`) | 4.5:1 | 3.1:1 / 4.5:1 | 5.1:1 / 4.9:1 |
-| Row subtitle, placeholder (`--dim-opacity`, 55% → 70%) | 4.5:1 | 3.5:1 / 4.5:1 | 5.5:1 / 6.2:1 |
-| Selected toggle (`sc_accent_text` on `sc_accent_soft`) | 4.5:1 | 3.4:1 on the dark rail | 5.5:1 / 4.6:1 |
-| White on a filled button (`sc_accent_fill` / `sc_danger`) | 4.5:1 | 3.9:1 / 3.6:1 | 4.7:1 / 4.8:1 |
-| Stop glyph, console and G-code text (`sc_danger_text`, `sc_ok_text`, `sc_warn_text`, `sc_info_text`) | 4.5:1 | 1.5:1 / 3.8:1 | 4.8:1 / 4.8:1 |
-| Disabled control (`sc_fg_disabled`) | 3:1 | 1.2:1 / 1.4:1 | 3.5:1 / 3.4:1 |
+| Caption (`sc_fg_dim`) | 4.5:1 | 3.1 / 4.4 | 5.0 / 4.9 |
+| Row subtitle, placeholder (`--dim-opacity`, 55% → 70%) | 4.5:1 | 3.5 / 4.2 | 5.4 / 5.8 |
+| Selected toggle (`sc_accent_text` on `sc_accent_soft`; was plain accent in the dock rail) | 4.5:1 | 2.7 / 3.3 | 5.4 / 4.5 |
+| White on the primary button (`sc_accent_fill`) | 4.5:1 | 3.8 / 3.8 | 4.6 / 4.6 |
+| White on a red button (`sc_danger`) | 4.5:1 | 3.5 / 3.5 | 4.8 / 4.8 |
+| Stop glyph (`sc_danger_text`) | 4.5:1 | 3.1 / 3.8 | 4.8 / 4.8 |
+| Console and G-code text (`sc_ok_text`, `sc_warn_text`, `sc_info_text`), the faintest | 4.5:1 | 1.5 / 4.9 | 4.8 / 6.1 |
+| Disabled control (`sc_fg_disabled`; was two dims on top of each other) | 3:1 | 1.2 / 1.4 | 3.5 / 3.4 |
 
 One look means "on": the soft accent, `sc_accent_text` and a
 `sc_accent_edge` hairline, on toolbar toggles, the canvas toggles, the
