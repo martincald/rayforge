@@ -187,7 +187,6 @@ async def test_a_block_is_cut_whatever_its_layers(
     )
 
 
-@bug("a layer the LAYER table does not list is left out")
 async def test_a_layer_missing_from_the_table_is_cut(doc_editor, tmp_path):
     """The table is optional: an entity's layer need not be in it."""
     drawing, space = dxf_drawing()

@@ -98,7 +98,12 @@ class DxfImporter(Importer):
         for _entity, layer_name, _transform in self._drawn_entities(doc):
             counts[layer_name] += 1
 
+        # The LAYER table need not hold every layer that is drawn on.
         manifest_data = self._get_layer_manifest(doc)
+        listed = {m["id"] for m in manifest_data}
+        manifest_data += [
+            {"id": name, "name": name} for name in counts if name not in listed
+        ]
         layers = []
         for m in manifest_data:
             lid = m["id"]
@@ -388,6 +393,16 @@ class DxfImporter(Importer):
 
         return result
 
+    def _layer_name(self, entity, doc) -> str:
+        """
+        The layer an entity is on, as the LAYER table spells it if it
+        holds it: upper and lower case are alike in a DXF.
+        """
+        name = entity.dxf.layer
+        if doc.layers.has_entry(name):
+            return doc.layers.get(name).dxf.name
+        return name
+
     def _drawn_entities(self, doc) -> Iterator[tuple]:
         """
         Every entity the drawing shows as (entity, layer, transform):
@@ -409,7 +424,7 @@ class DxfImporter(Importer):
                             entity.matrix44() @ transform,
                         )
                     continue
-                layer_name = entity.dxf.layer
+                layer_name = self._layer_name(entity, doc)
                 # An ATTDEF is a template: its insert holds the text.
                 if layer_name.lower() != "defpoints" and kind != "ATTDEF":
                     yield entity, layer_name, transform

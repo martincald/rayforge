@@ -150,6 +150,26 @@ def test_a_layer_drawn_on_only_in_blocks_is_not_empty():
     assert _layers(doc) == {"ENGRAVE", "PARTS"}
 
 
+def test_a_layer_the_table_lacks_is_a_layer():
+    """
+    LOOSE and DEEP (in a block) are in no table; "cut" is the table's
+    "Cut": case does not count in a DXF.
+    """
+    doc = ezdxf.new()
+    doc.layers.add("Cut", color=5)
+    msp = doc.modelspace()
+    msp.add_line((0, 0), (1, 0), dxfattribs={"layer": "cut"})
+    msp.add_line((0, 5), (1, 5), dxfattribs={"layer": "LOOSE"})
+    block = doc.blocks.new("PART")
+    block.add_line((0, 9), (1, 9), dxfattribs={"layer": "DEEP"})
+    msp.add_blockref("PART", (0, 0), {"layer": "LOOSE"})
+
+    assert _layers(doc) == {"Cut", "LOOSE", "DEEP"}
+    cut, loose = DxfImporter(_dxf_bytes(doc)).build_tree().layers()
+    assert (cut.name, cut.children[0].color) == ("Cut", "#0000ff")
+    assert [type(c) for c in loose.children] == [PathNode, GroupNode]
+
+
 def test_a_turned_insert_in_a_turned_insert_lands_where_cad_draws_it():
     """
     INNER (a 10 x 2 rectangle) inserted turned 90 degrees at (20, 0)

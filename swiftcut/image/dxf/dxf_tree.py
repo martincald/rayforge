@@ -132,24 +132,24 @@ class _DxfTreeBuilder:
 
     def root(self) -> GroupNode:
         """
-        The layers in table order (those with content), each holding
-        its own paths and its inserts' groups.
+        The layers in table order, then those the table lacks (those
+        with content), each holding its own paths and its inserts'
+        groups.
         """
         import ezdxf.math
         import ezdxf.path
 
+        modelspace = self.doc.modelspace()
+        names = [layer.dxf.name for layer in self.doc.layers]
+        names += [self._layer_name(entity) for entity in modelspace]
         layers = {
-            layer.dxf.name: LayerNode(
-                name=layer.dxf.name, source_layer=layer.dxf.name
-            )
-            for layer in self.doc.layers
-            if layer.dxf.name.lower() != "defpoints"
+            name: LayerNode(name=name, source_layer=name)
+            for name in names
+            if name.lower() != "defpoints"
         }
         root = GroupNode(name="DXF")
         identity = ezdxf.math.Matrix44()
-        self._fill(
-            self.doc.modelspace(), identity, "#000000", layers, root, None
-        )
+        self._fill(modelspace, identity, "#000000", layers, root, None)
         # The importer's tolerance, from the box of the same paths.
         box = ezdxf.path.bbox(
             [path for entry in self.pending for path in entry[2]], fast=True
@@ -169,6 +169,9 @@ class _DxfTreeBuilder:
                 root.children.append(layer)
         return root
 
+    def _layer_name(self, entity) -> str:
+        return self.importer._layer_name(entity, self.doc)
+
     def _fill(self, entities, transform, block_color, layers, outside, group):
         """
         Collects a container's entities: inserts become groups (in
@@ -183,13 +186,13 @@ class _DxfTreeBuilder:
                 inserted = self._insert(entity, transform, block_color)
                 if inserted is None:
                     continue
-                target = layers.get(entity.dxf.layer)
+                target = layers.get(self._layer_name(entity))
                 if target is None:
                     outside.children.append(inserted)
                 else:
                     target.children.append(inserted)
                 continue
-            layer = entity.dxf.layer
+            layer = self._layer_name(entity)
             if layer.lower() == "defpoints":
                 continue
             color = self._color(entity, block_color)
@@ -213,7 +216,7 @@ class _DxfTreeBuilder:
         color = self._color(insert, block_color)
         group = GroupNode(
             name=name,
-            source_layer=insert.dxf.layer,
+            source_layer=self._layer_name(insert),
             color=color,
             world_transform=_matrix(transform),
         )
@@ -247,7 +250,7 @@ class _DxfTreeBuilder:
             return _hex(entity.rgb)
         aci = entity.dxf.color
         if aci == BYLAYER:
-            return self.layer_colors.get(entity.dxf.layer)
+            return self.layer_colors.get(self._layer_name(entity))
         if aci == BYBLOCK:
             return block_color
         return _aci_hex(aci)
