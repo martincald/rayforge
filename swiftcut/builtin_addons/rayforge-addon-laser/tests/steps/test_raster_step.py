@@ -91,6 +91,7 @@ class TestEngraveStep:
             "angle_increment",
             "engrave_mode",
             "stroke_width_mm",
+            "spot_size_mm",
         }
         assert set(kwargs.keys()) == expected_keys
 

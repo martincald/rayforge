@@ -214,6 +214,7 @@ class EngraveStep(LaserStep):
             "angle_increment": self.angle_increment,
             "engrave_mode": self.engrave_mode,
             "stroke_width_mm": max(spot_x, spot_y, MIN_ENGRAVE_STROKE_MM),
+            "spot_size_mm": (spot_x, spot_y),
         }
 
     def apply_import_settings(self, settings: dict[str, Any]) -> None:

@@ -254,6 +254,24 @@ async def test_every_other_setting_reaches_the_job(bench, kind, changes):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("spot", [(0.15, 0.1), (0.1, 0.15)])
+async def test_a_new_spot_size_reaches_the_engraving(bench, spot):
+    """Machine settings > Head: the dots are as wide as the spot."""
+    head = bench.machine.heads[0]
+    head.set_spot_size(0.1, 0.1)
+    add_step(
+        bench.context,
+        bench.layer,
+        "EngraveStep",
+        line_interval_mm=0.5,
+        depth_mode="DITHER",
+    )
+    add_svg(bench.doc, bench.layer, GREY_ART, place(20, 20, 40, 30))
+
+    await bench.check_change(lambda: head.set_spot_size(*spot))
+
+
+@pytest.mark.asyncio
 async def test_the_layers_are_cut_in_the_order_they_are_listed(bench):
     """Drag the second layer above the first in the Layers tab."""
     big = bench.layer
