@@ -69,16 +69,26 @@ class UnsafeExpressionError(SyntaxError):
     """An expression that uses more of Python than a formula needs."""
 
 
-class _CheckedPowers(ast.NodeTransformer):
-    """Has _power work out every ** of an expression."""
+def _checked(value: Any) -> Any:
+    """A part of an expression, _power(a, b) for an a ** b."""
+    if not isinstance(value, ast.BinOp) or not isinstance(value.op, ast.Pow):
+        return value
+    name = ast.copy_location(ast.Name(_POWER_NAME, ast.Load()), value)
+    call = ast.Call(name, [value.left, value.right], [])
+    return ast.copy_location(call, value)
 
-    def visit_BinOp(self, node: ast.BinOp) -> ast.AST:
-        self.generic_visit(node)
-        if not isinstance(node.op, ast.Pow):
-            return node
-        name = ast.Name(_POWER_NAME, ast.Load())
-        call = ast.Call(name, [node.left, node.right], [])
-        return ast.fix_missing_locations(ast.copy_location(call, node))
+
+def _check_powers(tree: ast.AST) -> None:
+    """
+    Has _power work out every ** of an expression. The inner ones first,
+    and without recursion: a long sum is as deep as it has terms.
+    """
+    for node in reversed(list(ast.walk(tree))):
+        for name, value in ast.iter_fields(node):
+            if isinstance(value, list):
+                value[:] = map(_checked, value)
+            else:
+                setattr(node, name, _checked(value))
 
 
 def compile_expression(
@@ -103,10 +113,7 @@ def compile_expression(
         tree = ast.parse(expression.strip(), mode="eval")
         for node in ast.walk(tree):
             _check_node(node, allow_attributes)
-        # Not without need: it goes less deep than compile does, and a
-        # long sum is as deep as it has terms.
-        if any(isinstance(node, ast.Pow) for node in ast.walk(tree)):
-            tree = _CheckedPowers().visit(tree)
+        _check_powers(tree)
         return compile(tree, "<expression>", "eval")
     except (RecursionError, MemoryError) as e:
         raise UnsafeExpressionError("expression nested too deeply") from e

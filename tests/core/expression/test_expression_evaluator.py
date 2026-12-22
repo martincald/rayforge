@@ -129,3 +129,17 @@ def test_the_power_helper_is_no_name_in_a_formula(name):
 def test_a_long_sum_is_worked_out():
     """As long as an expression may be; Python itself reads it."""
     assert evaluator.safe_evaluate("+".join(["1"] * 400), {}) == 400
+
+
+def test_a_long_sum_with_a_power_is_worked_out():
+    """A sketch kept its old size when its formula was refused."""
+    total = "+".join(["1"] * 400) + "+2**2"
+    assert evaluator.safe_evaluate(total, {}) == 404
+
+
+@pytest.mark.parametrize(
+    ("formula", "value"),
+    [("3**2**2", 81), ("(1+2)**2+sqrt(2**4)", 13), ("-2**2", -4)],
+)
+def test_powers_in_powers_are_worked_out(formula, value):
+    assert evaluator.safe_evaluate(formula, {}) == value
