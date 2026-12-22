@@ -14,6 +14,7 @@ from sketcher.core import Sketch
 from sketcher.image.importer import SketchImporter
 
 from swiftcut.core.doc import Doc
+from swiftcut.image.procedural.renderer import PROCEDURAL_RENDERER
 
 
 def _sketch_with_parameter(var_type: str, value: str) -> dict:
@@ -53,20 +54,45 @@ def test_a_parameter_type_is_not_a_function_to_call(
     assert not made.exists()
 
 
-def test_a_formula_is_given_up_when_it_never_ends():
+@pytest.mark.parametrize(
+    "formula",
+    [
+        "9**9**9",
+        pytest.param(
+            "factorial(9**9)",
+            marks=pytest.mark.xfail(
+                strict=True, reason="only powers have a limit"
+            ),
+        ),
+    ],
+)
+def test_a_formula_is_given_up_when_it_never_ends(formula):
     """The number fields refuse "**" (numeric_entry.evaluate); a sketch
     dimension or parameter works on it with the interpreter locked."""
     code = (
         "from swiftcut.core.expression import safe_evaluate\n"
         "try:\n"
-        "    safe_evaluate('9**9**9', {})\n"
+        f"    safe_evaluate('{formula}', {{}})\n"
         "except ValueError:\n"
         "    pass\n"
     )
     try:
         subprocess.run([sys.executable, "-c", code], timeout=4, check=True)
     except subprocess.TimeoutExpired:
-        pytest.fail("still working on 9**9**9 after 4 s")
+        pytest.fail(f"still working on {formula} after 4 s")
+
+
+@pytest.mark.xfail(
+    strict=True, reason="a drawing recipe may name any function"
+)
+def test_a_drawing_recipe_is_not_a_function_to_call(capsys):
+    """print stands for any function that takes (context, width, height,
+    params); the module it is in is imported first."""
+    recipe = {"drawing_function_path": "builtins.print", "params": {"a": 1}}
+
+    PROCEDURAL_RENDERER.render_base_image(json.dumps(recipe).encode(), 9, 9)
+
+    assert capsys.readouterr().out == ""
 
 
 def test_a_deeply_nested_drawing_does_not_end_the_program():
