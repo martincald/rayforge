@@ -120,22 +120,12 @@ def test_a_run_up_across_past_the_edge_is_warned_about(machine):
     assert _warnings(ops, machine, (300.0, 10.0)) == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="_job_motion_extent adds the raster run-up to X whatever way "
-    "the rows run",
-)
 def test_a_run_up_down_the_bed_past_the_edge_is_warned_about(machine):
     """Scan angle 90, or the second half of a cross hatch."""
     ops = _raster(True, 12_000)
     assert len(_warnings(ops, machine, (300.0, 10.0))) == 1
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="_job_motion_extent adds the raster run-up to X whatever way "
-    "the rows run",
-)
 def test_a_run_up_down_the_bed_is_no_overrun_sideways(machine):
     ops = _raster(True, 12_000)
     assert _warnings(ops, machine, (10.0, 300.0)) == []
