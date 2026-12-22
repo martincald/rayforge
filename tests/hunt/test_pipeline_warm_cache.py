@@ -264,11 +264,6 @@ async def test_every_other_setting_reaches_the_job(bench, kind, changes):
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="reordering layers does not rebuild the job",
-)
 async def test_the_layers_are_cut_in_the_order_they_are_listed(bench):
     """Drag the second layer above the first in the Layers tab."""
     big = bench.layer
