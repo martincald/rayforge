@@ -15,6 +15,9 @@ import os
 from pathlib import Path
 
 import pytest
+from import_files import LINE, svg_f, write_svg
+from import_harness import import_file
+from pipeline_harness import cold_ops, lab_machine
 from raygeo.geo import Geometry, Matrix
 
 from swiftcut.core.doc import Doc
@@ -272,3 +275,74 @@ async def test_job(name, profile, task_mgr, context_initializer):
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{profile}-{name}.rd").write_bytes(blob)
     assert len(blob) > 100
+
+
+def reopened_min_power(editor, machine):
+    """A Min Power picked at 20 %, saved with Power at 20 % as well."""
+    layer = editor.doc.active_layer
+    layer.workflow.set_steps([])
+    _step(editor.context, layer, "ContourStep", power=0.8, min_power=0.2)
+    _vector(editor.doc, layer, _geometry(F_SHAPE), _place(20, 30, 40, 50))
+    layer.workflow.steps[0].set_power(0.2)
+    opened = Doc.from_dict(editor.doc.to_dict())
+    opened.active_layer.workflow.steps[0].set_power(0.8)
+    return opened
+
+
+def ungrouped_tab(editor, machine):
+    """Two plates that share an edge, the right one held there by a tab."""
+    layer = editor.doc.active_layer
+    layer.workflow.set_steps([])
+    _step(editor.context, layer, "ContourStep")
+    pair = _geometry([(0.5, 0), (0.5, 1), (0, 1), (0, 0)])
+    pair.extend(_geometry([(0.5, 0), (0.5, 1), (1, 1), (1, 0)]))
+    tab = Tab(width=3.0, segment_index=6, pos=0.5)
+    pair = _vector(editor.doc, layer, pair, _place(100, 100, 100, 100), [tab])
+    editor.group.ungroup_items([pair])
+    return editor.doc
+
+
+SVGS = {
+    "svg_clone_layer": (
+        f'<defs><rect id="r" width="20" height="10" {LINE}/></defs>'
+        f'<g id="Cut">{svg_f(10, 10)}</g>'
+        '<g id="Slots"><use href="#r" x="60" y="20"/></g>'
+    ),
+    "svg_hidden_in_symbol": (
+        f'<symbol id="part">{svg_f(10, 10)}<rect x="8" y="8" width="40" '
+        'height="60" fill="none"/></symbol><use href="#part"/>'
+    ),
+    "svg_stretched_circle": (
+        f'<g transform="scale(1 .5)"><circle cx="80" cy="60" r="20" {LINE}/>'
+        f'</g><circle cx="30" cy="30" r="20" {LINE}/>'
+    ),
+    "svg_round_circle": f'<circle cx="30" cy="30" r="20" {LINE}/>',
+}
+
+
+@pytest.mark.parametrize("profile", ["ilab-614", "ilab-626"])
+@pytest.mark.parametrize("build", [reopened_min_power, ungrouped_tab])
+def test_edited(build, profile, doc_editor, context_initializer):
+    if not OUT:
+        pytest.skip("JOB_CORPUS_OUT is not set")
+    machine = lab_machine(context_initializer, profile)
+    doc = build(doc_editor, machine)
+    blob = build_rd_bytes(cold_ops(doc, machine), machine, doc)
+    _write(f"{profile}-{build.__name__}", blob)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", list(SVGS))
+async def test_imported(name, doc_editor, tmp_path):
+    if not OUT:
+        pytest.skip("JOB_CORPUS_OUT is not set")
+    page = 'width="120mm" height="80mm" viewBox="0 0 120 80"'
+    path = write_svg(tmp_path / "f.svg", SVGS[name], page)
+    found = await import_file(doc_editor, path)
+    _write(f"ilab-614-{name}", found.blob())
+
+
+def _write(name: str, blob: bytes) -> None:
+    out = Path(OUT or "")
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"{name}.rd").write_bytes(blob)
