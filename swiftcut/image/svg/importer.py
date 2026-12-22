@@ -26,7 +26,13 @@ from .svg_plain import plain_svg
 from .svg_trace import SvgTraceImporter
 from .svg_tree import build_svg_tree
 from .svg_vector import SvgVectorImporter
-from .svgutil import SvgzError, strip_doctype, units_per_inch, unpack_svgz
+from .svgutil import (
+    SvgzError,
+    strip_doctype,
+    units_per_inch,
+    unpack_svgz,
+    utf8_svg,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +65,7 @@ class SvgImporter(Importer):
         except SvgzError as e:
             error = str(e)
             data = b""
-        super().__init__(strip_doctype(data), source_file)
+        super().__init__(strip_doctype(utf8_svg(data)), source_file)
         if error:
             self.add_error(error)
 

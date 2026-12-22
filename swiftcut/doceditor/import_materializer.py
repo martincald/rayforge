@@ -404,12 +404,11 @@ def prepare_import(
     )
     # Individual shapes take their source layer and color from it.
     wants_tree = grouped or options.grouping is ImportGrouping.INDIVIDUAL
-    data = None
     if wants_tree or options.keep_images:
-        data = filename.read_bytes()
-    if wants_tree or (options.keep_images and b"<image" in (data or b"")):
-        importer = importer_cls(data, source_file=filename)
-        prepared.tree = importer.build_tree(getattr(spec, "ppi", None))
+        importer = importer_cls(filename.read_bytes(), source_file=filename)
+        # The importer's data: unpacked, and in UTF-8.
+        if wants_tree or b"<image" in importer.raw_data:
+            prepared.tree = importer.build_tree(getattr(spec, "ppi", None))
     tree = prepared.tree
     if tree is not None:
         tree.unit_to_mm = parse_result.native_unit_to_mm

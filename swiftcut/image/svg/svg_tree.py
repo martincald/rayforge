@@ -49,6 +49,7 @@ from .svgutil import (
     layer_groups,
     strip_doctype,
     units_per_inch,
+    utf8_svg,
 )
 
 logger = logging.getLogger(__name__)
@@ -113,7 +114,7 @@ def build_svg_tree(
     left out; what cannot be imported (text not outlined, missing or
     unknown images) is skipped with a warning in the tree's warnings.
     """
-    data = strip_doctype(data)
+    data = strip_doctype(utf8_svg(data))
     ppi = units_per_inch(data, ppi)
     data = visible_svg(data)
     root = ET.fromstring(data)

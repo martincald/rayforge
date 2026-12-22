@@ -260,16 +260,13 @@ async def test_two_layers_with_one_id_are_cut_once(doc_editor, tmp_path):
     assert wrong(found.strokes(), expected) is None
 
 
-encodings = bug("an SVG that is not UTF-8 is refused as empty")
-
-
 @pytest.mark.parametrize(
     ("declared", "codec"),
     [
         ("UTF-8", "utf-8"),
         ("UTF-8", "utf-8-sig"),
-        pytest.param("UTF-16", "utf-16", marks=encodings),
-        pytest.param("ISO-8859-1", "latin-1", marks=encodings),
+        ("UTF-16", "utf-16"),
+        ("ISO-8859-1", "latin-1"),
     ],
 )
 async def test_the_declared_encoding_is_read(

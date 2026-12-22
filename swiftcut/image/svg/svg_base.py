@@ -32,6 +32,7 @@ from .svgutil import (
     is_unitless_svg,
     strip_doctype,
     units_per_inch,
+    utf8_svg,
 )
 
 logger = logging.getLogger(__name__)
@@ -47,7 +48,7 @@ class SvgImporterBase(Importer):
     """
 
     def __init__(self, data: bytes, source_file: Path | None = None):
-        super().__init__(strip_doctype(data), source_file)
+        super().__init__(strip_doctype(utf8_svg(data)), source_file)
         self.trimmed_data: bytes | None = None
         self._ppi_cache: dict[float | None, float] = {}
         self._plain_cache: dict[float, bytes] = {}
