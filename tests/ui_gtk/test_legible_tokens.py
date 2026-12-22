@@ -19,6 +19,7 @@ from gi.repository import Adw, GLib, GObject, Gtk
 from raygeo.geo import Matrix
 
 from swiftcut.core.layer import Layer
+from swiftcut.core.material import Material
 from swiftcut.shared.gcodeedit.editor import GcodeEditor
 from swiftcut.shared.util.glib import connect_weak
 from swiftcut.ui_gtk import theme
@@ -27,9 +28,12 @@ from swiftcut.ui_gtk.canvas.overlays import (
     render_selection_frame,
 )
 from swiftcut.ui_gtk.canvas.worldsurface import _GRID_ALPHA
+from swiftcut.ui_gtk.doceditor.material_list import MaterialRow
+from swiftcut.ui_gtk.doceditor.material_selector import MaterialSelectorRow
 from swiftcut.ui_gtk.doceditor.property_providers.layer import ChipChooser
 from swiftcut.ui_gtk.machine.console import Console
 from swiftcut.ui_gtk.machine.jog_widget import JogWidget
+from swiftcut.ui_gtk.settings.color_presets_page import ColorPresetRow
 from tests.ui_gtk.test_overlay_material import (
     _contrast,
     _over,
@@ -322,3 +326,38 @@ def test_the_selection_frame_is_drawn_in_the_accent():
 
     assert alpha == 255
     assert (red, green, blue) == tuple(round(255 * c) for c in ACCENT_RGB)
+
+
+@BOTH_THEMES
+def test_a_swatch_has_an_edge_where_its_colour_has_none(dark):
+    """White acrylic in the light theme, black acrylic in the dark one."""
+    tokens = _tokens(dark)
+    edge = re.search(
+        r"^\.sc-swatch \{\s*border: \S+ solid (@\w+);",
+        theme._RULES,
+        re.MULTILINE,
+    )
+    assert edge is not None
+    for name, surface in _surfaces(tokens).items():
+        drawn = _over(_resolve(edge.group(1), tokens), surface)
+        assert _contrast(drawn, surface) >= 3.0, name
+
+
+def test_every_list_outlines_its_swatches(ui_context_initializer):
+    material = Material(uid="black", name="Black Acrylic")
+    material.appearance.color = "#1A1A1A"
+    library = SimpleNamespace(read_only=True)
+    row = MaterialRow(material, library, None, None)
+    chooser = MaterialSelectorRow(material)
+    preset = ColorPresetRow._create_swatch("#000000")
+
+    def swatches(widget):
+        if widget.has_css_class("sc-swatch"):
+            yield widget
+        child = widget.get_first_child()
+        while child is not None:
+            yield from swatches(child)
+            child = child.get_next_sibling()
+
+    for widget in (row, chooser, preset):
+        assert len(list(swatches(widget))) == 1, widget

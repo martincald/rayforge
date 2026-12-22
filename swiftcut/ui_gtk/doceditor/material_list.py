@@ -50,6 +50,7 @@ class MaterialRow(Gtk.Box):
         color_box.set_valign(Gtk.Align.CENTER)
         color_class = f"material-color-{self.material.uid}"
         color_box.add_css_class(color_class)
+        color_box.add_css_class("sc-swatch")
         color_provider = Gtk.CssProvider()
         display_color = self.material.get_display_color()
         color_data = f".{color_class} {{ background-color: {display_color}; }}"

@@ -33,6 +33,7 @@ class MaterialSelectorRow(Adw.ActionRow):
         color_box.set_valign(Gtk.Align.CENTER)
         color_box.set_size_request(24, 24)
         color_box.add_css_class("material-color-selector")
+        color_box.add_css_class("sc-swatch")
         color_provider = Gtk.CssProvider()
         display_color = self.material.get_display_color()
         color_data = (

@@ -231,6 +231,7 @@ class ColorPresetRow(Gtk.Box):
         rgba = _hex_to_rgba(color)
         swatch = Gtk.DrawingArea(width_request=24, height_request=24)
         swatch.set_valign(Gtk.Align.CENTER)
+        swatch.add_css_class("sc-swatch")
 
         def on_draw(widget, cr, width, height):
             cr.set_source_rgb(rgba.red, rgba.green, rgba.blue)

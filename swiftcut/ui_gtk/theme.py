@@ -365,6 +365,13 @@ button.suggested-action,
     border-radius: 0 0 $radius_overlay $radius_overlay;
 }
 
+/* --- Colour swatches --------------------------------------------- */
+/* A pale material on a white card, a black one on a dark card: the
+   edge shows the square where its colour does not. */
+.sc-swatch {
+    border: $hairline solid @sc_fg_disabled;
+}
+
 /* --- Cut Scale sheet --------------------------------------------- */
 /* The deck fires a solid red Cut. libadwaita tints destructive
    responses instead, which reads as one more row rather than as
