@@ -64,6 +64,9 @@ async def ink_box(doc_editor, path) -> tuple[float, float, bool]:
         step_registry.get("EngraveStep").create(doc_editor.context)
     )
     _job, burns = send(found.doc, found.machine)
+    # Not the noise a JPEG has round an edge, a hundredth of the power.
+    black = max(b.power for b in burns)
+    burns = [b for b in burns if b.power > black / 10]
     x = [v for b in burns for v in (b.x0, b.x1)]
     y = [b.y0 for b in burns]
     rows: dict[float, float] = {}
