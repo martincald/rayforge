@@ -8,9 +8,10 @@ Branch `ui/smoother`, from `fix/ruida-driver` at `783677c3a` (just after v0.4.0)
 
 | What | State |
 |---|---|
-| **Undo soon after a resize can engrave the wrong size (S4)** | **OPEN, not from this branch, and serious.** Import a filled shape, resize it, press Undo within about a second: the canvas shows the old size, but the job, and an exported `.rd`, still hold the resized engraving. The next edit heals it. Reproduced on the unmodified app and written up for the bug hunter in `~/projects/swiftcut/BUGS_FOR_HUNTER.md`. Until it is fixed: if a pale copy of a shape stays on the canvas after Undo, that copy is what will be engraved. |
+| **Undo soon after a resize can engrave the wrong size (S4)** | **Serious, not from this branch, and still in it.** The bug hunter has since fixed it on `bughunt/0.4.x` (`8e04213c7`, UIS-04 in `BUG_HUNT_REPORT.md`); I have not tested that fix. Release the two branches together. Import a filled shape, resize it, press Undo within about a second: the canvas shows the old size, but the job, and an exported `.rd`, still hold the resized engraving. The next edit heals it. Reproduced on the unmodified app and written up for the bug hunter in `~/projects/swiftcut/BUGS_FOR_HUNTER.md`. Until that fix is in: if a pale copy of a shape stays on the canvas after Undo, that copy is what will be engraved. |
 | Checked on a real Mac | **Not done.** Everything was seen on a Linux desktop at 2x with software drawing. The checks for a lab Mac are at the end, in order. |
 | Imports now behave a little differently | See Risks: a file with its own layers replaces an untouched Layer 1, and a small or hidden import moves the view to it. |
+| Merging with the bug hunter's branch | A trial merge with `1236d8745` conflicts in `STATUS.md` only. The merged code has not been run |
 
 ## What a student will notice
 

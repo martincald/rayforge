@@ -87,7 +87,8 @@ an import (PT-16), small imports found (PT-09), the side panel in small
 windows (PT-21), units everywhere (PT-26), ruler numbers that stay on
 screen. PT-18 (stuck tooltips) could not be reproduced. 16 proposals for the
 owner. Suite 7904 passed, 0 failed; job bytes identical to the baseline;
-canvas speed unchanged. **Open and serious, not from this branch:** Undo
-within about a second of a resize leaves the resized engraving in the job
-(S4 in `BUGS_FOR_HUNTER.md`). Not checked on a Mac: seven checks, in order,
+canvas speed unchanged. **Serious, not from this branch and still in
+it:** Undo within about a second of a resize leaves the resized engraving
+in the job. Fixed on `bughunt/0.4.x` (`8e04213c7`), so release the two
+together. Not checked on a Mac: seven checks, in order,
 at the end of the report.
