@@ -189,7 +189,7 @@ def _picture_project(path):
                 path, f'<rect x="20" y="20" width="30" height="30" {BLACK}/>'
             ),
         ),
-        pytest.param(
+        (
             "no viewbox.svg",
             lambda path: write_svg(
                 path,
@@ -197,7 +197,6 @@ def _picture_project(path):
                 f'height="113.386" {BLACK}/>',
                 'width="200mm" height="100mm"',
             ),
-            marks=bug("an SVG without a viewBox is traced out of shape"),
         ),
         ("page.pdf", lambda path: write_pdf(path, SQUARE)),
         (

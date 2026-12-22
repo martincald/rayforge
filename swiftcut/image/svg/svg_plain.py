@@ -97,7 +97,7 @@ def plain_svg(data: bytes, ppi: float) -> bytes:
     if _local(root) != "svg":
         return data
     writer = _PlainWriter(root)
-    writer.write_page(root)
+    writer.write_page(root, ppi)
     writer.write_layer_ids(root)
     writer.write(root, _drawing_area(root, ppi))
     writer.write_symbols()
@@ -247,13 +247,15 @@ class _PlainWriter:
         # Those whose viewBox the <use> elements hold now.
         self.placed_symbols: list[ET.Element] = []
 
-    def write_page(self, root: ET.Element) -> None:
+    def write_page(self, root: ET.Element, ppi: float) -> None:
         """
         The root's width, height and viewBox as raygeo reads them:
         without the unit Q (a quarter of a mm), a unit in capitals, an
         exponent or commas. A width or height in percent is of the
         window a browser shows the file in: with a viewBox, which has
-        the size, it is left out.
+        the size, it is left out. Without a viewBox the page is its
+        width and height in px, as what renders it at another size has
+        to know.
         """
         for name in ("width", "height"):
             match = _LENGTH.fullmatch(root.get(name, ""))
@@ -264,6 +266,12 @@ class _PlainWriter:
                 self._set(root, name, f"{float(number) / 4!r}mm")
             elif unit != unit.lower() or "e" in number.lower():
                 self._set(root, name, f"{float(number)!r}{unit.lower()}")
+        if not root.get("viewBox"):
+            width = _user_units(root.get("width"), ppi=ppi)
+            height = _user_units(root.get("height"), ppi=ppi)
+            if width and height:
+                self._set(root, "viewBox", f"0 0 {width!r} {height!r}")
+            return
         box = _viewbox(root)
         if box is None or box[2] <= 0 or box[3] <= 0:
             return
