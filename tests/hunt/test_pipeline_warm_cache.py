@@ -317,11 +317,6 @@ async def test_a_moved_group_is_cropped_where_it_is_now(bench):
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="the bed is not in the crop's cache token",
-)
 async def test_the_other_laser_crops_to_its_own_bed(bench):
     """The ilab-626's bed is narrower than the part's place."""
     step = add_step(bench.context, bench.layer)

@@ -356,10 +356,13 @@ class IntentBuilder:
     # ------------------------------------------------------------------
 
     def _stock_revision(self) -> int:
-        """Hash of visible stock items' world transforms and asset UIDs.
+        """Hash of visible stock items' world transforms and asset UIDs,
+        and of the machine's work area, which stands in for the stock
+        when there is none.
 
-        Ensures that moving, adding, or removing a stock item
-        invalidates crop-dependent compute caches.
+        Ensures that moving, adding, or removing a stock item, or
+        choosing another machine, invalidates crop-dependent compute
+        caches.
         """
         if self._doc is None:
             return 0
@@ -374,7 +377,13 @@ class IntentBuilder:
                     "asset_uid": item.stock_asset_uid,
                 }
             )
-        return _hash_int({"kind": "stock", "items": payload})
+        workarea = None
+        if self._machine is not None:
+            space = MachineSpace.from_machine(self._machine)
+            workarea = space.get_workarea_world_rect()
+        return _hash_int(
+            {"kind": "stock", "items": payload, "workarea": workarea}
+        )
 
     def _compute_token(
         self, step: Step, wp: WorkPiece, pos_sensitive: bool
