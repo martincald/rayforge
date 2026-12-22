@@ -116,7 +116,6 @@ async def test_a_hidden_layer_is_reported(doc_editor, tmp_path, suffix):
     assert found.told
 
 
-@bug("what is on no layer of a layered PDF is left out without a word")
 @pytest.mark.parametrize("suffix", [".ai", ".pdf"])
 async def test_what_is_on_no_layer_is_imported_or_reported(
     doc_editor, tmp_path, suffix

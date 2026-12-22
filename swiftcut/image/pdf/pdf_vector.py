@@ -259,6 +259,14 @@ class PdfVectorImporter(Importer):
                 for layer_id, geo in geometries.items()
                 if layer_id in active_layers_set
             }
+            loose = geometries.get(None)
+            if loose is not None and not loose.is_empty():
+                self.add_warning(
+                    _(
+                        "Shapes that are on no layer were not imported. "
+                        "Put them on a layer in the drawing program."
+                    )
+                )
         else:
             geometries_to_process = geometries
 
