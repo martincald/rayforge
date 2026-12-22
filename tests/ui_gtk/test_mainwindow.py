@@ -202,6 +202,34 @@ def test_the_canvas_toggles_stay_off_the_top_ruler(app_and_window):
     assert win._surface_vis_overlay.get_margin_top() >= ruler
 
 
+@pytest.mark.ui
+def test_a_toast_stays_off_the_machine_controls(app_and_window):
+    _app, win = app_and_window
+    if not win.bottom_panel.get_visible():
+        win.activate_action("win.toggle_bottom_panel", None)
+        process_events_for_duration(0.3)
+
+    win._on_editor_notification(win, "A message as long as they get here.")
+    process_events_for_duration(0.6)
+
+    def find_toast(widget):
+        if widget.get_css_name() == "toast":
+            return widget
+        child = widget.get_first_child()
+        while child is not None:
+            if found := find_toast(child):
+                return found
+            child = child.get_next_sibling()
+        return None
+
+    toast = find_toast(win.toast_overlay)
+    assert toast is not None
+    _ok, shown = toast.compute_bounds(win)
+    _ok, panel = win.bottom_panel.compute_bounds(win)
+    assert panel.get_height() > 0
+    assert shown.get_y() + shown.get_height() <= panel.get_y()
+
+
 def _toggles_and_pane_agree(win) -> bool:
     """The button, the pane and the room left for it say the same."""
     shown = win._right_pane.get_visible()

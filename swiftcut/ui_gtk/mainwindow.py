@@ -209,19 +209,15 @@ class MainWindow(Adw.ApplicationWindow):
         self._old_doc = None  # Track previous document for signal reconnection
         self._getting_started: GettingStartedWindow | None = None
 
-        # The ToastOverlay will wrap the main content box
-        self.toast_overlay = Adw.ToastOverlay()
-        self.set_content(self.toast_overlay)
         # Track active toasts so they can be cleared programmatically
         self._active_toasts: list[Adw.Toast] = []
 
-        # The main content box sits in the tour's overlay, inside the
-        # ToastOverlay: a guided tour dims the whole box but its
-        # target, and toasts stay above the dim.
+        # The main content box sits in the tour's overlay: a guided
+        # tour dims the whole box but its target.
         vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.tour_overlay = Gtk.Overlay()
         self.tour_overlay.set_child(vbox)
-        self.toast_overlay.set_child(self.tour_overlay)
+        self.set_content(self.tour_overlay)
         # The guided tour playing over the window, if one is.
         self.tour: TourRunner | None = None
 
@@ -312,7 +308,10 @@ class MainWindow(Adw.ApplicationWindow):
         self.main_stack.set_transition_type(
             Gtk.StackTransitionType.SLIDE_UP_DOWN
         )
-        self.vertical_paned.set_start_child(self.main_stack)
+        # Toasts show at the bottom of this part, over the canvas: over
+        # the whole window they lay on the machine's controls.
+        self.toast_overlay = Adw.ToastOverlay(child=self.main_stack)
+        self.vertical_paned.set_start_child(self.toast_overlay)
 
         # Create a container for the main UI
         main_ui_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
