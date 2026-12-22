@@ -293,8 +293,9 @@ class RuidaDriver(Driver):
         # motion is refused for the duration rather than interleaved
         # into the upload, or into the job the controller is running.
         self._job_running = False
-        # A job being encoded holds the interlock, but nothing moves yet.
-        self._encoding = False
+        # The epoch of a job that is being encoded: it holds the interlock,
+        # but nothing moves yet. A stop makes it an old one.
+        self._encoding_epoch: int | None = None
         # Every halt bumps this. A start-corner move captures it on
         # entry and abandons itself the moment it changes, so a stop
         # that came from anywhere -- Stop button, key release, focus
@@ -637,6 +638,7 @@ class RuidaDriver(Driver):
     async def cleanup(self):
         # A held jog key outlives the UI, so release before tearing the
         # transports down.
+        self._encoding_epoch = None
         await self.release_all_jog_keys()
         self._keep_running = False
         self._is_connected = False
@@ -891,7 +893,9 @@ class RuidaDriver(Driver):
 
     async def _disconnect_transports(self) -> None:
         # Last chance to stop a held jog key; the socket may already be
-        # dead, which release_all_jog_keys tolerates.
+        # dead, which release_all_jog_keys tolerates. A job still being
+        # encoded ends here too: a Start must not outlive its link.
+        self._encoding_epoch = None
         await self.release_all_jog_keys()
         # A reconnect must not inherit a position from before the gap.
         self._last_known_pos = None
@@ -979,14 +983,15 @@ class RuidaDriver(Driver):
         # that a Stop gets its turn meanwhile, and with the interlock
         # held, so that nothing else moves the head.
         epoch = self._frame_epoch
-        self._encoding = True
+        self._encoding_epoch = epoch
         try:
             with self._head_taken():
                 blob = await asyncio.to_thread(
                     build_rd_bytes, ops, self._machine, doc
                 )
         finally:
-            self._encoding = False
+            if self._encoding_epoch == epoch:
+                self._encoding_epoch = None
 
         logger.info(
             f"Job encoded: {num_ops} ops, {len(blob)} bytes",
@@ -1727,7 +1732,8 @@ class RuidaDriver(Driver):
                 f"Releasing {len(keys)} held jog key(s)",
                 extra=self._log_extra("MACHINE_EVENT"),
             )
-        if keys or (self._jog_busy and not self._encoding):
+        encoding = self._encoding_epoch == self._frame_epoch
+        if keys or (self._jog_busy and not encoding):
             await self._stop_jog_motion()
 
     async def _stop_jog_motion(self) -> None:

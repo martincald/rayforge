@@ -36,6 +36,21 @@ async def rig(lite_context, task_mgr, machine, monkeypatch):
         yield rig
 
 
+def slow_encoder(monkeypatch) -> tuple[threading.Event, threading.Event]:
+    """One event for "a job is being encoded", one to let it go on."""
+    encoding = threading.Event()
+    go_on = threading.Event()
+    build = ruida_driver.build_rd_bytes
+
+    def slow_build(*args):
+        encoding.set()
+        go_on.wait(5)
+        return build(*args)
+
+    monkeypatch.setattr(ruida_driver, "build_rd_bytes", slow_build)
+    return encoding, go_on
+
+
 def motion(commands: list[bytes]) -> list[bytes]:
     return [c for c in commands if c.startswith(MOTION)]
 
@@ -102,14 +117,11 @@ async def test_a_stopped_home_leaves_the_next_move_guarded(rig, monkeypatch):
     rig.cmd.run_send_job(rig.machine)
     await asyncio.sleep(0.3)
     sent = [
-        rapid_target(c)
-        for c in rig.fake.sent[before:]
-        if c.startswith(RAPID)
+        rapid_target(c) for c in rig.fake.sent[before:] if c.startswith(RAPID)
     ]
 
     assert sent == [], (
-        f"Start was accepted during the Move To and drives the head to "
-        f"{sent}"
+        f"Start was accepted during the Move To and drives the head to {sent}"
     )
 
 
@@ -149,16 +161,7 @@ async def test_a_start_survives_a_click_into_another_window(rig, monkeypatch):
     The window that loses the focus lets go of every jog key. That is no
     Stop for a job that is being encoded, which nothing moves for yet.
     """
-    encoding = threading.Event()
-    go_on = threading.Event()
-    build = ruida_driver.build_rd_bytes
-
-    def slow_build(*args):
-        encoding.set()
-        go_on.wait(5)
-        return build(*args)
-
-    monkeypatch.setattr(ruida_driver, "build_rd_bytes", slow_build)
+    encoding, go_on = slow_encoder(monkeypatch)
     rig.cmd.run_send_job(rig.machine)
     await until(encoding.is_set, what="the encoding")
     rig.cmd.release_all_jog_keys(rig.machine)
@@ -167,3 +170,43 @@ async def test_a_start_survives_a_click_into_another_window(rig, monkeypatch):
     await until(rig.fake.chunks, what="the job")
     assert STOP not in rig.fake.sent
     rig.fake.finish_job()
+
+
+@pytest.mark.asyncio
+async def test_a_start_does_not_outlive_its_link(rig, monkeypatch):
+    """The cable comes out and goes back in while the job is encoded: the
+    head may have been moved, or it is another machine."""
+    encoding, go_on = slow_encoder(monkeypatch)
+    rig.cmd.run_send_job(rig.machine)
+    await until(encoding.is_set, what="the encoding")
+    await rig.driver._disconnect_transports()
+    rig.fake.plug()
+    await rig.driver._client.connect()
+    go_on.set()
+    await asyncio.sleep(0.6)
+
+    assert rig.fake.chunks() == []
+    assert not rig.driver._jog_busy
+
+
+@pytest.mark.asyncio
+async def test_a_stopped_encoding_does_not_shield_the_next_move(
+    rig, monkeypatch
+):
+    """Start, Stop, Move To, and a click into another window, while the
+    stopped job is still being encoded: the move is stopped as ever."""
+    encoding, go_on = slow_encoder(monkeypatch)
+    rig.cmd.run_send_job(rig.machine)
+    await until(encoding.is_set, what="the encoding")
+    rig.cmd.cancel_job(rig.machine)
+    await until(lambda: STOP in rig.fake.sent, what="the first D8 01")
+    await until(lambda: not rig.driver._jog_busy, what="the Stop to end")
+    rig.fake.travelling = True
+    rig.cmd.move_to(rig.machine, 1000.0, 600.0)
+    await until(lambda: motion(rig.fake.sent), what="the Move To")
+    rig.cmd.release_all_jog_keys(rig.machine)
+    await until(lambda: rig.fake.sent.count(STOP) == 2, what="its D8 01")
+    go_on.set()
+    await asyncio.sleep(0.3)
+
+    assert rig.fake.chunks() == []
