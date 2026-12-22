@@ -4,9 +4,10 @@ from xml.etree import ElementTree as ET
 
 import numpy as np
 import pytest
-from import_files import LINE, write_svg
+from import_files import LINE, SVG_NS, write_svg
 from import_harness import import_file, polygon, wrong
 
+from swiftcut.image.svg.importer import SvgImporter
 from swiftcut.image.svg.svg_plain import plain_svg
 from swiftcut.image.svg.svg_tree import build_svg_tree
 
@@ -141,3 +142,18 @@ async def test_a_stretched_circle_keeps_its_own_look(
         # The square's lower left corner is at (5, 65), y up.
         expected += [oval(80 - 5, 40 - 65, 20, 10)]
     assert wrong(found.strokes(), expected, 0.1) is None
+
+
+@pytest.mark.parametrize("css", ["", ".unused{fill:blue}", ".a{fill:none}"])
+def test_a_stretched_circle_keeps_its_color(css):
+    """Its color chooses its operation."""
+    body = (
+        f"<style>{css}</style>"
+        '<circle class="a" cx="40" cy="40" r="10" fill="none" '
+        'stroke="#ff0000" transform="scale(2 1)"/>'
+    )
+    data = f"<svg {SVG_NS} {PAGE}>{body}</svg>".encode()
+
+    layers = SvgImporter(data).scan().color_layers
+
+    assert [layer.id for layer in layers] == ["#ff0000"]

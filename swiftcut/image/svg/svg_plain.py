@@ -20,7 +20,6 @@ from raygeo.svg.transform import parse_svg_transform
 
 from ...shared.util.localized import get_system_language
 from .svg_tree import (
-    INHERITED,
     XLINK_HREF,
     _css,
     _has_stroke,
@@ -68,6 +67,9 @@ _SIDES = {
     "right": "100%",
     "bottom": "100%",
 }
+
+# What a property that is not inherited is where nothing sets it.
+_UNSET = {"display": "inline", "opacity": "1", "clip-path": "none"}
 
 # A width and a height in user units, None where not known.
 _Area = tuple[float | None, float | None]
@@ -376,30 +378,39 @@ class _PlainWriter:
         stretched or slanted: raygeo leaves a circle's arc an arc of a
         circle there, of another size than the oval it draws.
         """
-        has_css = any(_local(e) == "style" for e in root.iter())
+        looks = {}
         for element in self._stretched(root):
             path = _curves(element)
             if path is None:
                 continue
             if _local(element) != "path":
-                if has_css:
-                    self._keep_style(element)
+                looks[element] = _css(element, self.rules)
                 element.tag = element.tag[: -len(_local(element))] + "path"
             self._set(element, "d", path)
+        if looks:
+            self._keep_looks(root, looks)
 
-    def _keep_style(self, element: ET.Element) -> None:
+    def _keep_looks(
+        self, root: ET.Element, looks: dict[ET.Element, dict[str, str]]
+    ) -> None:
         """
-        An element's look in its style, before it gets another tag: the
-        rules for its own no longer reach it, and those for the other do.
+        What CSS set on elements before they became paths, in their style
+        where it sets something else on them now: the rules for their old
+        tag no longer reach them, and those for paths do.
         """
-        look = dict.fromkeys(INHERITED, "inherit")
-        look |= {"display": "inline", "opacity": "1", "clip-path": "none"}
-        look |= {name: element.get(name, look[name]) for name in look}
-        look |= _css(element, self.rules)
-        element.set(
-            "style",
-            ";".join(f"{name}:{look[name]} !important" for name in look),
+        self.rules = _style_rules(root)
+        has_important = any(
+            "!" in (e.text or "") for e in root.iter() if _local(e) == "style"
         )
+        mark = " !important" if has_important else ""
+        for element, look in looks.items():
+            now = _css(element, self.rules)
+            for name in dict.fromkeys([*look, *now]):
+                if look.get(name) == now.get(name):
+                    continue
+                other = element.get(name) or _UNSET.get(name, "inherit")
+                value = look.get(name, other)
+                self._add_style(element, f"{name}:{value}{mark}")
 
     @staticmethod
     def _stretched(root: ET.Element) -> list[ET.Element]:
