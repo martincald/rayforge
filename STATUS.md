@@ -1,4 +1,10 @@
-# Status (2026-12-19)
+# Status (2026-12-22)
+
+**Bug hunt on `bughunt/0.4.x`: not finished** (usage limit). Fixes are
+committed, the final proof was not run and some regressions are open: see
+the top of `BUG_HUNT_REPORT.md`. Do not merge yet.
+
+## Before the hunt (2026-12-19)
 
 **Done:** workspace, tests, benchmark baseline, macOS guards, setup
 report (`SERVER_SETUP_REPORT.md`, `docs/PERF_AUDIT_SERVER.md`), GitHub
