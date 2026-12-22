@@ -121,9 +121,7 @@ class LayersTab(Gtk.Box):
         self.doc.descendant_added.disconnect(self._on_structure_changed)
         self.doc.descendant_removed.disconnect(self._on_structure_changed)
         self.doc.updated.disconnect(self._on_doc_updated)
-        self.doc.active_layer_changed.disconnect(
-            self._on_active_layer_changed
-        )
+        self.doc.active_layer_changed.disconnect(self._on_active_layer_changed)
 
     def do_destroy(self):
         self._disconnect_signals()

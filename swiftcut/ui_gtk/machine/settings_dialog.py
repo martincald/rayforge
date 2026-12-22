@@ -130,7 +130,7 @@ class MachineSettingsDialog(PatchedDialogWindow):
         self._add_sidebar_row(_("Device"), "settings-symbolic", "device")
         self._add_sidebar_row(_("Heads"), "laser-on-symbolic", "heads")
         self._add_sidebar_row(
-            _("No-Go Zones"), "action-unavailable-symbolic", "nogo-zones"
+            _("No-Go Zones"), "block-symbolic", "nogo-zones"
         )
         self._add_sidebar_row(
             _("Maintenance"), "timer-symbolic", "maintenance"
