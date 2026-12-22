@@ -230,6 +230,32 @@ def test_a_toast_stays_off_the_machine_controls(app_and_window):
     assert shown.get_y() + shown.get_height() <= panel.get_y()
 
 
+@pytest.mark.ui
+def test_the_progress_text_stays_off_the_machine_controls(app_and_window):
+    """It lay on the head's position and took the clicks of a button."""
+    _app, win = app_and_window
+    if not win.bottom_panel.get_visible():
+        win.activate_action("win.toggle_bottom_panel", None)
+        process_events_for_duration(0.3)
+
+    task = MagicMock()
+    task.get_message.return_value = "Generating machine code"
+    win._update_status_message([task])
+    process_events_for_duration(0.3)
+
+    label = win._status_message_label
+    assert label.get_mapped()
+    assert not label.get_can_target()
+    _ok, shown = label.compute_bounds(win)
+    _ok, panel = win.bottom_panel.compute_bounds(win)
+    assert panel.get_height() > 0
+    assert shown.get_y() + shown.get_height() <= panel.get_y()
+    # The other corner is the Preview box's.
+    assert shown.get_x() + shown.get_width() < win.get_width() / 2
+    win._update_status_message([])
+    assert not label.get_visible()
+
+
 def _toggles_and_pane_agree(win) -> bool:
     """The button, the pane and the room left for it say the same."""
     shown = win._right_pane.get_visible()

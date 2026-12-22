@@ -283,24 +283,10 @@ class MainWindow(Adw.ApplicationWindow):
         self.vertical_paned.set_shrink_start_child(False)
         self.vertical_paned.set_shrink_end_child(False)
 
-        self._status_overlay = Gtk.Overlay()
-        self._status_overlay.set_child(self.vertical_paned)
-
-        self._status_message_label = Gtk.Label(
-            halign=Gtk.Align.END,
-            valign=Gtk.Align.END,
-            margin_end=SPACE_GROUP,
-            margin_bottom=SPACE_CONTROL,
-        )
-        self._status_message_label.add_css_class("status-message-overlay")
-        self._status_message_label.add_css_class("sc-overlay")
-        self._status_message_label.set_visible(False)
-        self._status_overlay.add_overlay(self._status_message_label)
-
         # Under the header bar while the laser's connection is retried.
         self.reconnect_banner = ReconnectBanner()
         vbox.append(self.reconnect_banner.banner)
-        vbox.append(self._status_overlay)
+        vbox.append(self.vertical_paned)
 
         # Create a stack for switching between main view and addon pages
         self.main_stack = Gtk.Stack()
@@ -308,9 +294,23 @@ class MainWindow(Adw.ApplicationWindow):
         self.main_stack.set_transition_type(
             Gtk.StackTransitionType.SLIDE_UP_DOWN
         )
+        # What the app is working on, at the bottom of this part too: at
+        # the bottom of the window it lay on the head's position.
+        self._status_message_label = Gtk.Label(
+            halign=Gtk.Align.START,
+            valign=Gtk.Align.END,
+            margin_start=SPACE_GROUP,
+            margin_bottom=SPACE_GROUP,
+            can_target=False,
+            visible=False,
+        )
+        self._status_message_label.add_css_class("status-message-overlay")
+        self._status_message_label.add_css_class("sc-overlay")
+        self._status_overlay = Gtk.Overlay(child=self.main_stack)
+        self._status_overlay.add_overlay(self._status_message_label)
         # Toasts show at the bottom of this part, over the canvas: over
         # the whole window they lay on the machine's controls.
-        self.toast_overlay = Adw.ToastOverlay(child=self.main_stack)
+        self.toast_overlay = Adw.ToastOverlay(child=self._status_overlay)
         self.vertical_paned.set_start_child(self.toast_overlay)
 
         # Create a container for the main UI
