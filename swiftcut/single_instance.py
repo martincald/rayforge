@@ -42,8 +42,9 @@ logger = logging.getLogger(__name__)
 # actually talks to (Ruida: 50200, 50207, 40200; the simulator/e2e
 # tests use their own loopback ports again distinct from these).
 GUARD_PORT = 51987
-# So many from there on are tried when somebody else has the first.
-_PORT_COUNT = 4
+# So many from there on are tried when somebody else has the first. A
+# lost lock file leaves only them to look at, so they have to be enough.
+_PORT_COUNT = 16
 _PRESENT_MESSAGE = b"present"
 # Asks whose SwiftCut has the port. One from before this message closes
 # the connection without an answer.
@@ -63,7 +64,9 @@ if sys.platform == "win32":
     _LOCKED_BYTE = 1024
 
     def _user() -> str:
-        return os.environ.get("USERNAME", "")
+        # A school account and a local one can have the same name.
+        parts = (os.environ.get(k, "") for k in ("USERDOMAIN", "USERNAME"))
+        return ".".join(parts)
 
     def _lock(fd: int) -> None:
         os.lseek(fd, _LOCKED_BYTE, os.SEEK_SET)
@@ -171,8 +174,12 @@ class SingleInstanceGuard:
         # deleted: a file made anew could be locked a second time.
         name = f"swiftcut-{_user()}-{self._port}.lock"
         path = Path(tempfile.gettempdir()) / name
-        flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
-        fd = os.open(path, flags, 0o600)
+        no_link = getattr(os, "O_NOFOLLOW", 0)
+        try:
+            fd = os.open(path, os.O_RDWR | os.O_CREAT | no_link, 0o600)
+        except PermissionError:
+            # A read-only file can be locked and read all the same.
+            fd = os.open(path, os.O_RDONLY | no_link)
         try:
             _lock(fd)
         except BlockingIOError:
@@ -218,7 +225,9 @@ class SingleInstanceGuard:
             ) as sock:
                 sock.sendall(_WHO_MESSAGE)
                 sock.shutdown(socket.SHUT_WR)
-                answer = sock.recv(64)
+                answer = b""
+                while part := sock.recv(64 - len(answer)):
+                    answer += part
         except OSError:
             return False
         # One from before the lock file only ever has the first port.

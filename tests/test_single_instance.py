@@ -15,6 +15,8 @@ import sys
 import tempfile
 import threading
 import time
+from pathlib import Path
+from types import ModuleType
 
 import pytest
 
@@ -296,3 +298,82 @@ time.sleep(60)
         running.stdout.close()
         os.kill(worker, signal.SIGKILL)
         _close(guard)
+
+
+def test_an_answer_in_two_pieces_is_understood(held_port):
+    port, serve = held_port
+    name = SingleInstanceGuard(port)._name()
+
+    def handle(conn):
+        conn.recv(64)
+        conn.sendall(name[:5])
+        time.sleep(0.05)
+        conn.sendall(name[5:])
+
+    serve(handle)
+    guard = SingleInstanceGuard(port)
+    try:
+        assert guard.acquire() is False
+    finally:
+        _close(guard)
+
+
+def test_a_read_only_lock_file_still_locks(held_port, monkeypatch, tmp_path):
+    """Somebody else has the port, so SwiftCut listens on another one."""
+    monkeypatch.setattr(single_instance, "_ANSWER_TIMEOUT_S", 0.2)
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path))
+    port, _serve = held_port
+    first = SingleInstanceGuard(port)
+    try:
+        assert first.acquire() is True
+        (lock_file,) = tmp_path.iterdir()
+        lock_file.chmod(0o444)
+        second = SingleInstanceGuard(port)
+        assert second.acquire() is False
+        assert second._listen_port == first._listen_port
+    finally:
+        _close(first)
+
+
+def test_a_swiftcut_past_four_taken_ports_is_found_without_its_lock(
+    monkeypatch, tmp_path
+):
+    """Four other programs had the first ports when it started."""
+    monkeypatch.setattr(single_instance, "_ANSWER_TIMEOUT_S", 0.5)
+    port = _free_port()
+    others = []
+    for taken in range(port, port + 4):
+        try:
+            others.append(socket.create_server(("127.0.0.1", taken)))
+        except OSError:
+            pass  # Taken as it is.
+    first = SingleInstanceGuard(port)
+    second = SingleInstanceGuard(port)
+    try:
+        assert first.acquire() is True
+        assert first._listen_port >= port + 4
+        first.listen(lambda: None)
+        for other in others:
+            other.close()
+        monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path))
+
+        assert second.acquire() is False
+    finally:
+        _close(first, second)
+
+
+def test_two_windows_accounts_of_one_name_are_two_users(monkeypatch):
+    """The school's alex and the laptop's own."""
+    source = Path(single_instance.__file__).read_text()
+    windows: dict = {}
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, "platform", "win32")
+        patch.setitem(sys.modules, "msvcrt", ModuleType("msvcrt"))
+        code = compile(source, "single_instance", "exec")
+        exec(code, windows)  # noqa: S102 - the module itself, as on Windows
+    monkeypatch.setenv("USERNAME", "alex")
+    names = set()
+    for domain in ("SCHOOL", "LAPTOP"):
+        monkeypatch.setenv("USERDOMAIN", domain)
+        names.add(windows["SingleInstanceGuard"]()._name())
+    assert len(names) == 2
