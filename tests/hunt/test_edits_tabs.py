@@ -5,6 +5,7 @@ the laser must burn only where that job burns, and leave out one tab
 width at each tab.
 """
 
+import numpy as np
 import pytest
 from edits_harness import (
     SQUARE,
@@ -202,7 +203,6 @@ def test_a_hole_keeps_its_tab_when_the_outline_is_deleted(bench):
     )
 
 
-@pytest.mark.xfail(strict=True, reason="split pieces get no tabs")
 @pytest.mark.parametrize("how", ["split", "ungroup"])
 def test_the_pieces_of_a_split_shape_keep_the_tabs(bench, how):
     editor, _machine, layer = bench
@@ -216,6 +216,17 @@ def test_the_pieces_of_a_split_shape_keep_the_tabs(bench, how):
         Tab(width=WIDTH, segment_index=6, pos=0.5),
     ]
 
+    def places(shapes):
+        return sorted(
+            shape.get_world_transform().transform_point(
+                shape.boundaries.get_point_at(tab.segment_index, tab.pos)[:2]
+            )
+            for shape in shapes
+            for tab in shape.tabs
+        )
+
+    before = places([pair])
+
     if how == "split":
         pieces = editor.split.split_items([pair])
     else:
@@ -223,3 +234,4 @@ def test_the_pieces_of_a_split_shape_keep_the_tabs(bench, how):
 
     assert len(pieces) == 2
     assert [len(piece.tabs) for piece in pieces] == [1, 1]
+    assert np.allclose(places(pieces), before)

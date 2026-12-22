@@ -1577,8 +1577,9 @@ class WorkPiece(DocItem):
         # Get current physical dimensions to filter noise.
         phys_w, phys_h = self.size
         fills_index = self._path_fills_index()
+        tabs_of = self._tabs_by_fragment(fragments)
 
-        for frag_geo in fragments:
+        for number, frag_geo in enumerate(fragments):
             # 1. Calculate bounding box of the fragment in the local 0-1 space.
             min_x, min_y, max_x, max_y = frag_geo.rect()
             w = max_x - min_x
@@ -1631,6 +1632,7 @@ class WorkPiece(DocItem):
                 )
 
             new_wp = WorkPiece(self.name, new_segment)
+            new_wp.tabs = tabs_of.get(number, [])
             new_wp.tabs_enabled = self.tabs_enabled
             new_wp.source_layer = self.source_layer
             new_wp.source_color = self.source_color
@@ -1685,6 +1687,41 @@ class WorkPiece(DocItem):
             new_workpieces.append(new_wp)
 
         return new_workpieces
+
+    def _tabs_by_fragment(
+        self, fragments: list[Geometry]
+    ) -> dict[int, list[Tab]]:
+        """
+        This workpiece's tabs, by the number of the fragment that has
+        their segment, and renumbered to it.
+        """
+        boundaries = self.boundaries
+        if not self._tabs or boundaries is None:
+            return {}
+
+        def place(geometry: Geometry, index: int) -> tuple | None:
+            """Where a segment runs: its start, middle and end."""
+            points = [geometry.get_point_at(index, t) for t in (0, 0.5, 1)]
+            if any(p is None for p in points):
+                return None
+            return tuple(round(c, 9) for p in points if p for c in p[:2])
+
+        found: dict[tuple, tuple[int, int]] = {}
+        for number, fragment in enumerate(fragments):
+            for index in range(len(fragment)):
+                at = place(fragment, index)
+                if at is not None:
+                    found.setdefault(at, (number, index))
+
+        result: dict[int, list[Tab]] = {}
+        for tab in self._tabs:
+            at = place(boundaries, tab.segment_index)
+            if at in found:
+                number, index = found[at]
+                result.setdefault(number, []).append(
+                    replace(tab, segment_index=index)
+                )
+        return result
 
     def _path_fills_index(self) -> ContourIndex | None:
         """
