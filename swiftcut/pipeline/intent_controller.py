@@ -471,6 +471,7 @@ class IntentController:
         self._rebuild_timer = None
         self._generation_id += 1
         self._rebuilding = True
+        self._data_stale_flag = False
         self._active_progress = {}
         gen = self._generation_id
         self.rebuild_started.send(self)
