@@ -321,10 +321,13 @@ class IntentController:
         if self._pause_count == 0:
             return
         self._pause_count -= 1
-        if self._pause_count == 0 and self._data_stale_flag:
+        if (
+            self._pause_count == 0
+            and self._data_stale_flag
+            and self._auto_rebuild
+        ):
             self._data_stale_flag = False
-            if self._auto_rebuild:
-                self._schedule_rebuild()
+            self._schedule_rebuild()
 
     # ------------------------------------------------------------------
     # Lifecycle
