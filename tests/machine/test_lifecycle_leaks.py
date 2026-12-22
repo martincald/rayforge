@@ -6,6 +6,7 @@ switch goes back and forth, and a document's pipeline is shut down.
 
 import asyncio
 import copy
+import gc
 import threading
 
 import pytest
@@ -62,6 +63,7 @@ async def _loop_tasks(task_mgr) -> int:
 
 @pytest.mark.asyncio
 async def test_a_disconnect_leaves_no_task_or_thread(driver):  # noqa: F811
+    gc.collect()  # ends the USB threads an earlier test left
     await _settle()
     threads, tasks = _threads(), _tasks()
 
@@ -103,6 +105,7 @@ async def test_switching_machines_leaves_no_task_or_thread(
     ilab_614, ilab_626 = shop_machines
     await _switch(lite_context, task_mgr, ilab_626)
     await _switch(lite_context, task_mgr, ilab_614)
+    gc.collect()  # ends the USB threads an earlier test left
     await _settle()
     threads = _threads()
     tasks = await _loop_tasks(task_mgr)
@@ -133,6 +136,7 @@ async def test_closing_a_document_leaves_no_thread(
         pipeline.shutdown()
 
     await open_and_close()
+    gc.collect()  # ends the USB threads an earlier test left
     await _settle()
     threads = _threads()
 
