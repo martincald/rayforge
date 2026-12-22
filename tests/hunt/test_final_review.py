@@ -1,7 +1,7 @@
 """What the final review of the bug hunt found that is as old as 0.4.0.
 
 GPT 6.3 astra read the whole diff and wrote these; none of them is new
-with a fix. They are left as they are, marked xfail.
+with a fix, but for the last. They are left as they are, marked xfail.
 """
 
 import asyncio
@@ -13,6 +13,7 @@ import pytest
 import pytest_asyncio
 from edits_harness import add_step as add_cut
 from edits_harness import burnt_length, job_bytes
+from encoder_production import job_ops
 from import_files import (
     PT,
     lightburn_cut,
@@ -39,13 +40,17 @@ from pipeline_harness import (
     job_strokes,
     lab_machine,
 )
-from raster_harness import send
+from raster_harness import add_picture, send
+from raster_harness import add_step as raster_step
 from raygeo.ops import Ops
+from test_raster_min_power import SHIPPED_RECIPES, _doc, _powers
 from test_threads_edit_during_build import _start
 
 from swiftcut.core.asset_registry import asset_type_registry
 from swiftcut.core.doc import Doc
+from swiftcut.core.recipe_manager import RecipeManager
 from swiftcut.doceditor.asset_cmd import UpdateAssetCommand
+from swiftcut.doceditor.step_cmd import StepCmd
 from swiftcut.pipeline import intent_controller
 
 
@@ -259,3 +264,55 @@ def test_a_sheared_circle_is_cut_as_drawn(
     ]
 
     assert difference([np.array(drawn)], job_strokes(doc, machine)) < 0.1
+
+
+@older("Undo sets Power last, so Min Power stays at the recipe's Power")
+def test_undo_of_a_recipe_with_less_power_than_the_picked_min(
+    doc_editor, tmp_path
+):
+    machine = lab_machine(doc_editor.context, "ilab-614")
+    recipes = RecipeManager(tmp_path / "recipes")
+    recipes.sync_builtins(SHIPPED_RECIPES)
+    doc, step = _doc(doc_editor.context)
+    step.set_power(0.8)
+    step.set_min_power(0.6)
+    history = doc_editor.history_manager
+    with history.transaction("recipe") as t:
+        StepCmd(doc_editor).apply_recipe(step, recipes.recipes["mdf-3-cut"], t)
+
+    history.undo()
+
+    assert _powers(doc, machine) == {(60, 80)}
+
+
+@pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason="a speck finer than the laser's dot counts, but is not burnt",
+)
+def test_a_speck_that_is_not_burnt_does_not_move_the_corner(
+    context_initializer,
+):
+    """New with the fix of the mirrored rows (RAS-01)."""
+    machine = lab_machine(context_initializer, "ilab-614")
+    doc = empty_doc()
+    pixels = np.full((100, 200), 255, np.uint8)
+    pixels[20:50, 130:160] = 0
+    pixels[91, 10] = 0
+    add_picture(doc, pixels, (20, 10))
+    raster_step(
+        context_initializer,
+        doc,
+        "EngraveStep",
+        line_interval_mm=0.1,
+        scan_angle=45.0,
+    )
+
+    left, bottom, _right, _top = job_ops(doc, machine).rect()
+    _job, burns = send(doc, machine)
+
+    corner = [
+        min(x for b in burns for x in (b.x0, b.x1)),
+        min(y for b in burns for y in (b.y0, b.y1)),
+    ]
+    assert corner == pytest.approx([left, bottom], abs=0.3)
