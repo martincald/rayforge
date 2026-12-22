@@ -63,6 +63,10 @@ class CutScaleDialog(Adw.MessageDialog):
         self.power_unit_label = percent
         self.power_row.add_suffix(percent)
         group.add(self.power_row)
+        # One column for "mm/s" and "%", so the fields end at one edge.
+        self._unit_column = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
+        self._unit_column.add_widget(self.speed_row.unit_label)
+        self._unit_column.add_widget(percent)
 
         self.set_extra_child(group)
         self.connect("response", self._on_response)

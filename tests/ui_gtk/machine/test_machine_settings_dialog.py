@@ -249,3 +249,32 @@ def test_profile_round_trip_keeps_the_fields_behind_removed_rows(
         "max_pulse_width",
     ):
         assert key in head, key
+
+
+@pytest.mark.ui
+def test_number_fields_of_different_units_end_at_one_edge(
+    ui_context_initializer,
+):
+    """"mm/s" and "mm/s²", "mm/s" and "%": the field ends where the unit
+    starts, so the units need one width."""
+    from swiftcut.ui_gtk.machine.cut_scale_dialog import CutScaleDialog
+    from swiftcut.ui_gtk.machine.general_preferences_page import (
+        GeneralPreferencesPage,
+    )
+
+    page = GeneralPreferencesPage(_ilab_614(ui_context_initializer))
+    cut_scale = CutScaleDialog(50.0, lambda speed, power: None)
+    for labels in (
+        [
+            page.travel_speed_row.unit_label,
+            page.cut_speed_row.unit_label,
+            page.acceleration_row.unit_label,
+        ],
+        [cut_scale.speed_row.unit_label, cut_scale.power_unit_label],
+    ):
+        assert len({label.get_text() for label in labels}) > 1
+        widths = {
+            label.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
+            for label in labels
+        }
+        assert len(widths) == 1

@@ -1,7 +1,7 @@
 import logging
 from gettext import gettext as _
 
-from gi.repository import Adw
+from gi.repository import Adw, Gtk
 
 from ...context import get_context
 from ...machine.driver import get_driver_cls
@@ -138,6 +138,16 @@ class GeneralPreferencesPage(TrackedPreferencesPage):
             self.on_acceleration_changed
         )
         speeds_group.add(self.acceleration_row)
+
+        # One column for "mm/s" and "mm/s²", so the fields end at one
+        # edge.
+        self._unit_column = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
+        for row in (
+            self.travel_speed_row,
+            self.cut_speed_row,
+            self.acceleration_row,
+        ):
+            self._unit_column.add_widget(row.unit_label)
 
         # Group for Job Start
         start_group = Adw.PreferencesGroup(title=_("Job Start"))
