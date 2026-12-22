@@ -41,7 +41,7 @@ _LIGHT_TOKENS = """
 @define-color sc_hairline rgba(0, 0, 0, 0.10);
 @define-color sc_hairline_soft rgba(0, 0, 0, 0.08);
 @define-color sc_fg #1D1D1F;
-@define-color sc_fg_dim rgba(60, 60, 67, 0.6);
+@define-color sc_fg_dim rgba(60, 60, 67, 0.8);
 @define-color sc_fg_disabled rgba(29, 29, 31, 0.55);
 @define-color sc_accent_text #0B3BD1;
 @define-color sc_accent_soft rgba(47, 123, 255, 0.14);
@@ -65,7 +65,7 @@ _DARK_TOKENS = """
 @define-color sc_hairline rgba(255, 255, 255, 0.12);
 @define-color sc_hairline_soft rgba(255, 255, 255, 0.10);
 @define-color sc_fg #F5F5F7;
-@define-color sc_fg_dim rgba(235, 235, 245, 0.6);
+@define-color sc_fg_dim rgba(235, 235, 245, 0.65);
 @define-color sc_fg_disabled rgba(245, 245, 247, 0.45);
 @define-color sc_accent_text #7CBEFF;
 @define-color sc_accent_soft rgba(47, 123, 255, 0.28);
@@ -92,7 +92,7 @@ _SHARED_TOKENS = f"""
 /* One material for every floating surface (swift-cut-tokens.md 3.6).
    GTK cannot blur what is behind a widget, so the theme's solid
    glass colour is the material and the alpha only lets the work
-   show through faintly; 0.92 keeps every caption at 3:1 or better
+   show through faintly; 0.92 keeps every caption at 4.5:1 or better
    over a black shape. */
 @define-color sc_overlay_bg alpha(@sc_overlay_solid, 0.92);
 @define-color sc_overlay_border @sc_hairline;
@@ -138,6 +138,14 @@ _SHARED_TOKENS = f"""
 @define-color theme_base_color @sc_card_bg;
 @define-color theme_selected_bg_color @sc_accent;
 @define-color theme_selected_fg_color #FFFFFF;
+"""
+
+# How far libadwaita fades every row subtitle, placeholder and
+# .dim-label. Its own 55% leaves them at 3.5:1 on a light surface.
+_DIM_OPACITY = """
+:root {
+    --dim-opacity: 70%;
+}
 """
 
 # Rules are scoped to the surfaces the reskin actually covers. A bare
@@ -474,20 +482,36 @@ list.boxed-list,
     font-size: $caption_font;
     color: @sc_fg_dim;
 }
+
+/* A disabled row fades its title and its control. The line under the
+   title often says why it is off, so it stays readable, and the unit
+   beside the control takes the disabled ink. */
+row > box.header > box.title > .subtitle:disabled {
+    filter: none;
+}
+
+.sc-caption:disabled {
+    filter: none;
+    color: @sc_fg_disabled;
+}
 """)
 
 _provider: Gtk.CssProvider | None = None
 
 
-def _css_for(dark: bool) -> str:
+def _css_for(dark: bool, high_contrast: bool = False) -> str:
     tokens = _DARK_TOKENS if dark else _LIGHT_TOKENS
-    return tokens + _SHARED_TOKENS + _RULES + _LAYOUT
+    # With Increase Contrast on, libadwaita dims less than this.
+    dim = "" if high_contrast else _DIM_OPACITY
+    return tokens + _SHARED_TOKENS + dim + _RULES + _LAYOUT
 
 
 def _reload(style_manager: Adw.StyleManager, *args) -> None:
     if _provider is None:
         return
-    _provider.load_from_string(_css_for(style_manager.get_dark()))
+    _provider.load_from_string(
+        _css_for(style_manager.get_dark(), style_manager.get_high_contrast())
+    )
 
 
 def install() -> None:
@@ -508,10 +532,11 @@ def install() -> None:
 
     style_manager = Adw.StyleManager.get_default()
     _provider = Gtk.CssProvider()
-    _provider.load_from_string(_css_for(style_manager.get_dark()))
+    _reload(style_manager)
     Gtk.StyleContext.add_provider_for_display(
         display,
         _provider,
         Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
     )
     style_manager.connect("notify::dark", _reload)
+    style_manager.connect("notify::high-contrast", _reload)

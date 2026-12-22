@@ -155,7 +155,7 @@ a radius.
 | Title | `.sc-title` | 13px, weight 600 |
 | Label | *(inherit)* | 13px, the row title |
 | Dimmed label | `dim-label` | 13px, dimmed — a full-size secondary label |
-| Caption | `.sc-caption` | 11px, `@sc_fg_dim`, **one line** — one step below the body, everywhere |
+| Caption | `.sc-caption` | 12px, `@sc_fg_dim`, **one line** — one step below the body, everywhere |
 | Mono numeric | `.sc-numeric` | tabular figures |
 
 The body is the system font, in the dock as everywhere else: the 11.5px
@@ -165,7 +165,7 @@ gone, so a caption is one step below whatever the body is.
 The audit called `dim-label` and `caption` two vocabularies for one
 role (T1). They are not quite: a *dimmed label* is full-size
 secondary text (an empty-state placeholder, a hint) and a *caption*
-is 11px. The fault was that seven of the ten `caption` uses also
+is 12px. The fault was that seven of the ten `caption` uses also
 carried `dim-label`, which is what made the pair look
 interchangeable — a caption is dim by definition, so `.sc-caption`
 sets the colour and the size together and the pairing is gone.

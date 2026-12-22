@@ -7,6 +7,8 @@ section 1.6).
 """
 
 import re
+from itertools import pairwise
+from pathlib import Path
 
 import pytest
 
@@ -40,6 +42,37 @@ def _surfaces(tokens) -> dict[str, tuple[float, ...]]:
         "overlay over black": on("sc_overlay_bg", BLACK),
         "overlay over white": on("sc_overlay_bg", WHITE),
     }
+
+
+@BOTH_THEMES
+def test_dim_text_is_readable_on_every_surface(dark):
+    tokens = _tokens(dark)
+    css = theme._css_for(dark)
+    opacity = float(re.search(r"--dim-opacity:\s*(\d+)%", css).group(1)) / 100
+    r, g, b, _alpha = _resolve("@sc_fg", tokens)
+    for name, surface in _surfaces(tokens).items():
+        caption = _over(_resolve("@sc_fg_dim", tokens), surface)
+        subtitle = _over((r, g, b, opacity), surface)
+
+        assert _contrast(caption, surface) >= 4.5, name
+        assert _contrast(subtitle, surface) >= 4.5, name
+
+
+def test_increase_contrast_keeps_libadwaitas_own_dimming():
+    for dark in (False, True):
+        assert "--dim-opacity" not in theme._css_for(dark, high_contrast=True)
+
+
+def test_no_label_is_dimmed_twice():
+    # .dim-label is an opacity and .sc-caption an ink: together they
+    # left "No Operations" at 1.8:1.
+    adds = re.compile(r"(\w+)\.add_css_class\(\"(dim-label|sc-caption)\"\)")
+    for path in Path(theme.__file__).parent.rglob("*.py"):
+        lines = path.read_text().splitlines()
+        for number, (one, two) in enumerate(pairwise(lines), 1):
+            first, second = adds.search(one), adds.search(two)
+            if first and second:
+                assert first.group(1) != second.group(1), f"{path}:{number}"
 
 
 @BOTH_THEMES

@@ -143,7 +143,7 @@ COMPACT = Density(
     spin_height=28,
     panel_max_width=400,
     overlay_panel_width=360,
-    caption_font=11,
+    caption_font=12,
 )
 
 #: Every icon button, toggle and stepper.

@@ -140,7 +140,6 @@ class SanityCheckDialog(Adw.MessageDialog):
                 wrap=True,
             )
             sub.add_css_class("sc-caption")
-            sub.add_css_class("dim-label")
             desc.append(sub)
 
         row.append(desc)
