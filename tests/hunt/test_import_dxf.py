@@ -21,9 +21,6 @@ def bug(reason):
     return pytest.mark.xfail(strict=True, raises=AssertionError, reason=reason)
 
 
-unit_table = bug("an $INSUNITS code the table lacks counts as mm")
-
-
 @pytest.mark.parametrize(
     ("code", "mm"),
     [
@@ -34,9 +31,9 @@ unit_table = bug("an $INSUNITS code the table lacks counts as mm")
         (5, 10.0),
         (6, 1000.0),
         (9, 0.0254),
-        pytest.param(13, 0.001, marks=unit_table),
-        pytest.param(14, 100.0, marks=unit_table),
-        pytest.param(21, 1200000 / 3937, marks=unit_table),
+        (13, 0.001),
+        (14, 100.0),
+        (21, 1200000 / 3937),
     ],
 )
 async def test_the_drawing_unit_is_read(doc_editor, tmp_path, code, mm):

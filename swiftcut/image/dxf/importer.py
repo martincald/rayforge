@@ -43,16 +43,31 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+US_SURVEY_FOOT_MM = 1200000 / 3937
+
+# $INSUNITS, but for the astronomical units (17 to 20).
 units_to_mm = {
     0: 1.0,
     1: 25.4,
     2: 304.8,
+    3: 1609344.0,
     4: 1.0,
     5: 10.0,
     6: 1000.0,
-    8: 0.0254,
+    7: 1000000.0,
+    8: 0.0000254,
     9: 0.0254,
     10: 914.4,
+    11: 0.0000001,
+    12: 0.000001,
+    13: 0.001,
+    14: 100.0,
+    15: 10000.0,
+    16: 100000.0,
+    21: US_SURVEY_FOOT_MM,
+    22: US_SURVEY_FOOT_MM / 12,
+    23: US_SURVEY_FOOT_MM * 3,
+    24: US_SURVEY_FOOT_MM * 5280,
 }
 
 
