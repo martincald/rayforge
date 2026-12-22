@@ -1179,7 +1179,19 @@ class RuidaDriver(Driver):
         return True
 
     async def home(self, axes: Axis | None = None) -> None:
+        """
+        Home the axes, then park the head at the bed's top-left corner.
+
+        Ignored while a job or any interactive motion is in flight, like
+        jog(): the panel's button stays enabled then.
+        """
         assert self._client
+        if self._jog_busy or self._job_running:
+            logger.info(
+                "Home ignored: the machine is busy",
+                extra=self._log_extra("USER_COMMAND"),
+            )
+            return
         if axes is None:
             logger.info("Home All", extra=self._log_extra("MACHINE_EVENT"))
             home_xy = True

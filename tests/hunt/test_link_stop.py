@@ -138,7 +138,6 @@ async def test_a_stop_while_a_step_jog_reads_the_head(rig):
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(strict=True, reason="Home has no busy interlock")
 async def test_home_during_a_job_sends_nothing(rig):
     """
     A running job owns the head and the wire (MOTION_AUDIT.md: a job
@@ -158,7 +157,6 @@ async def test_home_during_a_job_sends_nothing(rig):
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(strict=True, reason="Home has no busy interlock")
 async def test_home_during_go_scale_sends_nothing(rig):
     """Go Scale holds the same interlock for the whole trace."""
     rig.fake.travelling = True
