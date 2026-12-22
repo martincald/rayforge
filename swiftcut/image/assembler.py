@@ -203,11 +203,12 @@ class ItemAssembler:
 
     @staticmethod
     def _apply_settings(layer: Layer, settings: dict[str, Any]) -> None:
-        """Create a configured step on the layer from importer settings.
+        """Create configured steps on the layer from importer settings.
 
         Layers tagged ``_is_image_layer`` (e.g. LightBurn
-        ``CutSetting_Img``) get an ``EngraveStep``; everything else gets
-        a ``ContourStep``.
+        ``CutSetting_Img``) get an ``EngraveStep``, and a
+        ``ContourStep`` after it when tagged ``_is_outlined``;
+        everything else gets a ``ContourStep``.
 
         The settings dict uses the step's own attribute names
         (canonicalised by the importer); the step applies the domain
@@ -215,11 +216,16 @@ class ItemAssembler:
         the structural ``passes`` value (a transformer config) is
         handled here.
         """
-        is_image = bool(settings.get("_is_image_layer"))
-        if is_image:
-            step_name = "EngraveStep"
-        else:
-            step_name = "ContourStep"
+        if settings.get("_is_image_layer"):
+            ItemAssembler._add_step(layer, "EngraveStep", settings)
+            if not settings.get("_is_outlined"):
+                return
+        ItemAssembler._add_step(layer, "ContourStep", settings)
+
+    @staticmethod
+    def _add_step(
+        layer: Layer, step_name: str, settings: dict[str, Any]
+    ) -> None:
         cls = step_registry.get(step_name)
         if cls is None:
             return

@@ -535,7 +535,9 @@ class LightBurnImporter(Importer):
                     params[tag] = child.text or ""
             cut_settings[idx] = params
             self._cut_setting_kinds[idx] = (
-                "image" if cs_elem.tag == "CutSetting_Img" else "cut"
+                "Image"
+                if cs_elem.tag == "CutSetting_Img"
+                else cs_elem.get("type", "Cut")
             )
         return cut_settings
 
@@ -735,13 +737,21 @@ class LightBurnImporter(Importer):
             config = _build_step_config(cs)
             if not config:
                 continue
-            if self._cut_setting_kinds.get(layer_idx) == "image":
+            kind = self._cut_setting_kinds.get(layer_idx)
+            if kind == "Image":
                 config["_is_image_layer"] = True
-                # EngraveStep modulates between min_power_level /
-                # max_power_level; LightBurn's power is the raster
-                # ceiling, so mirror it into max_power_level as well.
-                if "power" in config:
-                    config["max_power_level"] = config["power"]
+                # An EngraveStep's levels are shares of its power.
+                power = config.get("power", 1.0)
+                if power > 0 and "min_power_level" in config:
+                    config["min_power_level"] = min(
+                        config["min_power_level"] / power, 1.0
+                    )
+            elif kind in ("Scan", "Scan+Cut"):
+                # Fill, and Fill + Line: solid, at the layer's power.
+                config["_is_image_layer"] = True
+                config["_is_outlined"] = kind == "Scan+Cut"
+                config["engrave_mode"] = "FILL"
+                config.pop("min_power_level", None)
             layer_settings[layer_id] = config
 
         return VectorizationResult(

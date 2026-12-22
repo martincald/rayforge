@@ -227,6 +227,7 @@ class EngraveStep(LaserStep):
         """Apply importer-provided raster settings this step owns."""
         super().apply_import_settings(settings)
         for key in (
+            "engrave_mode",
             "min_power_level",
             "max_power_level",
             "dot_width_correction_mm",

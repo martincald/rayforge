@@ -630,12 +630,12 @@ class TestLightBurnImporter:
         # Fixture has dotWidth=0.08; importer halves to 0.04 (LightBurn
         # stores the total shortening, raygeo applies at each end).
         assert s["dot_width_correction_mm"] == 0.04
-        # minPower=10 -> 0.1 (LightBurn uses 0-100, raygeo uses 0-1).
-        assert s["min_power_level"] == 0.1
         # maxPower=50 -> 0.5, surfaced as `power` for the base Step.
         assert s["power"] == 0.5
-        # Image layers mirror `power` into the raster ceiling.
-        assert s["max_power_level"] == 0.5
+        # The raster levels are shares of that power: minPower=10 is a
+        # fifth of it, and black burns at all of it.
+        assert s["min_power_level"] == 0.2
+        assert "max_power_level" not in s
         # interval=0.04 -> line_interval_mm=0.04 (already in mm).
         assert s["line_interval_mm"] == 0.04
         # angle=45 -> scan_angle=45.0 (already in degrees).
@@ -732,8 +732,9 @@ class TestLightBurnImporter:
         assert step.dot_width_correction_mm == 0.04
         assert step.line_interval_mm == 0.04
         assert step.scan_angle == 45.0
-        assert step.min_power_level == 0.1
-        assert step.max_power_level == 0.5
+        assert step.power == 0.5
+        assert step.min_power_level == 0.2
+        assert step.max_power_level == 1.0
 
 
 class TestApplySettingsDispatch:

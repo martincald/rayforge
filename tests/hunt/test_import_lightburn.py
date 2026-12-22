@@ -68,7 +68,6 @@ async def test_every_layer_keeps_its_settings(doc_editor, tmp_path):
     assert steps_of(found) == [("Cut", 0.2, 600), ("Cut", 0.15, 12000)]
 
 
-@bug("a Fill layer is imported as a cut")
 @pytest.mark.parametrize("kind", ["Scan", "Scan+Cut"])
 async def test_a_fill_layer_engraves(doc_editor, tmp_path, kind):
     """LightBurn's Fill, written as type="Scan": a logo to engrave, on
@@ -215,7 +214,6 @@ async def test_a_picture_engraves_its_ink(doc_editor, tmp_path):
     assert ink == pytest.approx((10, 10), abs=0.2)
 
 
-@bug("the power of an image layer is applied twice")
 async def test_a_picture_has_the_power_of_its_layer(doc_editor, tmp_path):
     """40 % in LightBurn: black burns at 40 %."""
     path = write_lightburn(
