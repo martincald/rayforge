@@ -5,7 +5,9 @@ with a fix, but for the last. They are left as they are, marked xfail.
 """
 
 import asyncio
+import io
 import threading
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import numpy as np
@@ -33,6 +35,7 @@ from link_fakes import (
     start_cmd,
     until,
 )
+from PIL import Image
 from pipeline_harness import (
     add_step,
     difference,
@@ -49,8 +52,11 @@ from test_threads_edit_during_build import _start
 from swiftcut.core.asset_registry import asset_type_registry
 from swiftcut.core.doc import Doc
 from swiftcut.core.recipe_manager import RecipeManager
+from swiftcut.core.undo import ChangePropertyCommand
+from swiftcut.core.vectorization_spec import TraceSpec
 from swiftcut.doceditor.asset_cmd import UpdateAssetCommand
 from swiftcut.doceditor.step_cmd import StepCmd
+from swiftcut.image.png.importer import PngImporter
 from swiftcut.pipeline import intent_controller
 
 
@@ -283,6 +289,65 @@ def test_undo_of_a_recipe_with_less_power_than_the_picked_min(
     history.undo()
 
     assert _powers(doc, machine) == {(60, 80)}
+
+
+@older("see-through black is burnt weaker than the gray it looks like")
+def test_see_through_black_is_burnt_like_the_gray_it_shows(
+    context_initializer,
+):
+    machine = lab_machine(context_initializer, "ilab-614")
+    pixels = np.empty((60, 100, 4), np.uint8)
+    pixels[:30] = [0, 0, 0, 127]
+    pixels[30:] = [128, 128, 128, 255]
+    stream = io.BytesIO()
+    Image.fromarray(pixels).save(stream, "PNG", dpi=(254, 254))
+    found = PngImporter(stream.getvalue()).get_doc_items(
+        TraceSpec(threshold=1.0, auto_threshold=False)
+    )
+    assert found is not None and found.payload is not None
+    doc = empty_doc()
+    doc.add_asset(found.payload.source)
+    (part,) = found.payload.items
+    doc.active_layer.add_workpiece(part)
+    part.set_size(10, 6)
+    part.pos = 100, 200
+    raster_step(
+        context_initializer,
+        doc,
+        "EngraveStep",
+        auto_levels=False,
+        line_interval_mm=0.1,
+    )
+
+    _job, burns = send(doc, machine)
+
+    top, bottom = (
+        sum(b.length * b.power for b in burns if (b.y0 > 203) == is_top)
+        for is_top in (True, False)
+    )
+    assert top == pytest.approx(bottom, rel=0.05)
+
+
+@older("New Sketch and Cancel throw away the steps left to redo")
+def test_cancel_of_a_new_sketch_leaves_redo_as_it_was(monkeypatch):
+    pytest.importorskip("gi").require_version("Adw", "1")
+    from sketcher.ui_gtk import sketch_mode_cmd
+
+    doc = Doc()
+    history = doc.history_manager
+    studio = MagicMock()
+    monkeypatch.setattr(sketch_mode_cmd, "_get_sketch_studio", lambda: studio)
+    editor = SimpleNamespace(doc=doc, history_manager=history)
+    cmd = sketch_mode_cmd.SketchModeCmd(MagicMock(), editor)
+    layer = doc.active_layer
+    history.execute(ChangePropertyCommand(layer, "name", "renamed"))
+    history.undo()
+
+    cmd.on_new_sketch()
+    cmd.on_sketch_cancelled(studio)
+    history.redo()
+
+    assert layer.name == "renamed"
 
 
 @pytest.mark.xfail(
