@@ -78,3 +78,17 @@ def test_formulas_in_a_file_still_evaluate():
     sketch.solve()
 
     assert sketch.params.get("width") == 40.0
+
+
+def test_a_power_without_end_in_a_file_is_not_worked_out():
+    """2**20000 stands for 9**9**9, which would never come back: both are
+    refused before they are worked out."""
+    sketch = Sketch.from_dict(_crafted_sketch("2**20000"))
+    assert sketch.params.get("width", None) is None
+    assert sketch.params.evaluate("2**20000") == 0.0
+    assert sketch.params.evaluate("2**5") == 32
+
+    sketch.solve()
+
+    x0, _y0, x1, _y1 = sketch.to_geometry().rect()
+    assert x1 - x0 == pytest.approx(40)

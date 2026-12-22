@@ -53,7 +53,6 @@ def test_a_parameter_type_is_not_a_function_to_call(
     assert not made.exists()
 
 
-@pytest.mark.xfail(strict=True, reason="a power of a power never ends")
 def test_a_formula_is_given_up_when_it_never_ends():
     """The number fields refuse "**" (numeric_entry.evaluate); a sketch
     dimension or parameter works on it with the interpreter locked."""

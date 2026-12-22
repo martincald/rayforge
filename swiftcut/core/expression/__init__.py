@@ -1,6 +1,7 @@
 from .context import ExpressionContext
 from .errors import ValidationResult, ValidationStatus
 from .evaluator import (
+    MATH_CONTEXT,
     UnsafeExpressionError,
     compile_expression,
     safe_evaluate,
@@ -11,6 +12,7 @@ from .tokenizer import ExpressionTokenizer, Token, TokenType
 from .validator import ExpressionValidator
 
 __all__ = [
+    "MATH_CONTEXT",
     "ExpressionContext",
     "ExpressionMap",
     "ExpressionParser",
