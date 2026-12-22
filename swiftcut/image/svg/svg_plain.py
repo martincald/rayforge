@@ -220,5 +220,5 @@ def _is_paper(element: ET.Element) -> bool:
         _local(element) == "rect"
         and element.get("width", "").strip() == "100%"
         and element.get("height", "").strip() == "100%"
-        and not _has_stroke(_props(element, [], {}))
+        and not _has_stroke(_props(element, {}, {}))
     )

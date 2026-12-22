@@ -259,6 +259,38 @@ def test_style_attribute_beats_class_beats_attribute():
     ]
 
 
+@pytest.mark.parametrize(
+    ("css", "color"),
+    [
+        ("rect{stroke:#00ff00}", "#00ff00"),
+        ("*{stroke:#00ff00}", "#00ff00"),
+        ("#r.a{stroke:#00ff00}", "#00ff00"),
+        ("#L rect{stroke:#00ff00}", "#00ff00"),
+        ("svg .b > rect.a{stroke:#00ff00}", "#00ff00"),
+        (".b > .c .a, .a{stroke:#00ff00}", "#00ff00"),
+        # The more specific one wins, then the later.
+        ("#r{stroke:#00ff00}.a{stroke:#ff0000}", "#00ff00"),
+        (".a.c{stroke:#00ff00}rect.a{stroke:#ff0000}", "#00ff00"),
+        (".c{stroke:#ff0000}.a{stroke:#00ff00}", "#00ff00"),
+        ("@media screen{.a{stroke:#00ff00}}", "#00ff00"),
+        # Not this rect, and what is not understood.
+        ("svg > rect{stroke:#ff0000}", "#123456"),
+        (".c .a, .a:hover, .a + .a, [id]{stroke:#ff0000}", "#123456"),
+        ("@import 'x.css';@media print{.a{stroke:#ff0000}}", "#123456"),
+        (".b{stroke:#00ff00}.a{fill:#ff0000}", "#00ff00"),
+    ],
+)
+def test_a_css_rule_is_of_the_shapes_it_selects(css, color):
+    data = _svg(
+        f"<style>{css}</style><g id='L' class='b' stroke='#123456'>"
+        "<rect id='r' class='a c' width='1' height='1'/></g>"
+    )
+
+    (path,) = build_svg_tree(data).root.paths()
+
+    assert path.color == color
+
+
 def test_a_paths_fill_and_fill_rule_are_resolved_as_drawn():
     """
     Whether a path is drawn filled, and by which rule, through

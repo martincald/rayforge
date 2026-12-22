@@ -208,17 +208,14 @@ async def test_a_shape_is_cut_once(doc_editor, tmp_path, style, program):
     assert length(found.strokes()) == pytest.approx(196, abs=0.1)
 
 
-by_rule = bug("only a class or a style attribute hides a shape")
-
-
 @pytest.mark.parametrize(
     ("rule", "group"),
     [
         ("", 'style="display:none"'),
         ("", 'visibility="hidden"'),
         (".off{display:none}", 'class="off"'),
-        pytest.param("#off{display:none}", 'id="off"', marks=by_rule),
-        pytest.param("g.off path{display:none}", 'class="off"', marks=by_rule),
+        ("#off{display:none}", 'id="off"'),
+        ("g.off path{display:none}", 'class="off"'),
     ],
 )
 async def test_a_hidden_shape_is_not_cut(doc_editor, tmp_path, rule, group):

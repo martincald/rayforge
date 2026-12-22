@@ -19,6 +19,7 @@ import warnings
 from collections.abc import Iterator
 from dataclasses import dataclass
 from gettext import gettext as _
+from itertools import chain
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 from xml.etree import ElementTree as ET
@@ -88,7 +89,14 @@ LIFTED = {
 
 _CSS_RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
 _CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
-_CLASS_SELECTOR = re.compile(r"^\.([\w-]+)$")
+# "@media screen {...}" with the rules it holds; "@import ...;" and
+# "@media print {...}".
+_CSS_SCREEN = re.compile(
+    r"@media\s+(?:screen|all)\s*\{((?:[^{}]|\{[^{}]*\})*)\}"
+)
+_CSS_AT_RULE = re.compile(r"@[^{};]*(?:;|\{(?:[^{}]|\{[^{}]*\})*\})")
+# One element of a selector: a tag or *, then ids and classes.
+_CSS_COMPOUND = re.compile(r"(\*|[\w-]+)?((?:[.#][\w-]+)*)")
 _URL = re.compile(r"url\(\s*['\"]?#([^)'\"]+)['\"]?\s*\)")
 _TEXT_PREVIEW = 40
 
@@ -159,7 +167,7 @@ def visible_svg(data: bytes) -> bytes:
     if _local(root) != "svg":
         return data
     pruner = _Pruner(root)
-    pruner.prune(root, _props(root, pruner.class_rules, {"fill": "black"}))
+    pruner.prune(root, _props(root, pruner.rules, {"fill": "black"}))
     if not pruner.changed:
         return data
     return ET.tostring(root, encoding="utf-8")
@@ -181,25 +189,146 @@ def _parse_declarations(text: str | None) -> dict[str, str]:
     return props
 
 
+@dataclass
+class _Compound:
+    """One element of a CSS selector: what it asks of an element."""
+
+    tag: str
+    ids: list[str]
+    classes: list[str]
+    # Whether the one before it in the selector is its parent (">"),
+    # not just an ancestor.
+    is_child: bool = False
+
+    def fits(self, element: ET.Element) -> bool:
+        return (
+            self.tag in ("*", _local(element))
+            and all(name == element.get("id") for name in self.ids)
+            and set(self.classes) <= set((element.get("class") or "").split())
+        )
+
+
+def _parse_selector(text: str) -> list[_Compound] | None:
+    """
+    A selector of tags, ids and classes, of descendants ("g .a") and
+    children ("g > .a"). None for one that asks for more (":hover").
+    """
+    selector: list[_Compound] = []
+    is_child = False
+    for word in text.replace(">", " > ").split():
+        if word == ">":
+            is_child = True
+            continue
+        match = _CSS_COMPOUND.fullmatch(word)
+        if match is None:
+            return None
+        names = re.findall(r"[.#][\w-]+", match.group(2))
+        selector.append(
+            _Compound(
+                match.group(1) or "*",
+                [name[1:] for name in names if name[0] == "#"],
+                [name[1:] for name in names if name[0] == "."],
+                is_child,
+            )
+        )
+        is_child = False
+    return selector or None
+
+
+def _css_rules(
+    root: ET.Element,
+) -> list[tuple[list[_Compound], dict[str, str]]]:
+    """
+    The rules of every <style>, a selector and what it sets each: the
+    more specific ones later, else as they come. A rule for a medium
+    counts when that is the screen.
+    """
+    rules = []
+    for style in root.iter():
+        if _local(style) != "style":
+            continue
+        text = _CSS_COMMENT.sub("", style.text or "")
+        text = _CSS_SCREEN.sub(r"\1", text)
+        text = _CSS_AT_RULE.sub("", text)
+        for selectors, body in _CSS_RULE.findall(text):
+            props = _parse_declarations(body)
+            for selector in map(_parse_selector, selectors.split(",")):
+                if selector is not None:
+                    rules.append((selector, props))
+    rules.sort(
+        key=lambda rule: (
+            sum(len(part.ids) for part in rule[0]),
+            sum(len(part.classes) for part in rule[0]),
+            sum(part.tag != "*" for part in rule[0]),
+        )
+    )
+    return rules
+
+
+def _style_rules(root: ET.Element) -> dict[ET.Element, dict[str, str]]:
+    """What the rules of every <style> set on each element, by it."""
+    rules = _css_rules(root)
+    if not rules:
+        return {}
+    # The rules by one name their last part asks for, so that each
+    # element is held against the few that can fit it.
+    by_name: dict[str, list[int]] = {}
+    for number, (selector, _set) in enumerate(rules):
+        last = selector[-1]
+        names = [f"#{i}" for i in last.ids] + [f".{c}" for c in last.classes]
+        by_name.setdefault((names + [last.tag])[0], []).append(number)
+    parents = {child: parent for parent in root.iter() for child in parent}
+    found = {}
+    for element in root.iter():
+        names = {f".{c}" for c in (element.get("class") or "").split()}
+        names |= {f"#{element.get('id')}", _local(element), "*"}
+        own: dict[str, str] = {}
+        numbers = (by_name.get(name, []) for name in names)
+        for number in sorted(chain.from_iterable(numbers)):
+            selector, props = rules[number]
+            if _selects(selector, element, parents):
+                own.update(props)
+        if own:
+            found[element] = own
+    return found
+
+
+def _selects(
+    selector: list[_Compound],
+    element: ET.Element,
+    parents: dict[ET.Element, ET.Element],
+) -> bool:
+    """Whether a selector is of an element."""
+    *before, last = selector
+    if not last.fits(element):
+        return False
+    if not before:
+        return True
+    above = parents.get(element)
+    while above is not None:
+        if _selects(before, above, parents):
+            return True
+        above = None if last.is_child else parents.get(above)
+    return False
+
+
 def _props(
     element: ET.Element,
-    class_rules: list[tuple[str, dict[str, str]]],
+    rules: dict[ET.Element, dict[str, str]],
     inherited: dict[str, str],
 ) -> dict[str, str]:
     """
     An element's style: its presentation attributes, overridden by
-    its classes' rules, overridden by its style attribute; what it
-    leaves unset (or sets to inherit) comes from inherited.
+    the rules for it (_style_rules), overridden by its style
+    attribute; what it leaves unset (or sets to inherit) comes from
+    inherited.
     """
     own = {
         name: element.get(name)
         for name in (*INHERITED, "clip-path", "display", "opacity")
         if element.get(name) is not None
     }
-    classes = set((element.get("class") or "").split())
-    for name, props in class_rules:
-        if name in classes:
-            own.update(props)
+    own.update(rules.get(element, {}))
     own.update(_parse_declarations(element.get("style")))
     props = {name: inherited[name] for name in INHERITED if name in inherited}
     for name, value in own.items():
@@ -253,7 +382,7 @@ class _SvgTreeBuilder:
         self.by_id = {
             e.get("id"): e for e in root.iter() if e.get("id") is not None
         }
-        self.class_rules = self._class_rules(root)
+        self.rules = _style_rules(root)
         self._using: set[int] = set()
 
     # --- Walking ---
@@ -263,7 +392,7 @@ class _SvgTreeBuilder:
         world = Matrix(parse_svg_transform(self.root.get("transform", "")))
         top = _Context(
             world,
-            _props(self.root, self.class_rules, {"fill": "black"}),
+            _props(self.root, self.rules, {"fill": "black"}),
             None,
             None,
         )
@@ -300,7 +429,7 @@ class _SvgTreeBuilder:
         world = ctx.world
         if transform:
             world = ctx.world @ Matrix(parse_svg_transform(transform))
-        props = _props(element, self.class_rules, ctx.props)
+        props = _props(element, self.rules, ctx.props)
         clip = self._clip(element, props, world)
         return _Context(
             world, props, layer, clip if clip is not None else ctx.clip
@@ -426,22 +555,6 @@ class _SvgTreeBuilder:
             return Geometry()
 
     # --- Style ---
-
-    @staticmethod
-    def _class_rules(root: ET.Element) -> list[tuple[str, dict[str, str]]]:
-        """The class rules (".cls-1{...}") of every <style>, in order."""
-        rules = []
-        for style in root.iter():
-            if _local(style) != "style":
-                continue
-            text = _CSS_COMMENT.sub("", style.text or "")
-            for selectors, body in _CSS_RULE.findall(text):
-                props = _parse_declarations(body)
-                for selector in selectors.split(","):
-                    match = _CLASS_SELECTOR.match(selector.strip())
-                    if match:
-                        rules.append((match.group(1), props))
-        return rules
 
     @staticmethod
     def _color(props: dict[str, str]) -> str | None:
@@ -620,7 +733,7 @@ class _Pruner:
 
     def __init__(self, root: ET.Element):
         self.root = root
-        self.class_rules = _SvgTreeBuilder._class_rules(root)
+        self.rules = _style_rules(root)
         self.referenced = _referenced_ids(root)
         self.viewbox = _viewbox(root)
         self.defs: ET.Element | None = None
@@ -636,7 +749,7 @@ class _Pruner:
             if tag in DEFINITIONS:
                 self._lift_inner(child)
                 continue
-            props = _props(child, self.class_rules, inherited)
+            props = _props(child, self.rules, inherited)
             why = self._why_invisible(child, tag, props)
             if child.get("id") in self.referenced:
                 if why is not None:
