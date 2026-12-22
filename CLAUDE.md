@@ -35,23 +35,24 @@ the top of the report, or ask if nothing else is left:
   fixtures, never a real controller's USB port or network address;
 - deleting or overwriting files, branches or worktrees you did not create:
   other sessions work in ~/projects/.worktrees/swiftcut;
-- changing protocol or job bytes when the task did not ask for it;
+- changing protocol or job bytes, unless the owner approved that exact change;
 - a change under section 7 that the task does not explicitly allow, or that
   lacks the evidence listed there.
 
 ## 2. Tests, lint and slow commands
 
-- While working: `pixi run test -n 0 tests/<file>` for what you touched
-  (seconds), and `pixi run lint`. Fix lint errors before the full suite.
-- Before the last commit: `pixi run test`, the backend suite in parallel (3 to
-  6 minutes; expect 0 failed). `pixi run test -n 0` runs the same suite
-  serially, much slower, for failures that parallel running may cause.
+- While working: `pixi run test -n 0 tests/<file>`, and the linters on the files
+  you touched: `pixi run python -m ruff check <files>`, also `flake8`, `pyright`.
+  Fix what your change adds; `pixi run lint` is already red from old findings.
+- Before the last commit: `pixi run test --dist worksteal`, the backend suite in
+  parallel (about 90 s; expect 0 failed). `pixi run test -n 0` runs it serially,
+  much slower, for failures that parallel running may cause.
 - UI tests are separate, one file per process, with the session bus off:
   `scripts/with_xvfb.sh pixi run uitest <file> -m "ui or not ui"` after
   `export DBUS_SESSION_BUS_ADDRESS=disabled:`.
-- `pixi run lint` only reads. `lint-fix`, `format`, `ruff`, `flake`, `pyflakes`
-  and `pyright` as pixi tasks reformat the whole tree, protected paths
-  included. Format your own files: `pixi run python -m ruff format <files>`.
+- The pixi tasks `lint-fix`, `format`, `ruff`, `flake`, `pyflakes` and `pyright`
+  reformat the whole tree, protected paths included. Format your own files:
+  `pixi run python -m ruff format <files>`.
 - Run independent slow commands side by side in one call. Keep check scripts you
   write to about a minute, unless a reliable result needs longer. Never skip a
   check to save time. Save test output to a file: `| head` hides errors.
@@ -113,8 +114,8 @@ the task allowed it. When it did, public interfaces still stay as they are, and
 the change ships only with this evidence:
 - the fixture and golden-byte tests pass (tests/machine/driver/ruida);
 - the job bytes match the baseline, `rd_sha256` in
-  docs/perf/many-shapes-baseline.json (command in the reference); if the task
-  asks for different bytes, section 8 decides what is right;
+  docs/perf/many-shapes-baseline.json (command in the reference), except for a
+  byte change the owner approved;
 - a test that fails before the change and passes after it.
 
 Open owner decisions look like bugs, but wait for the owner's word: hidden

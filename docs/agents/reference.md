@@ -13,14 +13,16 @@ holds an Xvfb that `desk` cannot use. A new worktree needs `pixi install
 | What | Command | Time |
 |---|---|---|
 | One file or folder | `pixi run test -n 0 tests/test_single_sites.py` | seconds |
-| Whole backend suite, parallel | `pixi run test` | 3 to 6 min |
+| Whole backend suite, parallel | `pixi run test --dist worksteal` | about 90 s |
+| The same without work stealing | `pixi run test` | 3 to 6 min |
 | Whole backend suite, serial | `pixi run test -n 0` | not timed lately; expect 10 min or more |
 | One UI file | `DBUS_SESSION_BUS_ADDRESS=disabled: scripts/with_xvfb.sh pixi run uitest <file> -m "ui or not ui"` | seconds |
 | Memory gates | `DBUS_SESSION_BUS_ADDRESS=disabled: scripts/with_xvfb.sh pixi run uitest tests/ui_gtk/perf/test_memory_gates.py -m "ui or not ui" -n 0 -rxX` | alone, nothing beside it |
 
 - Parallel means pytest-xdist with `-n auto`: one worker per core, at most one
-  per 3 GB of RAM and at most 12 (`conftest.py`). The last minutes are often one
-  worker finishing `test_keyed_signal.py`: the run is slow then, not hung.
+  per 3 GB of RAM and at most 12 (`conftest.py`). With `--dist worksteal`
+  idle workers take over waiting tests. Without it, one worker is left with the
+  30 slow tests of `test_keyed_signal.py` at the end: slow, not hung.
 - Expected at 0.4.0: 7,896 passed, 12 skipped, 5 xfailed, 0 failed. On Windows
   one timing failure (MOT-14) was accepted; it has not been checked since.
 - UI files run one per process, up to 6 at a time. All of `tests/ui_gtk` in one
@@ -33,12 +35,16 @@ holds an Xvfb that `desk` cannot use. A new worktree needs `pixi install
 ## Lint and format
 
 - `pixi run lint` (alias `lint-check`) reads only: ruff format --check, ruff
-  check, flake8, pyflakes, pyright.
+  check, flake8, pyflakes, pyright. It is red on 0.4.0 and stops at the first
+  tool that fails (85 files not formatted), so it never reaches the others.
+- Findings on 0.4.0, one tool at a time: ruff-check 193, flake-check 26,
+  pyflakes-check 6, pyright-check 759. Fix the ones your change adds, on the
+  files you touched, and leave the old ones.
 - These tasks run `format` first and rewrite the tree, protected paths
   included: `lint-fix`, `format`, `ruff`, `flake`, `pyflakes`, `pyright`. Don't
   run them on a tree with other work in it.
-- One tool, read-only: `pixi run python -m ruff check swiftcut tests scripts`,
-  `pixi run python -m pyright`, or the `*-check` tasks.
+- One tool, read-only: the `*-check` tasks for the whole tree, or `pixi run
+  python -m ruff check <files>` (also `flake8`, `pyright`) for your own files.
 - `pixi run lint-imports` checks the package layers (docs/architecture.md).
 - Translations: `pixi run print-untranslated list` lists languages with
   untranslated strings, `pixi run print-untranslated <lang>` prints them.
@@ -144,7 +150,9 @@ Plain `pixi run` uses the PyPI version again.
 
 ## Open owner decisions
 
-Don't settle these in a task that does not name them. A proposal is welcome.
+Don't settle these in a task that does not name them. A proposal is welcome. This
+is a summary made on 2026-12-21; the reports are the record, so an item that is
+missing here is not free to change.
 
 | Item | Where |
 |---|---|
