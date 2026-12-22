@@ -15,6 +15,9 @@ import math
 import re
 from xml.etree import ElementTree as ET
 
+import svgelements
+from raygeo.svg.transform import parse_svg_transform
+
 from ...shared.util.localized import get_system_language
 from .svg_tree import (
     XLINK_HREF,
@@ -84,8 +87,8 @@ def plain_svg(data: bytes, ppi: float) -> bytes:
     The SVG as raygeo and librsvg both read it: a page in the
     proportions of its viewBox; the lengths of shapes, images and <use>
     in user units; what CSS, a nested <svg>, a symbol's viewBox and a
-    <switch> do in plain transforms and containers; an id for each
-    layer. An inch is 96 user units, as in a browser, so that the
+    <switch> do in plain transforms and containers; round shapes as
+    curves where something is stretched; an id for each layer. An inch is 96 user units, as in a browser, so that the
     drawing is the same at any ppi, the units per inch of the page
     (units_per_inch). Data that is not an SVG, or an SVG with nothing
     to rewrite, comes back unchanged. So does one with a DOCTYPE left
@@ -106,6 +109,7 @@ def plain_svg(data: bytes, ppi: float) -> bytes:
     writer.write(root, _drawing_area(root, ppi))
     writer.write_symbols()
     writer.write_proportions(root, ppi)
+    writer.write_stretched_arcs(root)
     if not writer.changed:
         return data
     return ET.tostring(root, encoding="utf-8")
@@ -365,6 +369,42 @@ class _PlainWriter:
                     group.set(label, group.get("data-name") or name)
             seen.add(name)
 
+    def write_stretched_arcs(self, root: ET.Element) -> None:
+        """
+        Circles, rounded corners and arcs as curves, where something is
+        stretched or slanted: raygeo leaves a circle's arc an arc of a
+        circle there, of another size than the oval it draws.
+        """
+        for element in self._stretched(root):
+            path = _curves(element)
+            if path is None:
+                continue
+            if _local(element) != "path":
+                # The rules for its own tag no longer reach it.
+                css = _css(element, self.rules)
+                style = ";".join(f"{name}:{css[name]}" for name in css)
+                if style:
+                    element.set("style", style)
+                element.tag = element.tag[: -len(_local(element))] + "path"
+            self._set(element, "d", path)
+
+    @staticmethod
+    def _stretched(root: ET.Element) -> list[ET.Element]:
+        """What a transform stretches or slants, clones' originals too."""
+        elements = list(root.iter())
+        found = [e for e in elements if not _keeps_circles(e.get("transform"))]
+        if not found:
+            return []
+        by_id = {f"#{e.get('id')}": e for e in elements if e.get("id")}
+        seen = set(found)
+        for element in found:
+            inside = list(element)
+            if _local(element) == "use" and _href(element) in by_id:
+                inside.append(by_id[_href(element)])
+            found += [e for e in inside if e not in seen]
+            seen.update(inside)
+        return found
+
     def _set(self, element: ET.Element, name: str, value: str) -> None:
         element.set(name, value)
         self.changed = True
@@ -522,6 +562,50 @@ def _is_drawn_by_switch(element: ET.Element) -> bool:
         language.strip().lower().split("-")[0] == own
         for language in languages.split(",")
     )
+
+
+def _keeps_circles(transform: str | None) -> bool:
+    """Whether a transform attribute leaves a circle a circle."""
+    if not transform:
+        return True
+    try:
+        (a, c, _e), (b, d, _f), _row = parse_svg_transform(transform)
+    except ValueError:
+        return True
+    slack = 1e-6 * (a * a + b * b + c * c + d * d)
+    stretch = abs(a * a + b * b - c * c - d * d)
+    return stretch <= slack and abs(a * c + b * d) <= slack
+
+
+def _curves(element: ET.Element) -> str | None:
+    """The path data, without arcs, of a shape that has some; else None."""
+
+    def size(name: str) -> float | None:
+        return _user_units(element.get(name))
+
+    tag = _local(element)
+    # One that is not set is as large as the other; 0 is no curve at all.
+    rx = size("r" if tag == "circle" else "rx")
+    ry = size("r" if tag == "circle" else "ry")
+    rx, ry = (ry if rx is None else rx), (rx if ry is None else ry)
+    try:
+        if tag == "path":
+            data = element.get("d", "")
+            if "a" not in data.lower():
+                return None
+            path = svgelements.Path(data)
+        elif tag not in ("circle", "ellipse", "rect") or not rx or not ry:
+            return None
+        elif tag == "rect":
+            box = (size(name) or 0 for name in ("x", "y", "width", "height"))
+            path = svgelements.Path(svgelements.Rect(*box, rx, ry))
+        else:
+            center = (size(name) or 0 for name in ("cx", "cy"))
+            path = svgelements.Path(svgelements.Ellipse(*center, rx, ry))
+        path.approximate_arcs_with_cubics()
+        return path.d(relative=False, smooth=False) or None
+    except (ValueError, IndexError, TypeError):
+        return None  # Damaged: left to raygeo as it is.
 
 
 def _href(element: ET.Element) -> str:
