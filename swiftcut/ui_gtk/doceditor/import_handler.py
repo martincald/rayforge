@@ -4,7 +4,7 @@ import logging
 from collections.abc import Callable
 from gettext import gettext as _
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from gi.repository import Adw, Gio, GLib
 
@@ -104,7 +104,9 @@ def _on_import_dialog_response(
         logger.info(
             f"Executing final import for {file_path} with spec: {spec}"
         )
-        ended = {} if when_done is None else {"when_done": when_done}
+        ended: dict[str, Any] = {}
+        if when_done is not None:
+            ended["when_done"] = when_done
         editor.file.load_file_from_path(
             file_path,
             mime_type,
@@ -348,7 +350,9 @@ def import_file_at_position(
     """
     # Ask backend for routing decision
     action = editor.file.analyze_import_target(file_path, mime_type)
-    ended = {} if when_done is None else {"when_done": when_done}
+    ended: dict[str, Any] = {}
+    if when_done is not None:
+        ended["when_done"] = when_done
 
     if action == ImportAction.INTERACTIVE_CONFIG:
         _start_interactive_import(
