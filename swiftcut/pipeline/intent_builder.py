@@ -68,6 +68,8 @@ from raygeo.ops.convert import (
     GcodeSpec,
     PythonEncoder,
 )
+from raygeo.ops.transform.optimize import OptimizeSpec
+from raygeo.ops.transform.tabs import TabsSpec
 from raygeo.pipeline.request import NodeRequest
 from raygeo.pipeline.stage import StageSpec
 
@@ -599,7 +601,32 @@ class IntentBuilder:
             if not t.enabled:
                 continue
             specs.append(t.to_spec(workpiece, stock, settings))
-        return specs
+        return self._settle_gaps(specs)
+
+    @staticmethod
+    def _settle_gaps(specs: list[Any]) -> list[Any]:
+        """
+        Keep tabs and perforation from being undone by raygeo 1.38.
+
+        It applies only the first :class:`TabsSpec` it is given, so all
+        gaps go into that one. And its Optimize loses the start of the
+        first path that has gaps, which cuts across the part from the
+        corner of its box; a shape with gaps goes without it. The
+        step's own Optimize, which orders the shapes, still runs.
+        """
+        gaps = [s for s in specs if isinstance(s, TabsSpec) and s.clips]
+        if not gaps:
+            return specs
+        merged = TabsSpec(
+            tab_power=gaps[0].tab_power,
+            original_power=gaps[0].original_power,
+            clips=[clip for s in gaps for clip in s.clips],
+        )
+        kept = [s for s in specs if not isinstance(s, OptimizeSpec)]
+        first = next(i for i, s in enumerate(kept) if isinstance(s, TabsSpec))
+        kept = [s for s in kept if not isinstance(s, TabsSpec)]
+        kept.insert(first, merged)
+        return kept
 
     def _transformer_settings(self) -> dict[str, Any] | None:
         """Return the settings dict forwarded to ``to_spec``.

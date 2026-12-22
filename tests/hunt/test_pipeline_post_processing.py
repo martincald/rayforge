@@ -137,11 +137,6 @@ async def test_a_smoothed_outline_is_one_stroke(shop):
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="one tab turns the perforation off",
-)
 async def test_a_perforated_line_stays_perforated_with_a_tab(shop):
     machine, doc, step = shop
     part = add_shape(doc.active_layer, F_SHAPE, place(20, 30, 40, 50))

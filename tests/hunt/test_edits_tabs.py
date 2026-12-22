@@ -31,9 +31,6 @@ FROM_TOP = '<path fill="none" stroke="#000" d="M30 10L10 50L50 45Z"/>'
 HOLE = ((0.25, 0.25), (0.75, 0.25), (0.75, 0.75), (0.25, 0.75))
 
 
-lost_start = pytest.mark.xfail(
-    strict=True, reason="Optimize after tabs starts the first path at (0, 0)"
-)
 lost_tabs = pytest.mark.xfail(
     strict=True, reason="tabs are kept by segment number only"
 )
@@ -77,10 +74,10 @@ async def _import(editor, tmp_path, drawing):
 @pytest.mark.parametrize(
     "drawing",
     [
-        pytest.param(CIRCLE, id="circle", marks=lost_start),
-        pytest.param(RECT, id="rectangle", marks=lost_start),
-        pytest.param(PLATE, id="plate with a hole", marks=lost_start),
-        pytest.param(FROM_TOP, id="triangle", marks=lost_start),
+        pytest.param(CIRCLE, id="circle"),
+        pytest.param(RECT, id="rectangle"),
+        pytest.param(PLATE, id="plate with a hole"),
+        pytest.param(FROM_TOP, id="triangle"),
         pytest.param(FROM_CORNER, id="path from the lower left corner"),
     ],
 )
@@ -122,7 +119,6 @@ async def test_a_circle_with_tabs_is_cut_in_whole_arcs(
     assert count <= 6
 
 
-@lost_start
 @pytest.mark.parametrize("side", [1, 2, 3])
 def test_a_tab_on_any_side_leaves_the_first_corner(bench, side):
     editor, machine, layer = bench
@@ -142,7 +138,6 @@ def test_a_tab_on_any_side_leaves_the_first_corner(bench, side):
     assert _left_out(whole, job) == pytest.approx(WIDTH, abs=0.5)
 
 
-@lost_start
 @pytest.mark.asyncio
 async def test_perforation_only_leaves_gaps(
     bench, context_initializer, tmp_path
