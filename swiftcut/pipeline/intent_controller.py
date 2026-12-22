@@ -207,6 +207,7 @@ class IntentController:
         self._auto_rebuild: bool = True
         self._data_stale_flag: bool = False
         self._doc_changes: int = 0
+        self._shut_down: bool = False
         # Node keys currently reported as active by ``on_batch_progress``
         # mapped to their raw payload (translated when shown), first seen first.
         # Completed nodes are removed via the ``\t{key}`` completion
@@ -497,6 +498,8 @@ class IntentController:
             )
             changes = self._doc_changes
             nodes = builder.build(self._doc)
+            if self._shut_down:
+                return
             if self._rebuild_pending or self._doc_changes != changes:
                 # Edited while it was read: a node may hold one state
                 # of a shape or step under the token of another, and
@@ -930,7 +933,12 @@ class IntentController:
         return self._steps_by_uid.get(uid)
 
     def shutdown(self) -> None:
-        """Cancel any pending rebuild timer and disconnect signals."""
+        """Cancel the running and any pending rebuild and disconnect
+        signals."""
+        self._shut_down = True
+        self._rebuild_pending = False
+        if self._intent is not None:
+            self._intent.cancel()
         if self._rebuild_timer is not None:
             self._rebuild_timer.cancel()
             self._rebuild_timer = None

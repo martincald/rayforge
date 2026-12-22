@@ -43,6 +43,7 @@ import hashlib
 import json
 import logging
 from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import wait
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -267,6 +268,12 @@ class IntentBuilder:
                 return await asyncio.gather(*coros)
 
             future = asyncio.run_coroutine_threadsafe(_gather(), loop)
+            # A loop that stops at quit takes the call and never
+            # answers it.
+            while not wait([future], timeout=0.5).done:
+                if not loop.is_running():
+                    future.cancel()
+                    break
             stages = future.result()
         else:
             stages = [self._wp_stage(step, wp) for wp in workpieces]
