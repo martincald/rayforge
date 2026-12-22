@@ -173,3 +173,37 @@ async def test_a_side_less_changes_no_fill(bench, tmp_path):
     assert burnt(bench) == pytest.approx(before, rel=0.02)
     bench.editor.history_manager.undo()
     assert burnt(bench) == pytest.approx(before)
+
+
+@pytest.mark.asyncio
+async def test_the_photo_in_a_drawing_outlives_its_lines(bench, tmp_path):
+    """A photo with a frame to cut round it; the frame is deleted."""
+    picture = base64.b64encode(photo()).decode()
+    svg = FRAME_AND_SQUARE.replace(
+        b'<path d="M40 20 H60 V40 H40 Z" fill="#000"/>',
+        b'<image x="40" y="20" width="20" height="20" '
+        b'href="data:image/png;base64,%s"/>' % picture.encode(),
+    )
+    (drawing,) = await imported(bench, tmp_path, svg=svg)
+    before = burnt(bench)[0]
+    if before < 100:
+        raise RuntimeError("the photo was not engraved to begin with")
+
+    bench.editor.edit.delete_contours(drawing, {0})
+
+    assert drawing.all_lines_deleted
+    assert burnt(bench)[0] == pytest.approx(before, rel=0.02)
+
+
+@pytest.mark.asyncio
+async def test_a_traced_photo_outlives_its_cut_lines(bench, tmp_path):
+    (picture,) = await imported(bench, tmp_path, png=photo())
+    before = burnt(bench)[1]
+    if before < 100:
+        raise RuntimeError("the photo was not engraved to begin with")
+
+    count = len(picture.boundaries.split_into_contours())
+    bench.editor.edit.delete_contours(picture, set(range(count)))
+
+    assert picture.all_lines_deleted
+    assert burnt(bench)[1] == pytest.approx(before, rel=0.02)

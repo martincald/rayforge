@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from gettext import gettext as _
 from typing import (
     TYPE_CHECKING,
@@ -574,7 +575,7 @@ def _build_raster_part(
     size = workpiece.size
     if size[0] <= 0 or size[1] <= 0:
         return Part(size_mm=size), None
-    if workpiece.all_lines_deleted:
+    if workpiece.all_lines_deleted and _holds_only_lines(workpiece):
         # Its picture still shows them. One white pixel burns nothing;
         # a part without an image would fail the whole job.
         part = Part(size_mm=size, pixels_per_mm=(1 / size[0], 1 / size[1]))
@@ -679,6 +680,18 @@ def _reduce_to_power_levels(
         table[:255] = np.minimum(table[:255], 254)
     image = np.frombuffer(source.read_all(), np.uint8)
     return WholeImageSource(table[image.reshape(source.height, source.width)])
+
+
+def _holds_only_lines(workpiece: WorkPiece) -> bool:
+    """False for a file with a photo or text of its own, which stays
+    to be engraved when its lines are deleted."""
+    vspec = getattr(workpiece.source_segment, "vectorization_spec", None)
+    data = workpiece.data or b""
+    return not (
+        isinstance(vspec, TraceSpec)
+        or data.startswith(b"%PDF")
+        or re.search(rb"<(?:\w+:)?(?:image|text)\b", data)
+    )
 
 
 def _is_vector_workpiece(workpiece: WorkPiece) -> bool:
