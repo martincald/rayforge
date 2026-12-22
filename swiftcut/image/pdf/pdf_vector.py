@@ -530,12 +530,6 @@ class PdfVectorImporter(Importer):
             if not items:
                 return
 
-        first_cmd = items[0][0]
-        if first_cmd != "m":
-            start_pt = self._get_start_point(items[0])
-            if start_pt is not None:
-                geometry.move_to(float(start_pt.x), float(start_pt.y))
-
         last_end_pt: pymupdf.Point | None = None
         for item in items:
             if not isinstance(item, tuple) or len(item) < 1:
@@ -553,7 +547,7 @@ class PdfVectorImporter(Importer):
                 if len(item) >= 3 and isinstance(item[2], pymupdf.Point):
                     start_pt = item[1]
                     end_pt = item[2]
-                    if last_end_pt is not None and self._points_differ(
+                    if last_end_pt is None or self._points_differ(
                         start_pt, last_end_pt
                     ):
                         geometry.move_to(float(start_pt.x), float(start_pt.y))
@@ -568,7 +562,7 @@ class PdfVectorImporter(Importer):
                     c1 = item[2]
                     c2 = item[3]
                     end_pt = item[4]
-                    if last_end_pt is not None and self._points_differ(
+                    if last_end_pt is None or self._points_differ(
                         start_pt, last_end_pt
                     ):
                         geometry.move_to(float(start_pt.x), float(start_pt.y))
@@ -615,22 +609,6 @@ class PdfVectorImporter(Importer):
             abs(float(p1.x) - float(p2.x)) > tolerance
             or abs(float(p1.y) - float(p2.y)) > tolerance
         )
-
-    def _get_start_point(self, item: tuple) -> pymupdf.Point | None:
-        cmd = item[0] if item else None
-        if (
-            cmd == "l"
-            and len(item) >= 2
-            and isinstance(item[1], pymupdf.Point)
-        ):
-            return item[1]
-        if (
-            cmd == "c"
-            and len(item) >= 2
-            and isinstance(item[1], pymupdf.Point)
-        ):
-            return item[1]
-        return None
 
     @staticmethod
     def _corners(item: tuple) -> list[pymupdf.Point]:

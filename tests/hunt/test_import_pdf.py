@@ -1,6 +1,7 @@
 """PDF and Illustrator files with known geometry, imported with the
 dialog's defaults."""
 
+import numpy as np
 import pytest
 from import_files import PT, pdf_f, write_pdf
 from import_harness import (
@@ -181,3 +182,21 @@ async def test_engraving_a_layer_leaves_the_others_out(
         b.length for b in burns if 15 < (b.x0 + b.x1) / 2 - left < 55
     )
     assert over_the_hole == pytest.approx(0)
+
+
+async def test_a_line_after_a_closed_outline_is_a_part_of_its_own(
+    doc_editor, tmp_path
+):
+    """One stroke for both: the laser burnt its way from one to the other."""
+    content = path_of((*DIAMOND, DIAMOND[0]), "")
+    content += path_of([(5, 5), (15, 15)], "S")
+
+    found = await import_file(
+        doc_editor, write_pdf(tmp_path / "f.pdf", content)
+    )
+
+    spans = [np.ptp(line, axis=0).tolist() for line in found.strokes()]
+    assert sorted(spans) == [
+        pytest.approx([10, 10], abs=0.02),
+        pytest.approx([40, 40], abs=0.02),
+    ]
