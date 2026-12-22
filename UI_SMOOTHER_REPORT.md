@@ -2,7 +2,7 @@
 
 Branch `ui/smoother`, from `fix/ruida-driver` at `783677c3a` (just after v0.4.0). Nothing pushed, `main` and the main clone's working tree untouched, no laser contacted (simulator and mocks only). One commit per fix, each with a before/after picture in `docs/screens/ui-smoother/`.
 
-**Made with:** Claude Code 2.1.354, Claude Opus 5.6. The advisor tool (Claude Fable) was used at the start for the plan and at the end for the diff. Second pair of eyes: GPT 6.3 Astra through Codex, on the screenshots and on three recorded sessions, before and after. Three Codex adversarial reviews of the code.
+**Made with:** Claude Code 2.1.354, Claude Opus 5.6. The advisor tool (Claude Fable) was used at the start for the plan and at the end for the diff. Second pair of eyes: GPT 6.3 Astra through Codex, on the screenshots and on three recorded sessions, before and after. The full last pass saw the state of `f37d5fe9d`; for the small fixes it led to, Astra saw five more screenshots and called those it could judge clean. Three Codex adversarial reviews of the code.
 
 ## Read this first
 
@@ -42,7 +42,7 @@ Ranked by how many students meet it. "A" is Astra, "M" is my own audit. Pictures
 | In a window of 1100 px or less the panel with power, speed and size was gone, without a button to bring it back (PT-21) | A M | `dee0d3537` | `12` | `test_floating_panels`, `test_mainwindow` |
 | Messages covered Jog Speed and Jog Distance for five seconds | A M | `6f1a6576f` | `13` | `test_mainwindow` |
 | While a job was worked out, "Generating machine code" lay over the head's X and Y and took the clicks of the focus button | A | `3762f461a` | `26` | `test_mainwindow` |
-| Work of a few hundredths of a second lit a blue line along the whole bottom edge for one or two frames, during a drag, a layer change or a click on a start corner | A | `07f6fd63f` | none, it is timing | `test_mainwindow_task_updates` |
+| Work of a few hundredths of a second lit a blue line along the whole bottom edge for one or two frames, during a drag, a layer change or a click on a start corner | A | `07f6fd63f` | none, it is timing. Measured in the running app: work of 0.06 s and 0.2 s shows nothing now, work of 0.8 s shows bar and text together after 0.30 s. Before, the bar came at once every time | `test_mainwindow_task_updates` |
 | An empty Layer 1 stayed first and active after importing a file with its own layers, so the next step went to the wrong layer (PT-16) | A M | `df3c9d00b` | `16` | `doceditor/test_import_*` |
 | An empty row above X Position; an empty workflow was an empty box; nothing showed that the panel scrolls | A M | `b738c8a43` | `08` | `doceditor/test_floating_panel_rows` |
 | Every file row showed GTK's missing-image picture | A M | `895412ce8` | `07` | `test_swift_cut_icons` |
@@ -76,7 +76,7 @@ These change the layout, the workflow or something you decide. Today's state of 
 | P3 | More canvas in a small window. At 1100x700 the canvas gets 318 of the 700 px; the bars and the dock take the rest (dock 233, connection bar 39). A lower dock with the same controls would give the canvas more | A M | Rearranges the jog panel |
 | P4 | Larger glyphs in the toolbar and on the jog arrows (16 to 20 px in the same buttons) | A | Changes the look of the protected panel; quick to do if you want it |
 | P5 | The two red start buttons, "Start from last job's start position" and "Start from current position", differ only in their last words. An icon each, and "The laser fires" on a line of its own | A | It is the job path's dialog and wording |
-| P6 | A drawing of thin yellow or cyan lines is hard to see on the light bed, black fills are hard to see on the dark one. A minimum line width, or a thin halo, on the canvas only | A M | More drawing in every canvas frame; needs a speed budget |
+| P6 | A drawing of thin yellow or cyan lines is hard to see on the light bed, black fills and thin purple outlines are hard to see on the dark one. A minimum line width, or a thin halo, on the canvas only | A M | More drawing in every canvas frame; needs a speed budget |
 | P7 | The import dialog shows only three layers before scrolling. Lower rows would show five or six | A | Denser than the libadwaita standard used everywhere else |
 | P8 | A warning such as "The job needs 600 x 380 mm and would run past the bed" looks like any other message. Give it a warning icon and colour | A | Needs a rule for which messages are warnings |
 | P9 | The Material Test Grid engraves "Speed (mm/min)" on the test piece while the whole app says mm/s | M | It changes what is cut |
@@ -98,10 +98,10 @@ These change the layout, the workflow or something you decide. Today's state of 
 | The material list opens off the screen | A | Not reproduced. The recording shows only the window; with the window at the bottom edge of the screen the list opens upwards |
 | Windows with square corners, a double frame and no shadow | A | That is the test desktop, which has no compositor. A Mac draws its own |
 | Selected page in the settings list is grey | A | libadwaita's standard look for a sidebar |
-| Buttons that are off look too much like buttons (last pass; the first pass said they could not be seen) | A | They have no fill and a grey icon, at less than half the contrast of one that is on. For Start, see P16 |
+| Buttons that are off look too much like buttons (last pass; the first pass said they could not be seen) | A | They have no fill and a grey icon, at less than half the contrast of one that is on: 3.5:1 in light, 3.4:1 in dark. In its very last look Astra found them faint in dark. For Start, see P16 |
 | The highlighted tab of Step Settings does not match the page (last pass) | A | My script had switched the page without the tab. A click moves both |
 | "Moved 3 items to Layer 2" came 20 seconds late; Undo did nothing (last pass) | A | Both were my script: it sent two messages at once, and pressed no Undo. Undo of a layer change works, checked with real keys |
-| The "+" of the workflow panel sits in a grey box (last pass) | A | GTK keeps the hover look on a button whose menu was closed with Escape, until the mouse moves. The app without my changes does the same |
+| The "+" of the workflow panel sits in a grey box (last pass) | A | GTK keeps the hover look on a button whose menu was closed with Escape, until the mouse moves. The app without my changes looks just the same after the same steps |
 | The grid is fainter than before (last pass) | A | On purpose: it was as strong as the drawing |
 | Resize handles are 8 px and hard to grab | A | 8 px is what is drawn; measured, each can be grabbed over 20 x 20 px. On a shape only 9 px wide on screen that shrinks to 3 px, so the shape itself can still be moved: zoom in to resize it, and a small import is zoomed to by itself now |
 | Tooltips stay while the dock changes (last pass) | A | The script changed the dock and left the pointer where it was |
@@ -143,7 +143,7 @@ All in `swiftcut/ui_gtk/theme.py` and `layout.py`; `docs/design/swift-cut-tokens
 
 ## Proof
 
-All on the final code (`4316333f6`; only pictures and documents after it).
+All on the final code, `4316333f6`. After it came only pictures, documents and one wrapped line in a test file (`402ffc7dc`; that file ran again, 24 passed).
 
 | Check | Result |
 |---|---|
@@ -176,7 +176,7 @@ No step is slower by more than 0.2 ms (p50) or 0.4 ms (p95), about what two roun
 2. **The side panel remembers less.** Opening or closing it in a small window no longer changes what a big window shows. If it was stored as hidden it is now hidden at launch; before, it showed while the menu said it did not.
 3. **Ruler numbers at the edge of a zoomed canvas** go away while the view moves and return about 0.15 s after it rests. Drawing them during the move would add work to every frame.
 4. **Toasts and the tour.** Toasts now belong to the canvas, so a running tour dims them with the rest.
-5. **Layer cards are about 20 px wider** (200 to 220), because the names are readable. In a 1100 px window one card and most of the next fit; before, two did. The shadow at the edge shows that there is more.
+5. **Layer cards are about 20 px wider** (200 to 220), because the names are readable. In a 1100 px window one card and most of the next fit; before, two did. The shadow at the edge shows that there is more. In the dark theme it is a compromise: Astra called it a black bar at first, and "subtle" now that it is lighter.
 6. **The panel ends above the Preview box**, so in a 1100x700 window it is 52 px shorter than before, when it covered that box. Position and size need a scroll there, as they did before.
 7. **Slightly wider number fields** leave less room for long labels in the machine panel. In the screenshots at 1100x700 every label fits. A longer translation may wrap.
 8. **Progress shows later.** The blue line waits 0.3 s, so short work does not flash it. When the canvas has many shapes to rebuild it had a wait of its own already, and the line comes after about 0.55 s.
@@ -188,7 +188,7 @@ No step is slower by more than 0.2 ms (p50) or 0.4 ms (p95), about what two roun
 About 15 minutes, on one of the 8 GB M1 Airs. No laser is needed before step 7.
 
 1. **Retina text.** Open the app in the light theme with no laser connected. Can you read the switched-off jog pad and "45% power, 30.0 mm/s" at arm's length? Compare with `02-captions.png` and `01-disabled-controls.png`.
-2. **Dark mode.** Switch macOS to dark while the app is open, with the console and then the G-code tab in front. Everything should follow at once, with no leftover light patches.
+2. **Dark mode.** Switch macOS to dark while the app is open, with the console and then the G-code tab in front. Everything should follow at once, with no leftover light patches. Import a file with several layers: can you see from the shadow beside the machine panel that the layer strip goes on?
 3. **Trackpad.** Import a small SVG: the view should ease to it. Pinch and pan with two fingers: the ruler numbers go while you move and come back when you stop. If that bothers you, tell me; the other choice costs a little speed.
 4. **Small window.** Drag the window down to about 1100x700. Open and close the side panel with the last button of the canvas row. Nothing should cover the Preview box.
 5. **Menu bar.** The View menu does not list Snapping, Trackpad-Flick Inertia and Trackpad Haptics. That is old and written up as S1. Check that the Mac's own menu bar has the same gap.
