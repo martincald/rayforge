@@ -1,7 +1,7 @@
 # Status (2026-12-22)
 
 **Release 0.4.1: a test build, not for the lab yet**, see
-`RELEASE_0.4.1_REPORT.md`. `fix/ruida-driver` now holds `bughunt/0.4.x`,
+`RELEASE_0.4.1_REPORT.md`. **Not tagged or built as a release yet.** `fix/ruida-driver` now holds `bughunt/0.4.x`,
 `ui/smoother` and `docs/agent-rules-opus-5-6`, merged in that order. The Mac
 app is built with scipy this time, so sketch dimensions should be applied
 (PLT-01). The owner approved the changed job content listed in

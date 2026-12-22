@@ -6,10 +6,23 @@ b1060c4e9 (the three merges): 8669 passed, 12 skipped, 105 xfailed, 453 warnings
 0c2eb472b (the fix), run 2: 8671 passed, 12 skipped, 105 xfailed, 465 warnings in 108.86s 
 0c2eb472b (the fix), run 3: 8671 passed, 12 skipped, 105 xfailed, 466 warnings in 107.63s 
 
-# UIS-04, undo after a resize: tests/hunt/test_lead_undo_during_engrave.py and test_lead_edit_during_build.py, on b1060c4e9
-tests/hunt/test_lead_undo_during_engrave.py::test_the_job_has_the_size_on_screen
-tests/hunt/test_lead_undo_during_engrave.py::test_the_job_has_the_size_on_screen
-tests/hunt/test_lead_edit_during_build.py::test_a_change_taken_back_during_a_pause_is_not_in_the_job
-tests/hunt/test_lead_edit_during_build.py::test_a_change_taken_back_during_a_pause_is_not_in_the_job
-tests/hunt/test_lead_edit_during_build.py::test_without_auto_update_start_sends_what_is_on_screen
-tests/hunt/test_lead_edit_during_build.py::test_without_auto_update_start_sends_what_is_on_screen
+# UIS-04, undo after a resize, on b1060c4e9 and on 14880b631: 6 passed each
+tests/hunt/test_lead_undo_during_engrave.py::test_the_job_has_the_size_on_screen[0.1] PASSED
+tests/hunt/test_lead_undo_during_engrave.py::test_the_job_has_the_size_on_screen[0.4] PASSED
+tests/hunt/test_lead_edit_during_build.py::test_a_change_taken_back_during_a_pause_is_not_in_the_job[ContourStep] PASSED
+tests/hunt/test_lead_edit_during_build.py::test_a_change_taken_back_during_a_pause_is_not_in_the_job[EngraveStep] PASSED
+tests/hunt/test_lead_edit_during_build.py::test_without_auto_update_start_sends_what_is_on_screen[ContourStep] PASSED
+tests/hunt/test_lead_edit_during_build.py::test_without_auto_update_start_sends_what_is_on_screen[EngraveStep] PASSED
+
+# Ruida job hashes (rd_sha256) on b1060c4e9 and on 14880b631, against docs/perf/many-shapes-baseline.json: all the same
+100 7167d9570a7dc4519ee7d2c08a10af25dd25eba819d8530a8c597b4e4e8790b1
+300 31b867e348f3b37f88c9bfb619dd37245ceb94b933ce0231d3d225336b5436a3
+1000 5cc37154314d68276bf0e78d3f59e1ecad2a29d5c0ace1a160ad6bfd07ddff40
+3000 70b727a9de0fd4c24b863b4668d8cb2cfdadbb55d36cc85bfe0c9446d2b4c52d
+
+# After the third Mac run, tests changed only
+363f2a0ba, pixi run test --dist worksteal: 8671 passed, 12 skipped, 105 xfailed, 465 warnings in 171.80s (0:02:51) 
+363f2a0ba, as on the Mac (2 workers, 2 threads): 8671 passed, 12 skipped, 105 xfailed, 1 error in 1122 s (the wait fixed in 217607649)
+363f2a0ba: UI files 186 of 186 (2326 passed, 13 xfailed), job hashes the same, UIS-04 6 of 6; memory gates not repeated
+11fd0f35f, as on the Mac, in four parts at once: 8671 passed, 0 failed, 12 skipped, 105 xfailed
+11fd0f35f, tests/hunt three more times on one thread each: 545 passed, 1 failed each (test_opening_50_projects..., asyncio pool threads; skipped on a Mac)
