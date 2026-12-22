@@ -18,9 +18,9 @@ from xml.etree import ElementTree as ET
 from ...shared.util.localized import get_system_language
 from .svg_tree import (
     XLINK_HREF,
+    _css,
     _has_stroke,
     _local,
-    _parse_declarations,
     _props,
     _style_rules,
     _viewbox,
@@ -412,10 +412,7 @@ class _PlainWriter:
         transform, in its transform attribute. One about the element's
         own box (transform-box) is left unread.
         """
-        css = {
-            **self.rules.get(element, {}),
-            **_parse_declarations(element.get("style")),
-        }
+        css = _css(element, self.rules)
         origin = css.get("transform-origin", element.get("transform-origin"))
         transform = element.get("transform")
         if "transform" in css:

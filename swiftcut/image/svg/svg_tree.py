@@ -96,6 +96,7 @@ _CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 _CSS_SCREEN = re.compile(
     r"@media\s+(?:screen|all)\s*\{((?:[^{}]|\{[^{}]*\})*)\}"
 )
+_CSS_IMPORTANT = re.compile(r"\s*!\s*important\s*$", re.IGNORECASE)
 _CSS_AT_RULE = re.compile(r"@[^{};]*(?:;|\{(?:[^{}]|\{[^{}]*\})*\})")
 # One element of a selector: a tag or *, then ids and classes.
 _CSS_COMPOUND = re.compile(r"(\*|[\w-]+)?((?:[.#][\w-]+)*)")
@@ -243,8 +244,9 @@ def _css_rules(
 ) -> list[tuple[list[_Compound], dict[str, str]]]:
     """
     The rules of every <style>, a selector and what it sets each: the
-    more specific ones later, else as they come. A rule for a medium
-    counts when that is the screen.
+    more specific ones later, else as they come; what a rule calls
+    !important is a rule of its own, after all others. A rule for a
+    medium counts when that is the screen.
     """
     rules = []
     for style in root.iter():
@@ -254,12 +256,19 @@ def _css_rules(
         text = _CSS_SCREEN.sub(r"\1", text)
         text = _CSS_AT_RULE.sub("", text)
         for selectors, body in _CSS_RULE.findall(text):
-            props = _parse_declarations(body)
+            normal = _parse_declarations(body)
+            important = {
+                name: normal.pop(name)
+                for name, value in list(normal.items())
+                if _CSS_IMPORTANT.search(value)
+            }
             for selector in map(_parse_selector, selectors.split(",")):
                 if selector is not None:
-                    rules.append((selector, props))
+                    rules.append((selector, normal))
+                    rules.append((selector, important))
     rules.sort(
         key=lambda rule: (
+            any(map(_CSS_IMPORTANT.search, rule[1].values())),
             sum(len(part.ids) for part in rule[0]),
             sum(len(part.classes) for part in rule[0]),
             sum(part.tag != "*" for part in rule[0]),
@@ -315,6 +324,22 @@ def _selects(
     return False
 
 
+def _css(
+    element: ET.Element, rules: dict[ET.Element, dict[str, str]]
+) -> dict[str, str]:
+    """
+    What CSS sets on an element: the rules for it (_style_rules),
+    overridden by its style attribute, but for what is !important.
+    """
+    own = dict(rules.get(element, {}))
+    for name, value in _parse_declarations(element.get("style")).items():
+        if _CSS_IMPORTANT.search(value) or not _CSS_IMPORTANT.search(
+            own.get(name, "")
+        ):
+            own[name] = value
+    return {name: _CSS_IMPORTANT.sub("", own[name]) for name in own}
+
+
 def _props(
     element: ET.Element,
     rules: dict[ET.Element, dict[str, str]],
@@ -322,17 +347,15 @@ def _props(
 ) -> dict[str, str]:
     """
     An element's style: its presentation attributes, overridden by
-    the rules for it (_style_rules), overridden by its style
-    attribute; what it leaves unset (or sets to inherit) comes from
-    inherited.
+    its CSS (_css); what it leaves unset (or sets to inherit) comes
+    from inherited.
     """
     own = {
         name: element.get(name)
         for name in (*INHERITED, "clip-path", "display", "opacity")
         if element.get(name) is not None
     }
-    own.update(rules.get(element, {}))
-    own.update(_parse_declarations(element.get("style")))
+    own.update(_css(element, rules))
     props = {name: inherited[name] for name in INHERITED if name in inherited}
     for name, value in own.items():
         if value != "inherit":

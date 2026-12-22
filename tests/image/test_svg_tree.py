@@ -291,6 +291,22 @@ def test_a_css_rule_is_of_the_shapes_it_selects(css, color):
     assert path.color == color
 
 
+def test_what_is_important_in_css_wins():
+    data = _svg(
+        "<style>.off{display:none ! important;fill:red}.off{display:inline}"
+        "rect{stroke:#00ff00!important}#r{stroke:#ff0000}</style>"
+        "<rect class='off' width='1' height='1' style='display:inline'/>"
+        "<rect id='r' width='1' height='1' style='stroke:blue'/>"
+        "<rect width='1' height='1' style='stroke:#0000ff !important'/>"
+        "<rect width='1' height='1' style='display:none !important'/>"
+    )
+
+    assert [p.color for p in build_svg_tree(data).root.paths()] == [
+        "#00ff00",
+        "#0000ff",
+    ]
+
+
 def test_a_paths_fill_and_fill_rule_are_resolved_as_drawn():
     """
     Whether a path is drawn filled, and by which rule, through
