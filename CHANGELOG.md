@@ -5,6 +5,61 @@ All notable changes to Rayforge will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.4.1
+
+A test build. It has not been tried on a real laser or on a Mac, so it is
+not for the lab yet. `BUG_HUNT_REPORT.md` and `UI_SMOOTHER_REPORT.md` have
+the full lists.
+
+### Fixed
+
+- Sketch dimensions on the Mac: 0.4.0 was built without the library that
+  applies them, so a line set to 80 mm was still cut at its old length.
+- Start sends what is on the screen: also after changing the layer order or
+  an engraving setting, and after Undo soon after a resize.
+- Photo engraving: every other row was burnt mirrored in the default mode,
+  and some pixels were burnt above the power that was set.
+- Tabs and perforation no longer cut across the part.
+- Sheared parts, and turned parts in a stretched group, are cut as drawn.
+- Raising Power after opening a project again no longer leaves Min Power at
+  the old value.
+- Stop also cancels a job that is still being prepared. Home, Move To and
+  Zero Here no longer reach into a running job.
+- Many import faults in LightBurn, DXF, SVG, PDF and AI files: lost layers,
+  power and speed, missing shapes, wrong sizes, lines cut twice.
+- A save that fails halfway no longer destroys the project.
+
+### Changed
+
+- **Jobs differ from 0.4.0** where 0.4.0 cut something else than the screen
+  showed. Plain cuts are the same, byte for byte.
+- Photos in the default engraving mode take longer when they have much
+  white, because the head now sweeps whole rows. Scan Mode is gone from
+  that mode.
+- Text and switched-off buttons are easier to read, layer names fit, ruler
+  numbers stay on screen and every number has its unit.
+- A small window has a button that brings the side panel back.
+- Importing a file with its own layers replaces an untouched Layer 1, and
+  the view moves to an import that would be hard to find.
+
+### Known issues
+
+- A job may come out turned by 180 degrees from what the screen shows. Cut
+  a letter F on scrap first and look at it before lifting it.
+- Holes are cut after the outline, so a part can drop first. Switching off
+  Optimize cuts the holes first.
+- After a loose USB cable SwiftCut can say idle while the laser still cuts.
+  Wait until the machine itself is still.
+- Start pressed while Home still moves the head cuts the job on the way.
+- Hidden layers are still cut, and a job bigger than the bed still starts.
+- In a PDF or AI, one of two outlines that touch at a corner may not be
+  cut.
+- LightBurn layers with Output off are cut.
+- Dither burns nothing for light gray.
+- Closing the window, New or Open drops a sketch that is not finished.
+- The installer and the app are not signed: Santa has to allow them, as
+  before.
+
 ## 0.4.0
 
 ### Added
