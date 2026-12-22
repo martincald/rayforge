@@ -13,7 +13,6 @@ an arc's end a hair off its line's start, is one closed path.
 
 from __future__ import annotations
 
-import logging
 import math
 from collections import defaultdict
 from typing import TYPE_CHECKING
@@ -24,8 +23,6 @@ from ..import_tree import GroupNode, ImportTree, LayerNode, PathNode
 
 if TYPE_CHECKING:
     from .importer import DxfImporter
-
-logger = logging.getLogger(__name__)
 
 BYBLOCK = 0
 BYLAYER = 256
@@ -194,7 +191,7 @@ class _DxfTreeBuilder:
             if layer.lower() == "defpoints":
                 continue
             color = self._color(entity, block_color)
-            for path in self._paths(entity, transform):
+            for path in self.importer._entity_paths(entity, transform):
                 raw[layer].append(path)
                 s = path.start
                 colors.setdefault((int(s.x * 1000), int(s.y * 1000)), color)
@@ -205,7 +202,8 @@ class _DxfTreeBuilder:
     def _insert(self, insert, parent, block_color) -> GroupNode | None:
         """
         An insert as a group, its transform composed as the importer
-        composes it, its BYBLOCK entities in its color.
+        composes it, its BYBLOCK entities in its color, its attributes
+        with it.
         """
         name = insert.dxf.name
         if name not in self.doc.blocks:
@@ -221,26 +219,10 @@ class _DxfTreeBuilder:
         raw = self._fill(
             self.doc.blocks.get(name), transform, color, {}, group, group
         )
-        return group if group.children or raw else None
-
-    def _paths(self, entity, transform) -> list:
-        """An entity's ezdxf paths in document coordinates."""
-        import ezdxf.path
-        from ezdxf.addons import text2path
-
-        try:
-            if entity.dxftype() in ("TEXT", "MTEXT"):
-                paths = text2path.make_paths_from_entity(entity)
-            else:
-                paths = [ezdxf.path.make_path(entity)]  # type: ignore
-            return [path.transform(transform) for path in paths]
-        except Exception:
-            logger.debug(
-                "Failed to convert DXF entity %s",
-                entity.dxftype(),
-                exc_info=True,
-            )
-            return []
+        texts = self._fill(
+            self.importer._attribs(insert), parent, color, {}, group, group
+        )
+        return group if group.children or raw or texts else None
 
     def _color(self, entity, block_color: str) -> str | None:
         """An entity's color: its own, its layer's, or its block's."""

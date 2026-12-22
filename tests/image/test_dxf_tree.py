@@ -230,6 +230,76 @@ def test_ends_meet_at_the_same_distance_in_every_unit(code, mm):
     assert sorted(p.closed for p in paths) == [False] * 3 + [True]
 
 
+def test_an_attribute_is_a_text_beside_its_block():
+    """
+    TAG, whose insert in OUTER has the attribute "AB" at (20, 5),
+    OUTER inserted turned: the letters lie where a TEXT at (20, 5) in
+    OUTER would, in TAG's group. The hidden attribute stays hidden.
+    """
+
+    def drawing(add_label):
+        doc = ezdxf.new()
+        doc.layers.add("LABEL")
+        tag = doc.blocks.new("TAG")
+        tag.add_line((0, 0), (1, 0))
+        outer = doc.blocks.new("OUTER")
+        add_label(outer, outer.add_blockref("TAG", (20, 0)))
+        doc.modelspace().add_blockref("OUTER", (100, 50), {"rotation": 30})
+        return doc
+
+    style = {"height": 5, "layer": "LABEL"}
+
+    def attribute(outer, insert):
+        insert.add_attrib("NAME", "AB", (20, 5), style)
+        insert.add_attrib("PRICE", "XYZ", (20, 9), style).is_invisible = True
+
+    def text(outer, insert):
+        outer.add_text("AB", dxfattribs=style).set_placement((20, 5))
+
+    drawn = []
+    for add_label in (attribute, text):
+        doc = drawing(add_label)
+        assert _layers(doc) == {"0", "LABEL"}
+        importer = DxfImporter(_dxf_bytes(doc))
+        importer.parse()
+        drawn.append(importer._geometries_by_layer["LABEL"].rect())
+        tree = importer.build_tree()
+        if add_label is attribute:
+            (outer,) = tree.layers()[0].children
+            (tag,) = outer.children
+            letters = [p for p in tag.children if p.source_layer == "LABEL"]
+            # An A is two contours, a B three.
+            assert len(letters) == 5 and all(p.closed for p in letters)
+
+    assert drawn[0] == pytest.approx(drawn[1], abs=1e-6)
+
+
+def test_an_mtext_is_its_letters_without_the_background():
+    """
+    "HI" over "HI", 5 mm high, on a filled background, in a style the
+    file does not hold: four outlines and no box around them.
+    """
+    doc = ezdxf.new()
+    doc.layers.add("NOTE")
+    note = doc.modelspace().add_mtext(
+        "HI\\PHI",
+        {
+            "char_height": 5,
+            "insert": (10, 40),
+            "layer": "NOTE",
+            "style": "NOWHERE",
+        },
+    )
+    note.set_bg_color(2)
+
+    assert _layers(doc) == {"NOTE"}
+    paths = list(DxfImporter(_dxf_bytes(doc)).build_tree().root.paths())
+    assert len(paths) == 4 and all(p.closed for p in paths)
+    boxes = [_rect(p) for p in paths]
+    assert all(h == pytest.approx(5, abs=0.3) for _x, _y, _w, h in boxes)
+    assert all(10 <= x < 25 and 20 < y < 40 for x, y, _w, _h in boxes)
+
+
 def test_a_turned_insert_in_a_turned_insert_lands_where_cad_draws_it():
     """
     INNER (a 10 x 2 rectangle) inserted turned 90 degrees at (20, 0)

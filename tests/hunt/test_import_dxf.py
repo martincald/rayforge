@@ -229,14 +229,7 @@ async def test_what_the_drawing_hides_is_not_cut(doc_editor, tmp_path, hidden):
     assert wrong(found.strokes(), [letter_f()]) is None
 
 
-@pytest.mark.parametrize(
-    "kind",
-    [
-        "TEXT",
-        pytest.param("MTEXT", marks=bug("MTEXT is dropped without a word")),
-        pytest.param("ATTRIB", marks=bug("ATTRIB is dropped without a word")),
-    ],
-)
+@pytest.mark.parametrize("kind", ["TEXT", "MTEXT", "ATTRIB"])
 async def test_text_is_converted_to_paths_or_reported(
     doc_editor, tmp_path, kind
 ):

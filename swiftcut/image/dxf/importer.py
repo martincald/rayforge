@@ -425,6 +425,14 @@ class DxfImporter(Importer):
         """
         return insert.multi_insert() if insert.mcount > 1 else (insert,)
 
+    @staticmethod
+    def _attribs(insert) -> list:
+        """
+        The attributes (texts) an insert shows. They are placed beside
+        the insert, not in its block.
+        """
+        return [a for a in insert.attribs if not a.is_invisible]
+
     def _drawn_entities(self, doc) -> Iterator[tuple]:
         """
         Every entity the drawing shows as (entity, layer, transform):
@@ -447,6 +455,7 @@ class DxfImporter(Importer):
                             doc.blocks.get(insert.dxf.name),
                             insert.matrix44() @ transform,
                         )
+                        yield from walk(self._attribs(insert), transform)
                     continue
                 layer_name = self._layer_name(entity, doc)
                 # An ATTDEF is a template: its insert holds the text.
@@ -455,38 +464,73 @@ class DxfImporter(Importer):
 
         yield from walk(doc.modelspace(), ezdxf.math.Matrix44())
 
+    def _entity_paths(self, entity, transform) -> list:
+        """
+        An entity's ezdxf paths, text as outlines, taken to the drawing
+        by transform.
+        """
+        import ezdxf.path
+        from ezdxf.addons import text2path
+
+        kind = entity.dxftype()
+        try:
+            if kind == "MTEXT" or (
+                kind == "ATTRIB" and entity.has_embedded_mtext_entity
+            ):
+                return [
+                    path
+                    for part in self._mtext_parts(entity)
+                    for path in self._entity_paths(part, transform)
+                ]
+            if kind in ("TEXT", "ATTRIB"):
+                paths = text2path.make_paths_from_entity(entity)
+            else:
+                paths = [ezdxf.path.make_path(entity)]  # type: ignore
+            return [path.transform(transform) for path in paths]
+        except Exception:
+            logger.debug(
+                "Failed to convert DXF entity %s", kind, exc_info=True
+            )
+            return []
+
+    @staticmethod
+    def _mtext_parts(entity) -> list:
+        """
+        The words of an MTEXT (or of an ATTRIB that holds one) as TEXT,
+        with the lines drawn at them. Its background is an area, not a
+        line to cut.
+        """
+        from ezdxf.addons.mtxpl import MTextExplode
+        from ezdxf.layouts.base import VirtualLayout
+
+        doc = entity.doc
+        if entity.dxftype() == "ATTRIB":
+            entity = entity.virtual_mtext_entity()
+            entity.doc = doc
+        if not doc.styles.has_entry(entity.dxf.style):
+            entity = entity.copy()
+            entity.dxf.style = "Standard"
+        layout = VirtualLayout()
+        with MTextExplode(layout, doc) as renderer:
+            renderer.explode(entity, destroy=False)
+        parts = [part for part in layout if part.dxftype() != "SOLID"]
+        for part in parts:
+            part.doc = doc  # Its text style is looked up there.
+        return parts
+
     def _extract_geometries(self, doc) -> dict[str | None, Geometry]:
         """
         Recursively extracts, flattens, sorts, and consumes DXF entities.
         Sorting is critical for creating continuous paths from scrambled
         modelspace entities.
         """
-        import ezdxf.path
-        from ezdxf.addons import text2path
-
         raw_paths_by_layer: defaultdict[str, list] = defaultdict(list)
 
         # 1. Collect all paths (Disordered)
         for entity, layer_name, transform in self._drawn_entities(doc):
-            try:
-                # Convert entities to ezdxf Paths
-                if entity.dxftype() in ("TEXT", "MTEXT"):
-                    paths = text2path.make_paths_from_entity(entity)
-                    for path in paths:
-                        raw_paths_by_layer[layer_name].append(
-                            path.transform(transform)
-                        )
-                else:
-                    path = ezdxf.path.make_path(entity)  # type: ignore
-                    raw_paths_by_layer[layer_name].append(
-                        path.transform(transform)
-                    )
-            except Exception:
-                logger.debug(
-                    "Failed to convert DXF entity %s",
-                    entity.dxftype(),
-                    exc_info=True,
-                )
+            raw_paths_by_layer[layer_name].extend(
+                self._entity_paths(entity, transform)
+            )
 
         # 2. Sort/Chain paths and Consume
         final_geometries = {}
