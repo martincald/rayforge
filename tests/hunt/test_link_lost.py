@@ -31,10 +31,6 @@ async def rig(lite_context, task_mgr, machine, monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(
-    strict=True,
-    reason="home parks after its status wait gave up",
-)
 async def test_a_home_nobody_saw_end_is_not_followed_by_a_move(rig):
     """
     The controller stops answering while it is still seeking its

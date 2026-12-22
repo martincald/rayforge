@@ -1103,9 +1103,12 @@ class RuidaDriver(Driver):
             if inspect.isawaitable(result):
                 await result
 
-    async def _wait_for_status_idle(self, what: str) -> None:
+    async def _wait_for_status_idle(self, what: str) -> bool:
         """
         Poll machine status until the job-running bit clears.
+
+        Returns whether the machine was seen idle; False says only that
+        nobody knows.
 
         Gives up after STATUS_MISS_LIMIT consecutive unanswered reads.
         A UDP socket stays "connected" when the controller is
@@ -1127,12 +1130,13 @@ class RuidaDriver(Driver):
                         f"abandoning the {what} wait",
                         extra=self._log_extra("MACHINE_EVENT"),
                     )
-                    return
+                    return False
             else:
                 misses = 0
                 if not status & self.STATUS_JOB_RUNNING_BIT:
-                    return
+                    return True
             await asyncio.sleep(self.STATUS_POLL_INTERVAL)
+        return False
 
     async def _wait_for_job_completion(self) -> None:
         await self._wait_for_status_idle("job")
@@ -1221,12 +1225,14 @@ class RuidaDriver(Driver):
                 # Reading Current X only reports where the head is,
                 # which the background poller answers within half a
                 # second whether or not the cycle has finished.
-                await self._wait_for_status_idle("home")
+                homed = await self._wait_for_status_idle("home")
                 # The head is at the switches it just found, not where
                 # the cache last saw it, and the park below needs a
                 # real origin rather than a remembered one.
                 self._last_known_pos = None
-                if home_xy:
+                # A homing nobody saw end may still be under way, and
+                # an absolute move must not go into it.
+                if home_xy and homed:
                     await self._park_after_home(epoch)
         finally:
             self._response_timeout = self.CONNECTION_TIMEOUT
