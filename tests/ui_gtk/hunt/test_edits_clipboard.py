@@ -41,7 +41,6 @@ def picture_on_clipboard():
     clipboard.set_content(None)
 
 
-@pytest.mark.xfail(strict=True, reason="the system clipboard goes first")
 def test_a_shape_copied_after_a_picture_is_what_is_pasted(
     editor, picture_on_clipboard
 ):

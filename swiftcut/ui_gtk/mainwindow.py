@@ -2638,6 +2638,7 @@ class MainWindow(Adw.ApplicationWindow):
     def on_cut_requested(self, sender, items: list[DocItem]):
         """Handles the 'cut-requested' signal from the WorkSurface."""
         self.doc_editor.edit.cut_items(items)
+        self.drag_drop_cmd.claim_clipboard()
         self._update_actions_and_ui()
 
     def on_copy_requested(self, sender, items: list[DocItem]):
@@ -2645,6 +2646,7 @@ class MainWindow(Adw.ApplicationWindow):
         Handles the 'copy-requested' signal from the WorkSurface.
         """
         self.doc_editor.edit.copy_items(items)
+        self.drag_drop_cmd.claim_clipboard()
         self._update_actions_and_ui()
 
     def on_paste_requested(self, sender, *args):
@@ -2685,12 +2687,14 @@ class MainWindow(Adw.ApplicationWindow):
         selection = self.surface.get_selected_items()
         if selection:
             self.doc_editor.edit.cut_items(list(selection))
+            self.drag_drop_cmd.claim_clipboard()
             self._update_actions_and_ui()
 
     def on_menu_copy(self, action, param):
         selection = self.surface.get_selected_items()
         if selection:
             self.doc_editor.edit.copy_items(list(selection))
+            self.drag_drop_cmd.claim_clipboard()
             self._update_actions_and_ui()
 
     def on_menu_duplicate(self, action, param):

@@ -363,6 +363,17 @@ class DragDropCmd:
 
         return files
 
+    def claim_clipboard(self):
+        """
+        Take the system clipboard over for shapes just copied or cut: a
+        picture another program had put there would be pasted instead.
+        """
+        self.main_window.get_clipboard().set_content(
+            Gdk.ContentProvider.new_for_bytes(
+                "application/x-swiftcut-shapes", GLib.Bytes.new(b"")
+            )
+        )
+
     def handle_clipboard_paste(self):
         """
         Handle paste operation, checking clipboard for image data first,
