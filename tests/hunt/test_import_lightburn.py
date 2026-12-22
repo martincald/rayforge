@@ -124,7 +124,6 @@ async def test_a_layer_without_output_is_not_cut(
     assert found.told or wrong(found.strokes(), expected) is None
 
 
-@bug("a shape type the importer does not know is dropped without a word")
 @pytest.mark.parametrize(
     "shape",
     [
@@ -271,7 +270,6 @@ async def test_a_shape_beside_a_picture_looks_the_same(doc_editor, tmp_path):
     assert np.array_equal(*looks)
 
 
-@bug("a path of a .lbrn, written as <V> and <P> elements, is dropped")
 async def test_a_path_of_a_legacy_project_is_cut(doc_editor, tmp_path):
     """The older .lbrn ("LightBurn Legacy Project") writes a vertex an
     element; .lbrn2 packs them in VertList and PrimList. Sample:

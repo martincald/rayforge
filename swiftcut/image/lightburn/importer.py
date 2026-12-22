@@ -397,16 +397,20 @@ def _shape_to_layer_geometries(
     cut_settings: dict[int, dict[str, Any]],
     bitmaps: list[BitmapInfo] | None = None,
     path_cache: PathDataCache | None = None,
+    left_out: set[str] | None = None,
 ) -> list[tuple[int, Geometry]]:
     """Return a shape's geometry per cut layer.
 
     Groups have no layer of their own that matters: each child stays on
-    its own cut layer, with the group's transform applied.
+    its own cut layer, with the group's transform applied. The type of a
+    shape without geometry is added to left_out.
     """
     if shape_elem.get("Type") != "Group":
         result = _shape_to_geometry(
             shape_elem, cut_settings, bitmaps, path_cache
         )
+        if result is None and left_out is not None:
+            left_out.add(shape_elem.get("Type", "?"))
         return [result] if result is not None else []
 
     children_elem = shape_elem.find("Children")
@@ -422,7 +426,7 @@ def _shape_to_layer_geometries(
     first_bitmap = len(bitmaps) if bitmaps is not None else 0
     for child in children_elem.findall("Shape"):
         for cut_index, geo in _shape_to_layer_geometries(
-            child, cut_settings, bitmaps, path_cache
+            child, cut_settings, bitmaps, path_cache, left_out
         ):
             layer_geometries.append(
                 (cut_index, _apply_xform_to_geo(geo, xform))
@@ -817,10 +821,15 @@ class LightBurnImporter(Importer):
         geometries_by_layer: dict[str, Geometry] = {}
         shape_count_by_layer: dict[int, int] = {}
         path_cache = PathDataCache()
+        left_out: set[str] = set()
 
         for shape_elem in project.findall("Shape"):
             for cut_idx, geo in _shape_to_layer_geometries(
-                shape_elem, self._cut_settings, self._bitmaps, path_cache
+                shape_elem,
+                self._cut_settings,
+                self._bitmaps,
+                path_cache,
+                left_out,
             ):
                 layer_id = str(cut_idx)
                 if layer_id not in geometries_by_layer:
@@ -829,6 +838,15 @@ class LightBurnImporter(Importer):
                 shape_count_by_layer[cut_idx] = (
                     shape_count_by_layer.get(cut_idx, 0) + 1
                 )
+
+        if left_out:
+            self.add_warning(
+                _(
+                    "Some LightBurn shapes could not be read and were left "
+                    "out: {names}. Convert them to paths in LightBurn and "
+                    "save the project again."
+                ).format(names=", ".join(sorted(left_out)))
+            )
 
         geometries_by_layer = dict(
             sorted(
