@@ -293,6 +293,8 @@ class RuidaDriver(Driver):
         # motion is refused for the duration rather than interleaved
         # into the upload, or into the job the controller is running.
         self._job_running = False
+        # A job being encoded holds the interlock, but nothing moves yet.
+        self._encoding = False
         # Every halt bumps this. A start-corner move captures it on
         # entry and abandons itself the moment it changes, so a stop
         # that came from anywhere -- Stop button, key release, focus
@@ -977,10 +979,14 @@ class RuidaDriver(Driver):
         # that a Stop gets its turn meanwhile, and with the interlock
         # held, so that nothing else moves the head.
         epoch = self._frame_epoch
-        with self._head_taken():
-            blob = await asyncio.to_thread(
-                build_rd_bytes, ops, self._machine, doc
-            )
+        self._encoding = True
+        try:
+            with self._head_taken():
+                blob = await asyncio.to_thread(
+                    build_rd_bytes, ops, self._machine, doc
+                )
+        finally:
+            self._encoding = False
 
         logger.info(
             f"Job encoded: {num_ops} ops, {len(blob)} bytes",
@@ -1721,7 +1727,7 @@ class RuidaDriver(Driver):
                 f"Releasing {len(keys)} held jog key(s)",
                 extra=self._log_extra("MACHINE_EVENT"),
             )
-        if keys or self._jog_busy:
+        if keys or (self._jog_busy and not self._encoding):
             await self._stop_jog_motion()
 
     async def _stop_jog_motion(self) -> None:

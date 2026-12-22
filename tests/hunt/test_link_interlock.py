@@ -7,6 +7,7 @@ app can stop"; a Start during an interactive motion is refused.
 
 import asyncio
 import functools
+import threading
 
 import pytest
 import pytest_asyncio
@@ -23,6 +24,7 @@ from link_fakes import (
     until,
 )
 
+from swiftcut.machine.driver.ruida import ruida_driver
 from swiftcut.machine.driver.ruida.ruida_driver import RuidaDriver
 
 
@@ -139,3 +141,29 @@ async def test_no_job_starts_before_the_last_stop_is_over(rig, monkeypatch):
     assert rig.fake.chunks() == []
     assert motion(rig.fake.sent) == []
     assert not rig.driver._jog_busy
+
+
+@pytest.mark.asyncio
+async def test_a_start_survives_a_click_into_another_window(rig, monkeypatch):
+    """
+    The window that loses the focus lets go of every jog key. That is no
+    Stop for a job that is being encoded, which nothing moves for yet.
+    """
+    encoding = threading.Event()
+    go_on = threading.Event()
+    build = ruida_driver.build_rd_bytes
+
+    def slow_build(*args):
+        encoding.set()
+        go_on.wait(5)
+        return build(*args)
+
+    monkeypatch.setattr(ruida_driver, "build_rd_bytes", slow_build)
+    rig.cmd.run_send_job(rig.machine)
+    await until(encoding.is_set, what="the encoding")
+    rig.cmd.release_all_jog_keys(rig.machine)
+    await asyncio.sleep(0.2)
+    go_on.set()
+    await until(rig.fake.chunks, what="the job")
+    assert STOP not in rig.fake.sent
+    rig.fake.finish_job()
