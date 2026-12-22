@@ -91,10 +91,11 @@ async def test_a_stop_while_the_job_is_encoded_moves_nothing(rig, monkeypatch):
     rig.cmd.run_send_job(rig.machine)
     await until(encoding.is_set)
     rig.cmd.cancel_job(rig.machine)
+    # Its turn comes during the encoding, not after it.
+    await until(lambda: STOP in rig.fake.sent, timeout=3, what="the Stop")
     release.set()
     await rig.idle()
 
-    assert STOP in rig.fake.sent
     assert rig.fake.chunks() == []
     assert motion(rig.fake.sent) == []
 
