@@ -10,6 +10,7 @@ from swiftcut.core.layer import Layer
 from swiftcut.core.vectorization_spec import LayerImportMode, PassthroughSpec
 from swiftcut.image.svg.importer import SvgImporter
 from swiftcut.image.svg.svg_plain import plain_svg
+from swiftcut.image.svg.svg_tree import visible_svg
 
 NS = 'xmlns="http://www.w3.org/2000/svg"'
 PAGE = 'width="200mm" height="100mm" viewBox="0 0 200 100"'
@@ -31,7 +32,8 @@ def _paths(data: bytes, ppi: float | None = None):
 
 def _drawn(data: bytes) -> list[float]:
     """The box of what is rendered of a PAGE of black, in mm."""
-    image = pyvips.Image.new_from_buffer(plain_svg(data, 96), "", dpi=96)
+    shown = visible_svg(plain_svg(data, 96))
+    image = pyvips.Image.new_from_buffer(shown, "", dpi=96)
     left, top, width, height = image[3].find_trim(background=0, threshold=127)
     scale = 200 / image.width
     return [v * scale for v in (left, top, left + width, top + height)]
@@ -299,6 +301,28 @@ def test_each_use_of_a_symbol_has_its_size():
     ]
     assert _paths(data) == boxes
     assert _drawn(data) == _on_the_page(boxes)
+
+
+def test_a_viewport_without_a_size_draws_nothing():
+    data = _svg(
+        f'{BOX}<svg x="30" width="0" height="40" viewBox="0 0 9 9">{BOX}</svg>'
+        f'<svg x="30" height="0">{BOX}</svg>'
+        f'<defs><symbol id="s" viewBox="0 0 20 20">{BOX}</symbol></defs>'
+        '<use href="#s" x="50" width="0" height="40"/>'
+    )
+
+    assert _paths(data) == [[0, 0, 10, 10]]
+
+
+def test_a_rule_in_css_still_finds_its_elements():
+    data = _svg(
+        "<style>a{display:none}svg > svg > .off{display:none}"
+        "switch > rect{display:none}</style>"
+        f'<svg x="20">{BOX}<g class="off">{BOX}</g></svg>'
+        f"<switch>{BOX}</switch><switch><g>{BOX}</g>{BOX}</switch>"
+    )
+
+    assert _paths(data) == [[20, 0, 30, 10], [0, 0, 10, 10]]
 
 
 def test_a_nested_svg_is_no_layer():

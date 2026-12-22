@@ -381,21 +381,20 @@ class _PlainWriter:
         """The symbols without the viewBox that every <use> holds."""
         for symbol in self.placed_symbols:
             symbol.attrib.pop("viewBox", None)
-            symbol.set("overflow", "visible")
+            self._add_style(symbol, "overflow:visible")
 
     def _write_switch(self, switch: ET.Element) -> None:
         """
-        A <switch> as a plain container, with all it holds hidden but
-        what it draws: the first child whose conditions hold.
+        Of what a <switch> holds only the first child whose conditions
+        hold draws: the others are hidden, for raygeo reads them all.
         """
-        drawn = next((c for c in switch if _is_drawn_by_switch(c)), None)
-        for child in switch:
+        children = [c for c in switch if _draws(c, _local(c))]
+        drawn = next(filter(_is_drawn_by_switch, children), None)
+        for child in children:
             if child is not drawn:
-                style = f"{child.get('style', '')};display:none"
-                child.set("style", style)
-            child.attrib.pop("systemLanguage", None)
-        switch.tag = switch.tag[: -len("switch")] + "a"
-        self.changed = True
+                self._add_style(child, "display:none")
+            elif child.attrib.pop("systemLanguage", None) is not None:
+                self.changed = True
 
     def _write_transform(self, element: ET.Element, area: _Area) -> None:
         """
@@ -435,17 +434,19 @@ class _PlainWriter:
     def _write_nested(self, element: ET.Element, area: _Area) -> _Area:
         """
         A nested <svg> as what raygeo reads, a container with a
-        transform: an <a>, as a <g> could be taken for a layer.
-        Returns the drawing area of what it holds.
+        transform. Returns the drawing area of what it holds.
         """
         size = _viewport(area, element)
+        if 0 in size:
+            self._add_style(element, "display:none")
+            return size
         transform = _box_transform(element, size)
         x = _user_units(element.get("x"), area[0]) or 0.0
         y = _user_units(element.get("y"), area[1]) or 0.0
         box = _viewbox(element)
         if transform or x or y:
             self._add_transform(element, f"translate({x!r} {y!r}){transform}")
-            element.tag = element.tag[: -len("svg")] + "a"
+            self._add_style(element, "overflow:visible")
             for name in ("x", "y", "width", "height", "viewBox"):
                 element.attrib.pop(name, None)
         return size if box is None else box[2:]
@@ -456,14 +457,25 @@ class _PlainWriter:
         symbol = self.symbols.get(href.strip())
         if symbol is None:
             return
-        transform = _box_transform(symbol, _viewport(area, element, symbol))
-        if transform:
-            x = _user_units(element.get("x")) or 0.0
-            y = _user_units(element.get("y")) or 0.0
-            self._add_transform(element, f"translate({x!r} {y!r}){transform}")
-            for name in ("x", "y", "width", "height"):
-                element.attrib.pop(name, None)
+        size = _viewport(area, element, symbol)
+        transform = _box_transform(symbol, size)
+        if 0 in size:
+            self._add_style(element, "display:none")
+        elif transform:
+            self._move_use(element, transform)
             self.placed_symbols.append(symbol)
+
+    def _move_use(self, element: ET.Element, transform: str) -> None:
+        """A <use> with a transform after its x and y."""
+        x = _user_units(element.get("x")) or 0.0
+        y = _user_units(element.get("y")) or 0.0
+        self._add_transform(element, f"translate({x!r} {y!r}){transform}")
+        for name in ("x", "y", "width", "height"):
+            element.attrib.pop(name, None)
+
+    def _add_style(self, element: ET.Element, declaration: str) -> None:
+        own = element.get("style", "")
+        self._set(element, "style", f"{own};{declaration}".lstrip(";"))
 
     def _add_transform(self, element: ET.Element, transform: str) -> None:
         own = element.get("transform", "")
