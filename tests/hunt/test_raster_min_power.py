@@ -140,3 +140,29 @@ def test_an_older_swiftcut_has_the_last_word_on_min_power(
     (saved,) = data["children"][0]["children"][0]["children"]
     saved.update(power=0.9, min_power=0.9)
     assert _powers(Doc.from_dict(data), machine) == {(90, 90)}
+
+
+@pytest.mark.parametrize("power", [0.2, 0.1, 0.8])
+@pytest.mark.parametrize("copy", ["reopened", "as it was"])
+def test_a_picked_min_power_is_back_after_undoing_a_recipe(
+    doc_editor, tmp_path, copy, power
+):
+    machine = bundled_machine(doc_editor.context, "ilab-614")
+    recipes = RecipeManager(tmp_path / "recipes")
+    recipes.sync_builtins(SHIPPED_RECIPES)
+    doc, step = _doc(doc_editor.context)
+    step.set_power(0.8)
+    step.set_min_power(0.2)
+    step.set_power(power)
+    if copy == "reopened":
+        doc = Doc.from_dict(doc.to_dict())
+        (step,) = doc.active_layer.workflow.steps
+    history = doc_editor.history_manager
+
+    with history.transaction("recipe") as t:
+        StepCmd(doc_editor).apply_recipe(step, recipes.recipes["mdf-6-cut"], t)
+    assert _powers(doc, machine) == {(65, 65)}
+    history.undo()
+    step.set_power(0.8)
+
+    assert _powers(doc, machine) == {(20, 80)}

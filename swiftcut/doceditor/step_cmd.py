@@ -165,6 +165,16 @@ class StepCmd:
                 on_change_callback=send_updated,
             )
         )
+        if getattr(step, "picked_min_power", None) is not None:
+            # The recipe's powers take its place. Nothing to do for that,
+            # but Undo has to bring it back, after the powers.
+            transaction.execute(
+                ChangePropertyCommand(
+                    target=step,
+                    property_name="picked_min_power",
+                    new_value=None,
+                )
+            )
         # Set each setting the recipe carries; skip keys this step
         # does not own.
         for key, value in recipe.settings_for(self._context.machine).items():

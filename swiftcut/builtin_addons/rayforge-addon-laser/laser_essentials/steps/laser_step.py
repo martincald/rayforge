@@ -199,6 +199,24 @@ class LaserStep(Step):
         self._min_power = None if power is None else float(power)
         self._min_power_was_apart = False
 
+    @property
+    def picked_min_power(self) -> float | None:
+        """A Min Power somebody picked that min_power does not show:
+        one at or above the power. It counts again once Power is raised.
+        """
+        picked = self._min_power
+        if picked is None or picked < self.power:
+            return None
+        if picked == self.power and not self._min_power_was_apart:
+            return None
+        return picked
+
+    @picked_min_power.setter
+    def picked_min_power(self, power: float | None) -> None:
+        if power is not None:
+            self._min_power = power
+            self._min_power_was_apart = True
+
     def set_power(self, power: float):
         if not (0.0 <= power <= 1.0):
             raise ValueError("Power must be between 0.0 and 1.0")
@@ -269,14 +287,8 @@ class LaserStep(Step):
                 "pulse_width": self.pulse_width,
             }
         )
-        # min_power is never above the power. A Min Power picked at or
-        # above it would look like one that nobody picked.
-        picked = self._min_power
-        if picked is not None and (
-            picked > self.power
-            or (picked == self.power and self._min_power_was_apart)
-        ):
-            result["picked_min_power"] = picked
+        if self.picked_min_power is not None:
+            result["picked_min_power"] = self.picked_min_power
         return result
 
     @classmethod
@@ -289,8 +301,7 @@ class LaserStep(Step):
         # An older version keeps this key and may have changed the powers.
         picked = data.get("picked_min_power")
         if picked is not None and min(picked, step.power) == step.min_power:
-            step.min_power = picked
-            step._min_power_was_apart = True
+            step.picked_min_power = picked
         step.max_power = data.get("max_power", step.max_power)
         step.air_assist = data.get("air_assist", step.air_assist)
         step.tab_power = data.get("tab_power", step.tab_power)
