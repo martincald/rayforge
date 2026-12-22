@@ -108,6 +108,7 @@ class MainMenu(Gio.Menu):
         view_menu.append_section(None, visibility_group)
 
         self._view_addon_group = visibility_group
+        self._n_view_items = visibility_group.get_n_items()
 
         self.append_submenu(_("_View"), view_menu)
 
@@ -267,10 +268,9 @@ class MainMenu(Gio.Menu):
 
     def _populate_view_addon_items(self):
         """Populate view addon items into the visibility group."""
-        n_static = 2
         group = self._view_addon_group
-        while group.get_n_items() > n_static:
-            group.remove(n_static)
+        while group.get_n_items() > self._n_view_items:
+            group.remove(self._n_view_items)
         items = action_registry.get_menu_items("view")
         for info in items:
             if info.label:
