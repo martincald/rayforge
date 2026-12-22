@@ -42,13 +42,6 @@ STEPS = {
 }
 
 
-OVERSHOOT = pytest.mark.xfail(
-    strict=True,
-    reason="the power levels are spread over 0-100 %, not over 0 to the "
-    "step's power, so black rounds up to the next level",
-)
-
-
 @pytest.mark.parametrize("name", list(STEPS))
 def test_a_step_reaches_the_bytes_as_it_was_set(
     name, machine, context_initializer
@@ -92,10 +85,9 @@ def test_a_step_reaches_the_bytes_as_it_was_set(
         {"power": 0.51, "depth_mode": "DITHER"},
         {"power": 0.51, "depth_mode": "CONSTANT_POWER"},
         {"power": 0.51, "num_power_levels": 256},
-        pytest.param({}, marks=OVERSHOOT, id="as created"),
+        pytest.param({}, id="as created"),
         pytest.param(
             {"power": 0.51, "num_power_levels": 2},
-            marks=OVERSHOOT,
             id="51 percent, 2 levels",
         ),
     ],

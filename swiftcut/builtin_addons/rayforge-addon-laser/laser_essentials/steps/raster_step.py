@@ -67,6 +67,10 @@ _FILL_RULES = {
 # size wins when it is wider.
 MIN_ENGRAVE_STROKE_MM = 0.2
 
+# As fine as raygeo's samples go; the image already holds the step's own
+# number of levels, see _reduce_to_power_levels.
+RAYGEO_POWER_LEVELS = 256
+
 
 class EngraveStep(LaserStep):
     TYPELABEL = _("Engrave")
@@ -250,6 +254,12 @@ class EngraveStep(LaserStep):
         part, alpha = _build_raster_part(self, machine, workpiece)
         kwargs = self.get_assembler_kwargs(machine, workpiece)
         depth_mode = DepthMode[self.depth_mode]
+        if depth_mode is DepthMode.POWER_MODULATION and part.image_source:
+            part.image_source = _reduce_to_power_levels(
+                part.image_source,
+                self.num_power_levels,
+                self.min_power_level,
+            )
         line_interval = kwargs["line_interval_mm"] or spot_y
         sample_interval = kwargs["sample_interval_mm"] or spot_x / 2.0
         dot_width = (
@@ -270,7 +280,7 @@ class EngraveStep(LaserStep):
             min_power=kwargs["min_power"],
             max_power=kwargs["max_power"],
             step_power=kwargs["step_power"],
-            num_power_levels=kwargs["num_power_levels"],
+            num_power_levels=RAYGEO_POWER_LEVELS,
             angle=kwargs["angle"],
             offset_x_mm=x_off,
             offset_y_mm=y_off,
@@ -636,6 +646,26 @@ def _build_raster_part(
     )
     part.image_source = WholeImageSource(image)
     return part, alpha
+
+
+def _reduce_to_power_levels(
+    source: WholeImageSource, levels: int, min_power_level: float
+) -> WholeImageSource:
+    """Round a gray image to the step's number of power levels.
+
+    raygeo spreads the levels it is given over 0 to 100 % and rounds
+    the power to the nearest, which burnt black above the step's power,
+    or not at all. Here black is the step's power and white its floor.
+    """
+    steps = max(1, levels - 1)
+    gray = np.arange(256)
+    dark = np.rint((255 - gray) / 255 * steps) / steps
+    table = np.rint(255 * (1 - dark)).astype(np.uint8)
+    if min_power_level > 0:
+        # Pure white is off; any other gray gets at least the floor.
+        table[:255] = np.minimum(table[:255], 254)
+    image = np.frombuffer(source.read_all(), np.uint8)
+    return WholeImageSource(table[image.reshape(source.height, source.width)])
 
 
 def _is_vector_workpiece(workpiece: WorkPiece) -> bool:

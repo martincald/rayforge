@@ -68,15 +68,7 @@ def test_every_row_is_darker_where_the_picture_is(
 @pytest.mark.parametrize(
     "values",
     [
-        pytest.param(
-            {},
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="25 levels over 0-100 % are 4.2 % apart, so 2 % is "
-                "rounded down to off",
-            ),
-            id="as created",
-        ),
+        pytest.param({}, id="as created"),
         pytest.param({"num_power_levels": 256}, id="256 levels"),
         pytest.param({"depth_mode": "CONSTANT_POWER"}, id="constant power"),
     ],
@@ -217,3 +209,49 @@ def test_every_engraved_row_has_a_run_up(
     first = min(m.x for m in job.cuts)
     head = min(min(m.x for m in job.motions), job.bounds["process"][0])
     assert head <= first - 44_000
+
+
+def _levels(burns) -> list[float]:
+    return sorted({round(b.power, 3) for b in burns})
+
+
+@pytest.mark.parametrize("count", [2, 5, 25])
+def test_power_levels_divide_the_power_that_was_set(
+    count, machine, context_initializer
+):
+    """Power Levels: "Number of discrete power steps" -- off is one of
+    them, the darkest is the step's power, and they are evenly spaced."""
+    doc = empty_doc()
+    add_picture(doc, np.tile(np.arange(256), (20, 1)), (51.2, 4.0))
+    add_step(
+        context_initializer,
+        doc,
+        "EngraveStep",
+        power=0.4,
+        num_power_levels=count,
+        auto_levels=False,
+    )
+    _, burns = send(doc, machine)
+    expected = [0.4 * k / (count - 1) for k in range(1, count)]
+    assert _levels(burns) == pytest.approx(expected, abs=1 / 255)
+
+
+def test_a_light_gray_keeps_the_floor_that_was_set(
+    machine, context_initializer
+):
+    """With Min Power Level above 0, only pure white is off."""
+    doc = empty_doc()
+    pixels = np.full((20, 40), 253, dtype=np.uint8)
+    pixels[:, :10] = 0
+    add_picture(doc, pixels, (8.0, 4.0))
+    add_step(
+        context_initializer,
+        doc,
+        "EngraveStep",
+        power=0.4,
+        min_power_level=0.5,
+        auto_levels=False,
+    )
+    _, burns = send(doc, machine)
+    assert _levels(burns)[0] == pytest.approx(0.2, abs=1 / 255)
+    assert max(b.x1 for b in burns) > 107.5
