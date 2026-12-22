@@ -1,5 +1,11 @@
 # Release Agent Manifest
 
+> **Not SwiftCut's release process.** This is upstream Rayforge's workflow for
+> release videos and posts, kept for reference; parts of it no longer exist here
+> (`media/`, `scripts/media/take_screenshot.py`, `website/content/`). Run it only
+> when the task asks for release videos or posts. How SwiftCut is built and
+> released: `docs/agents/reference.md`, "Mac packages and releases".
+
 ## Purpose
 
 The Release Agent automates the preparation of video content for software releases.
