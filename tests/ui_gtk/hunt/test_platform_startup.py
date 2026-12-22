@@ -92,12 +92,7 @@ def start(tmp_path):
     "folder",
     [
         "cache",
-        pytest.param(
-            "config",
-            marks=pytest.mark.xfail(
-                strict=True, reason="building the window saves the settings"
-            ),
-        ),
+        "config",
         pytest.param(
             "state/swiftcut/log",
             marks=pytest.mark.xfail(

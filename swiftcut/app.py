@@ -906,8 +906,11 @@ def main():
     # 3. Save configuration. This happens AFTER async tasks are done.
     logger.info("Saving configuration")
     if context.config_mgr:
-        context.config_mgr.save()
-        logger.info("Saved config.")
+        try:
+            context.config_mgr.save()
+            logger.info("Saved config.")
+        except OSError as e:
+            logger.error(f"Could not save config: {e}")
     else:
         logger.info("No config manager to save.")
 

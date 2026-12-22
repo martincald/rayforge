@@ -9,6 +9,7 @@ from blinker import Signal
 
 from ...context import get_context
 from ...shared.tasker import task_mgr
+from ...shared.util import safety_net
 from ...shared.util.atomic import atomic_write_yaml, load_yaml_with_backup
 from ..driver import RuidaDriver, get_driver_cls
 from ..driver.driver import ResourceBusyError
@@ -238,7 +239,7 @@ class MachineManager:
             return
         self.machines[machine.id] = machine
         machine.changed.connect(self.on_machine_changed)
-        self.save_machine(machine)
+        self._autosave(machine)
         self.machine_added.send(self, machine_id=machine.id)
 
     def remove_machine(self, machine_id: str) -> bool:
@@ -397,8 +398,14 @@ class MachineManager:
 
         return machine
 
+    def _autosave(self, machine):
+        try:
+            self.save_machine(machine)
+        except OSError as e:
+            safety_net.settings_not_saved(e)
+
     def on_machine_changed(self, machine, **kwargs):
-        self.save_machine(machine)
+        self._autosave(machine)
         self.machine_updated.send(self, machine_id=machine.id)
 
     def load(self):
