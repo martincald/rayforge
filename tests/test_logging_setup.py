@@ -2,6 +2,7 @@
 
 import logging
 import os
+import sys
 
 import pytest
 
@@ -55,6 +56,22 @@ def test_a_new_session_counts_its_own_log_among_those_kept(log_dir):
     assert len(kept) == logging_setup.LOG_FILES_TO_KEEP
     assert logging_setup.get_current_log_file() in kept
     assert kept - {logging_setup.get_current_log_file()} == set(old[2:])
+
+
+@pytest.mark.parametrize("console", [True, False])
+def test_without_a_log_file_the_rest_of_the_logging_works(
+    log_dir, monkeypatch, console
+):
+    monkeypatch.setattr(logging_setup, "LOG_DIR", log_dir / "not there")
+    if not console:  # A windowed launch.
+        monkeypatch.setattr(sys, "stdout", None)
+
+    logging_setup.setup_logging("INFO")
+
+    assert logging_setup.get_current_log_file() is None
+    kinds = [type(h) for h in logging.getLogger().handlers]
+    wanted = [logging.NullHandler, logging_setup.UILogHandler]
+    assert kinds == [logging.StreamHandler] * console + wanted
 
 
 def test_an_unhandled_exception_leaves_its_traceback_in_the_log(

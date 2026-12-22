@@ -88,19 +88,7 @@ def start(tmp_path):
     reason="needs folders it cannot write",
 )
 @pytest.mark.skipif(sys.platform == "darwin", reason="logs elsewhere")
-@pytest.mark.parametrize(
-    "folder",
-    [
-        "cache",
-        "config",
-        pytest.param(
-            "state/swiftcut/log",
-            marks=pytest.mark.xfail(
-                strict=True, reason="no log file, no start"
-            ),
-        ),
-    ],
-)
+@pytest.mark.parametrize("folder", ["cache", "config", "state/swiftcut/log"])
 def test_the_window_opens_when_a_folder_cannot_be_written(
     start, tmp_path, folder
 ):

@@ -237,8 +237,17 @@ def setup_logging(loglevel_str: str):
     # basicConfig, adding a dead StreamHandler back.
     timestamp = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d_%H-%M-%S")
     log_file = LOG_DIR / f"session-{timestamp}.log"
-    _current_log_file = log_file
-    file_handler = logging.FileHandler(log_file, encoding="utf-8")
+    file_handler: logging.Handler
+    no_log_file = None
+    try:
+        file_handler = logging.FileHandler(log_file, encoding="utf-8")
+        _current_log_file = log_file
+    except OSError as e:
+        # SwiftCut works without a log: the folder may belong to the
+        # administrator who started it first.
+        file_handler = logging.NullHandler()
+        _current_log_file = None
+        no_log_file = e
     file_handler.setLevel(logging.DEBUG)
     file_handler.setFormatter(
         SessionFileFormatter(
@@ -274,4 +283,7 @@ def setup_logging(loglevel_str: str):
         logger.handlers = []
 
     logging.info(f"Logging configured. Console level: {loglevel_str}")
-    logging.info(f"Session log file: {log_file}")
+    if no_log_file is None:
+        logging.info(f"Session log file: {log_file}")
+    else:
+        logging.error(f"No session log file: {no_log_file}")
