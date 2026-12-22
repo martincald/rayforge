@@ -107,19 +107,12 @@ def test_black_is_engraved_at_a_low_power(
     assert burns
 
 
-GHOSTS = pytest.mark.xfail(
-    strict=True,
-    reason="scaling the picture down leaves a 253 beside every black "
-    "edge, and all but 255 is burnt",
-)
-
-
 @pytest.mark.parametrize(
     "values",
     [
-        pytest.param({"depth_mode": "CONSTANT_POWER"}, marks=GHOSTS),
-        pytest.param({"depth_mode": "MULTI_PASS"}, marks=GHOSTS),
-        pytest.param({"depth_mode": "CONSTANT_POWER", "threshold": 200}),
+        {"depth_mode": "CONSTANT_POWER"},
+        {"depth_mode": "MULTI_PASS"},
+        {"depth_mode": "CONSTANT_POWER", "threshold": 200},
     ],
     ids=["constant power", "multiple depths", "threshold 200"],
 )
