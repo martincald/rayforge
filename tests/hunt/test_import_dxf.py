@@ -157,16 +157,13 @@ async def test_an_array_of_blocks_is_cut_whole(doc_editor, tmp_path):
     assert wrong(found.strokes(), expected) is None
 
 
-uncounted = bug("layers are counted without what is in blocks")
-
-
 @pytest.mark.parametrize(
     ("in_block", "of_insert"),
     [
         ("0", "0"),
-        pytest.param("0", "ENGRAVE", marks=uncounted),
-        pytest.param("PARTS", "0", marks=uncounted),
-        pytest.param("PARTS", "CUT", marks=uncounted),
+        ("0", "ENGRAVE"),
+        ("PARTS", "0"),
+        ("PARTS", "CUT"),
     ],
 )
 async def test_a_block_is_cut_whatever_its_layers(

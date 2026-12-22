@@ -114,6 +114,42 @@ def test_nested_inserts_are_nested_groups():
     assert (tick.source_layer, tick.color) == ("CUT", "#0000ff")
 
 
+def _layers(doc) -> set:
+    """
+    The layers that hold something, which must be the same for the
+    dialog (scan), the import and the tree.
+    """
+    data = _dxf_bytes(doc)
+    importer = DxfImporter(data)
+    parsed = importer.parse()
+    tree = importer.build_tree()
+    assert parsed is not None and tree is not None
+    imported = {layer.layer_id for layer in parsed.layers}
+    listed = DxfImporter(data).scan().layers
+    assert {la.id for la in listed if la.feature_count} == imported
+    assert {path.source_layer for path in tree.root.paths()} == imported
+    return imported
+
+
+def test_a_layer_drawn_on_only_in_blocks_is_not_empty():
+    """
+    INNER draws on PARTS, OUTER (which inserts INNER on CUT) on
+    ENGRAVE; OUTER is inserted on CUT and on layer 0.
+    """
+    doc = ezdxf.new()
+    for name in ("CUT", "ENGRAVE", "PARTS"):
+        doc.layers.add(name)
+    inner = doc.blocks.new("INNER")
+    inner.add_line((0, 0), (1, 0), dxfattribs={"layer": "PARTS"})
+    outer = doc.blocks.new("OUTER")
+    outer.add_blockref("INNER", (5, 0), dxfattribs={"layer": "CUT"})
+    outer.add_line((0, 0), (0, 1), dxfattribs={"layer": "ENGRAVE"})
+    doc.modelspace().add_blockref("OUTER", (0, 0), {"layer": "CUT"})
+    doc.modelspace().add_blockref("OUTER", (20, 0))
+
+    assert _layers(doc) == {"ENGRAVE", "PARTS"}
+
+
 def test_a_turned_insert_in_a_turned_insert_lands_where_cad_draws_it():
     """
     INNER (a 10 x 2 rectangle) inserted turned 90 degrees at (20, 0)

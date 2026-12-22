@@ -2,7 +2,7 @@ import io
 import logging
 import math
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import replace
 from gettext import gettext as _
 from pathlib import Path
@@ -95,9 +95,8 @@ class DxfImporter(Importer):
 
         # Count entities per layer to detect empty layers
         counts: defaultdict[str, int] = defaultdict(int)
-        if doc.modelspace():
-            for e in doc.modelspace():
-                counts[e.dxf.layer] += 1
+        for _entity, layer_name, _transform in self._drawn_entities(doc):
+            counts[layer_name] += 1
 
         manifest_data = self._get_layer_manifest(doc)
         layers = []
@@ -389,39 +388,47 @@ class DxfImporter(Importer):
 
         return result
 
+    def _drawn_entities(self, doc) -> Iterator[tuple]:
+        """
+        Every entity the drawing shows as (entity, layer, transform):
+        those of a block once for each insert, with the transform that
+        takes them to the drawing.
+        """
+        import ezdxf.math
+
+        def walk(entities, transform: ezdxf.math.Matrix44):
+            for entity in entities:
+                kind = entity.dxftype()
+                if kind == "INSERT":
+                    # Transform Composition: ezdxf matrices take row
+                    # vectors, so the insert's own matrix comes first,
+                    # its parent's after.
+                    if entity.dxf.name in doc.blocks:
+                        yield from walk(
+                            doc.blocks.get(entity.dxf.name),
+                            entity.matrix44() @ transform,
+                        )
+                    continue
+                layer_name = entity.dxf.layer
+                # An ATTDEF is a template: its insert holds the text.
+                if layer_name.lower() != "defpoints" and kind != "ATTDEF":
+                    yield entity, layer_name, transform
+
+        yield from walk(doc.modelspace(), ezdxf.math.Matrix44())
+
     def _extract_geometries(self, doc) -> dict[str | None, Geometry]:
         """
         Recursively extracts, flattens, sorts, and consumes DXF entities.
         Sorting is critical for creating continuous paths from scrambled
         modelspace entities.
         """
-        import ezdxf.math
         import ezdxf.path
         from ezdxf.addons import text2path
 
         raw_paths_by_layer: defaultdict[str, list] = defaultdict(list)
 
-        def process_entity(entity, parent_transform: ezdxf.math.Matrix44):
-            # Transform Composition: ezdxf matrices take row vectors,
-            # so the insert's own matrix comes first, its parent's after.
-            if hasattr(entity, "matrix44"):
-                transform = entity.matrix44() @ parent_transform
-            else:
-                transform = parent_transform
-
-            if entity.dxftype() == "INSERT":
-                # Recurse into blocks (Flattening)
-                block_name = entity.dxf.name
-                if block_name in doc.blocks:
-                    block_def = doc.blocks.get(block_name)
-                    for sub_entity in block_def:
-                        process_entity(sub_entity, transform)
-                return
-
-            layer_name = entity.dxf.layer
-            if layer_name.lower() == "defpoints":
-                return
-
+        # 1. Collect all paths (Disordered)
+        for entity, layer_name, transform in self._drawn_entities(doc):
             try:
                 # Convert entities to ezdxf Paths
                 if entity.dxftype() in ("TEXT", "MTEXT"):
@@ -441,11 +448,6 @@ class DxfImporter(Importer):
                     entity.dxftype(),
                     exc_info=True,
                 )
-
-        # 1. Collect all paths (Disordered)
-        identity = ezdxf.math.Matrix44()
-        for entity in doc.modelspace():
-            process_entity(entity, identity)
 
         # 2. Sort/Chain paths and Consume
         final_geometries = {}
