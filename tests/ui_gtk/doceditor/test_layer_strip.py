@@ -148,3 +148,22 @@ def test_the_material_list_shows_every_name_whole(tab, monkeypatch):
     assert [label.get_text() for label in listed] == names
     assert not any(label.get_layout().is_ellipsized() for label in listed)
     assert picker.get_tooltip_text() == "Material: Manual"
+
+
+def test_a_hidden_layer_looks_it(tab):
+    """Its ink dims and its eye is crossed out; undo brings both back."""
+    layer = tab.editor.doc.active_layer
+    column = _active_column(tab)
+    shown = column.name_label.get_color().to_string()
+
+    tab.editor.layer.set_layer_visibility(layer, False)
+    _settle()
+
+    assert column.name_label.get_color().to_string() != shown
+    assert column.visibility_button.get_child() is column.visibility_off_icon
+
+    tab.editor.history_manager.undo()
+    _settle()
+
+    assert column.name_label.get_color().to_string() == shown
+    assert column.visibility_button.get_child() is column.visibility_on_icon

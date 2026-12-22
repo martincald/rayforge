@@ -65,6 +65,14 @@ css = stylesheet("""
 .layer-column.active-layer-column .layer-column-header {
     background-color: alpha(@accent_bg_color, 0.1);
 }
+/* The open or crossed-out eye says it; a pressed look on nearly every
+card said nothing. */
+.layer-column-header .toggle:checked:not(:hover):not(:active) {
+    background-color: transparent;
+}
+.layer-column.hidden-layer {
+    color: @sc_fg_dim;
+}
 .layer-card.step-drop-target {
     border-color: @accent_bg_color;
     box-shadow: inset 0 0 0 $stroke @accent_bg_color;
@@ -570,8 +578,10 @@ class LayerColumn(Gtk.Box):
         self._update_subtitle()
         self.visibility_button.set_active(self.layer.visible)
         if self.layer.visible:
+            self.remove_css_class("hidden-layer")
             self.visibility_button.set_child(self.visibility_on_icon)
         else:
+            self.add_css_class("hidden-layer")
             self.visibility_button.set_child(self.visibility_off_icon)
 
     def _update_subtitle(self):
