@@ -3,6 +3,7 @@
 Not a test file.
 """
 
+import asyncio
 import copy
 import json
 import zipfile
@@ -52,6 +53,17 @@ def an_editor(task_mgr, context):
         yield editor
     finally:
         editor.cleanup()
+
+
+async def job_built(editor) -> None:
+    """
+    Waits for the job of the project just opened. A large one is traced
+    for seconds on a slow Mac, twice if its machine's driver only comes
+    up meanwhile.
+    """
+    async with asyncio.timeout(60):
+        while editor.pipeline.is_busy:
+            await asyncio.sleep(0.01)
 
 
 def polygon(points=SQUARE) -> Geometry:

@@ -1220,14 +1220,17 @@ ASSETS = sorted((ROOT / "tests" / "assets").glob("*.ryp"))
 @pytest.mark.asyncio
 @pytest.mark.parametrize("ryp", ASSETS, ids=[p.name for p in ASSETS])
 async def test_the_snapshot_of_a_saved_project_is_the_same_project(
-    doc_editor, task_mgr, ryp
+    doc_editor, ryp
 ):
     assert doc_editor.file.load_project_from_path(ryp)
     doc = doc_editor.doc
     frozen, _meta = recovery.capture(doc_editor)
     assert json.loads(recovery.encode(frozen)) == json.loads(project_json(doc))
-    # The job of the opened project: seconds of tracing on a slow Mac.
-    assert await asyncio.to_thread(task_mgr.wait_until_settled, 60_000)
+    # The job of the opened project: seconds of tracing on a slow Mac,
+    # twice if its machine's driver only comes up meanwhile.
+    async with asyncio.timeout(60):
+        while doc_editor.pipeline.is_busy:
+            await asyncio.sleep(0.01)
 
 
 def test_numpy_numbers_survive_the_snapshot():
