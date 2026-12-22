@@ -169,7 +169,7 @@ class DocItemPropertiesWidget(Gtk.Box):
                     widget.set_visible(False)
                     self._rows_container.append(widget)
                     row = widget.get_parent()
-                    if row is not self._rows_container:
+                    if row not in (None, self._rows_container):
                         # The list wraps a plain widget in a row of its
                         # own, which stayed as an empty gap when the
                         # widget hid.
