@@ -81,6 +81,8 @@ class MachineCmd:
         self._scale_cancelled = False
         # The same for a Start still moving the head to the last job's
         # start: Stop ends the move, and the job must not follow it.
+        # Or for any Start whose job is still being prepared: there is
+        # nothing to end yet, and the job must not be sent.
         # A test cut uses it too, for its moves there and back.
         self._premove_cancelled = False
         self._cancel_in_flight = False
@@ -368,6 +370,9 @@ class MachineCmd:
         """The specific machine action for a send job."""
         if not isinstance(artifact, JobArtifact):
             raise TypeError("_run_send_action received a non-JobArtifact")
+        if self._premove_cancelled:
+            logger.info("Job not sent: stopped while it was being prepared")
+            return
 
         # Taken before the run: a Stop mid-job reads the position
         # again, so afterwards it is wherever the head stopped.
@@ -577,6 +582,7 @@ class MachineCmd:
         Asynchronously generates ops and sends the job to the machine.
         This is an awaitable coroutine.
         """
+        self._premove_cancelled = False
         await self._start_job(
             machine,
             job_name="sending",
@@ -616,11 +622,11 @@ class MachineCmd:
             logger.warning("Start ignored: a job is already running")
             return
         self._send_active = True
+        self._premove_cancelled = False
         self.job_state_changed.send(self)
 
         final_job_action = self._run_send_action
         if start_at is not None:
-            self._premove_cancelled = False
 
             async def premove_then_send(artifact, machine, on_progress):
                 if await self._premove_to_start(

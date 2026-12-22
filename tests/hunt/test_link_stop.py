@@ -43,10 +43,6 @@ def motion(commands: list[bytes]) -> list[bytes]:
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(
-    strict=True,
-    reason="Stop during preparation does not cancel Start",
-)
 async def test_a_stop_while_the_job_is_prepared_cuts_nothing(rig):
     """
     Start, then Stop while the pipeline is still at work: nothing may
