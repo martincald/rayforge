@@ -95,7 +95,8 @@ def plain_svg(data: bytes, ppi: float) -> bytes:
         return data
     try:
         root = ET.fromstring(data)
-    except ET.ParseError:
+    except (ET.ParseError, LookupError, ValueError):
+        # Damaged, or in an encoding the reader does not know.
         return data
     if _local(root) != "svg":
         return data
