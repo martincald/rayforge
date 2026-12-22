@@ -12,12 +12,17 @@ machines and coordinating their lifecycle.
 
 import asyncio
 import copy
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import AsyncMock, patch
 
 import pytest
 import yaml
 
 from swiftcut.machine.driver.ruida.ruida_driver import RuidaDriver
+from swiftcut.machine.models import manager as manager_module
+from swiftcut.machine.models.controller import MachineController
 from swiftcut.machine.models.default_profile import (
     ILAB_614_PROFILE,
     ILAB_626_PROFILE,
@@ -272,6 +277,42 @@ class TestMachineManager:
         # Instantiating the controller flips the flag to True.
         manager.get_controller(machine.id)
         assert manager.has_controller(machine.id) is True
+
+    def test_two_threads_get_the_same_controller(
+        self, lite_context, tmp_path, monkeypatch
+    ):
+        """
+        The job builder reads the driver from its own thread. When it and
+        the window asked first at once, each made a controller; the second
+        cancelled the first one's driver task, and the machine could be
+        left with the controller that never gets its driver.
+        """
+        manager = MachineManager(tmp_path)
+        machine = Machine(lite_context)
+        manager.add_machine(machine)
+        made = []
+
+        class SlowController(MachineController):
+            def __init__(self, *args, **kwargs):
+                made.append(self)
+                time.sleep(0.1)
+                super().__init__(*args, **kwargs)
+
+        monkeypatch.setattr(
+            manager_module, "MachineController", SlowController
+        )
+        start = threading.Barrier(2)
+
+        def ask():
+            start.wait(5)
+            return manager.get_controller(machine.id)
+
+        with ThreadPoolExecutor(2) as pool:
+            asked = [pool.submit(ask) for _ in range(2)]
+            first, second = [each.result(10) for each in asked]
+
+        assert first is second
+        assert made == [first]
 
     @pytest.mark.asyncio
     async def test_removed_machine_reports_no_controller(

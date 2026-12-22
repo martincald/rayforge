@@ -1,6 +1,7 @@
 import asyncio
 import copy
 import logging
+import threading
 from pathlib import Path
 from typing import Optional
 
@@ -28,6 +29,8 @@ class MachineManager:
         base_dir.mkdir(parents=True, exist_ok=True)
         self.base_dir = base_dir
         self.controllers: dict[str, MachineController] = {}
+        # The job builder asks for the driver from its own thread.
+        self._controllers_lock = threading.RLock()
         self.machines: dict[str, Machine] = {}
         self.machine_added = Signal()
         self.machine_removed = Signal()
@@ -67,9 +70,12 @@ class MachineManager:
         Gets the controller for a machine, creating it if it doesn't exist.
         This enables lazy instantiation of controllers.
         """
-        if machine_id in self.controllers:
+        with self._controllers_lock:
+            if machine_id not in self.controllers:
+                self._create_controller(machine_id)
             return self.controllers[machine_id]
 
+    def _create_controller(self, machine_id: str) -> None:
         machine = self.get_machine_by_id(machine_id)
         if not machine:
             raise ValueError(f"No machine found with ID {machine_id}")
@@ -96,7 +102,6 @@ class MachineManager:
         machine._connect_controller_signals(controller)
 
         self.controllers[machine_id] = controller
-        return controller
 
     def has_controller(self, machine_id: str) -> bool:
         """
