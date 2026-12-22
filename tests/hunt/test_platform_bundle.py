@@ -10,8 +10,6 @@ import ast
 import sys
 from pathlib import Path
 
-import pytest
-
 ROOT = Path(__file__).parent.parent.parent
 ADDONS = ROOT / "swiftcut/builtin_addons"
 
@@ -40,7 +38,6 @@ def _named(path: Path) -> set[str]:
     }
 
 
-@pytest.mark.xfail(strict=True, reason="scipy is not in the Mac app")
 def test_the_mac_app_has_every_package_an_addon_imports():
     addon_files = [
         path for path in ADDONS.rglob("*.py") if "tests" not in path.parts
