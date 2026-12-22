@@ -1,6 +1,7 @@
 """Saving over a project: what is left when the save does not finish."""
 
 import random
+import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -82,5 +83,50 @@ def test_a_read_only_project_is_not_replaced(tmp_path):
 
     with pytest.raises(PermissionError):
         write_project(path, "new")
+
+    assert path.read_bytes() == before
+
+
+def _text(path) -> str:
+    with zipfile.ZipFile(path) as project:
+        return project.read("project.json").decode()
+
+
+def test_a_project_in_a_folder_that_takes_no_new_files_is_saved(tmp_path):
+    """A team folder where a student may change the projects only."""
+    path = tmp_path / "robot.ryp"
+    write_project(path, "old, and longer than the new one")
+    tmp_path.chmod(0o555)
+    try:
+        write_project(path, "new")
+        with pytest.raises(PermissionError):
+            write_project(tmp_path / "other.ryp", "new")
+    finally:
+        tmp_path.chmod(0o755)
+
+    assert _text(path) == "new"
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_both_names_of_a_project_have_what_was_saved(tmp_path):
+    """A hard link: two names for one file."""
+    path, twin = tmp_path / "robot.ryp", tmp_path / "team.ryp"
+    write_project(path, "old")
+    twin.hardlink_to(path)
+
+    write_project(path, "new")
+
+    assert (_text(path), _text(twin)) == ("new", "new")
+
+
+def test_a_save_in_place_that_fails_puts_the_project_back(tmp_path):
+    path, twin = tmp_path / "robot.ryp", tmp_path / "team.ryp"
+    write_project(path, "old")
+    twin.hardlink_to(path)
+    before = path.read_bytes()
+    noise = random.Random(1).randbytes(100_000).hex()
+
+    with a_full_disk(50_000), pytest.raises(OSError):
+        write_project(path, noise)
 
     assert path.read_bytes() == before

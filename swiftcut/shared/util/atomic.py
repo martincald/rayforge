@@ -130,11 +130,49 @@ def atomic_write_bytes(path: Path, content: bytes) -> None:
     The file that was there stays as it is until the new one is written
     and fsynced beside it. Raises whatever the filesystem raises, and
     PermissionError for a read-only file, which could be replaced.
+
+    Where that cannot be done, the file is written in place: in a folder
+    that takes no new files, and for a file with a second name (a hard
+    link), which would go on naming the old one.
     """
-    if path.exists() and not os.access(path, os.W_OK):
+    exists = path.exists()
+    if exists and not os.access(path, os.W_OK):
         raise PermissionError(
             errno.EACCES, os.strerror(errno.EACCES), str(path)
         )
+    if exists and path.stat().st_nlink > 1:
+        _write_in_place(path, content)
+        return
+    try:
+        _replace_with(path, content)
+    except PermissionError:
+        if not exists:
+            raise
+        _write_in_place(path, content)
+
+
+def _write_in_place(path: Path, content: bytes) -> None:
+    """
+    Writes over a file. When that fails, what it held is put back, which
+    takes no more room than it had.
+    """
+    old = path.read_bytes()
+    try:
+        _overwrite(path, content)
+    except BaseException:
+        _overwrite(path, old)
+        raise
+
+
+def _overwrite(path: Path, content: bytes) -> None:
+    with open(path, "r+b") as f:
+        f.write(content)
+        f.truncate()
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def _replace_with(path: Path, content: bytes) -> None:
     # Named apart from the file, whose name may be as long as names get.
     tmp_path = _temp_path(path.with_name(".save"))
     try:
