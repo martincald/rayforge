@@ -135,7 +135,6 @@ def test_undo_of_a_sketch_parameter_restores_a_resized_sketch(bench):
     assert job_bytes(editor.doc, machine) == changed
 
 
-@pytest.mark.xfail(strict=True, reason="the new asset is added unrecorded")
 def test_undo_of_duplicating_stock_removes_its_material_entry(bench):
     editor, _machine, _layer, _other = bench
     editor.stock.add_stock()

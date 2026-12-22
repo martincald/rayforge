@@ -329,6 +329,10 @@ class EditCmd:
 
                 if isinstance(new_item, StockItem):
                     owner = self._editor.doc
+                    # duplicate() has added it; this is for the undo.
+                    asset = owner.get_asset_by_uid(new_item.stock_asset_uid)
+                    if asset is not None:
+                        t.execute(self._add_asset_command(asset))
                 elif item.uid in grouped:
                     owner = self._source_layer(
                         source_layers[new_item.uid], target_layer
