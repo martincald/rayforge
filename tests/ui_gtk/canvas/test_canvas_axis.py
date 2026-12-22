@@ -84,6 +84,10 @@ AXIS_EXPECTATIONS = [
 ]
 
 
+#: Everything in view, as far as the labels go: mm, then px.
+WHOLE_BED = ((-1e4, 1e4, -1e4, 1e4), (1e4, 1e4))
+
+
 @pytest.fixture
 def renderer() -> AxisRenderer:
     """Provides a default AxisRenderer instance for testing."""
@@ -261,7 +265,7 @@ class TestAxisRendererDrawing:
         """Verify labels are drawn correctly with no offset."""
         transform = Matrix.identity()
         renderer._draw_axis_and_labels(
-            mock_context_with_font_size, transform, 10.0, (0, 0, 0)
+            mock_context_with_font_size, transform, 10.0, (0, 0, 0), *WHOLE_BED
         )
         # Verify font size is set
         assert mock_context_with_font_size.font_size == 12.0
@@ -291,7 +295,7 @@ class TestAxisRendererDrawing:
         transform = Matrix.identity()
         offset = (50.0, 25.0, 0.0)
         renderer._draw_axis_and_labels(
-            mock_context_with_font_size, transform, 10.0, offset
+            mock_context_with_font_size, transform, 10.0, offset, *WHOLE_BED
         )
         # Verify font size is set
         assert mock_context_with_font_size.font_size == 12.0
@@ -329,7 +333,7 @@ class TestAxisRendererDrawing:
         """Verify the '0' label is only drawn once at the origin."""
         transform = Matrix.identity()
         renderer._draw_axis_and_labels(
-            mock_context_with_font_size, transform, 10.0, (0, 0, 0)
+            mock_context_with_font_size, transform, 10.0, (0, 0, 0), *WHOLE_BED
         )
 
         # Count how many times show_text was called with "0" or "0.0"
@@ -355,7 +359,7 @@ class TestAxisRendererDrawing:
         renderer.set_label_font_size(16.0)
         transform = Matrix.identity()
         renderer._draw_axis_and_labels(
-            mock_context_with_font_size, transform, 10.0, (0, 0, 0)
+            mock_context_with_font_size, transform, 10.0, (0, 0, 0), *WHOLE_BED
         )
         # Verify custom font size is applied
         assert mock_context_with_font_size.font_size == 16.0
@@ -366,7 +370,7 @@ class TestAxisRendererDrawing:
         r.grid_unit_factor = 25.4  # mm per inch
         transform = Matrix.identity()
         r._draw_axis_and_labels(
-            mock_context_with_font_size, transform, 25.4, (0, 0, 0)
+            mock_context_with_font_size, transform, 25.4, (0, 0, 0), *WHOLE_BED
         )
 
         calls = mock_context_with_font_size.method_calls
@@ -492,3 +496,129 @@ class TestAxisExpectations:
         # Verify label range by component
         assert np.isclose(min_label, expected_labels[0])
         assert np.isclose(max_label, expected_labels[1])
+
+
+def _drawn_labels(mock_context) -> list[tuple[str, float, float]]:
+    """Every label with the point its text starts at."""
+    labels, at = [], (0.0, 0.0)
+    for name, args, _kwargs in mock_context.method_calls:
+        if name == "move_to":
+            at = args
+        elif name == "show_text":
+            labels.append((args[0], *at))
+    return labels
+
+
+@pytest.mark.ui
+class TestLabelsWhenZoomed:
+    """The numbers stand at the bed's edge, or at the canvas's own."""
+
+    VIEW = 400
+
+    def _labels(self, mock_context, scale, left, top):
+        # Y runs down from the bed's top left, like the lab's machines.
+        renderer = AxisRenderer(width_mm=100, height_mm=100, y_axis_down=True)
+        view = Matrix.translation(left, top + 100 * scale) @ Matrix.scale(
+            scale, -scale
+        )
+        size = (self.VIEW, self.VIEW)
+        renderer.draw_grid_and_labels(mock_context, view, *size)
+        for axis in ("y", "x"):
+            renderer.draw_pinned_labels(
+                mock_context, view, *size, axis, (1.0, 1.0, 1.0)
+            )
+        return _drawn_labels(mock_context)
+
+    def test_the_fitted_bed_has_its_numbers_at_its_edge(self, mock_context):
+        labels = self._labels(mock_context, 3, 50, 50)
+
+        assert {y for text, _x, y in labels if text == "100"} >= {50 - 4}
+        assert all(x >= 0 for _text, x, _y in labels)
+
+    def test_zoomed_in_every_number_is_in_view(self, mock_context):
+        labels = self._labels(mock_context, 12, -300, -300)
+
+        assert len(labels) > 4
+        # A number is centred on its line, so half of one may be cut.
+        assert all(-25 <= x <= self.VIEW + 25 for _t, x, _y in labels)
+        assert all(12 <= y <= self.VIEW for _t, _x, y in labels)
+        # One row along the top edge, one column along the left edge.
+        row = [text for text, _x, y in labels if y == 12]
+        column = [text for text, x, _y in labels if x == 0]
+        assert len(row) >= 2
+        assert len(column) >= 2
+        # The corner is not drawn over twice.
+        assert all(y > 24 for _t, x, y in labels if x == 0)
+
+    def test_a_plate_looks_like_the_canvas_around_it(self):
+        """In the dark theme black patches lay along a lighter bed."""
+        renderer = AxisRenderer(width_mm=100, height_mm=100, y_axis_down=True)
+        # The bed starts 10 px from the left: its numbers stand half on it.
+        view = Matrix.translation(10, -300 + 1200) @ Matrix.scale(12, -12)
+        canvas = cairo.ImageSurface(cairo.FORMAT_RGB24, self.VIEW, self.VIEW)
+        ctx = cairo.Context(canvas)
+        ctx.set_source_rgb(0, 0, 0)
+        ctx.paint()
+        ctx.rectangle(10, 0, self.VIEW, self.VIEW)
+        ctx.set_source_rgba(1, 1, 1, 0.5)
+        ctx.fill()
+
+        def picture():
+            canvas.flush()
+            return bytes(canvas.get_data())
+
+        empty = picture()
+        ctx.set_source_rgb(1, 0, 0)
+        ctx.paint()
+        covered = picture()
+        renderer.set_fg_color((0, 0, 0, 0))
+        for axis in ("y", "x"):
+            renderer.draw_pinned_labels(
+                ctx,
+                view,
+                self.VIEW,
+                self.VIEW,
+                axis,
+                (0, 0, 0),
+                bed_tint=(1, 1, 1, 0.5),
+            )
+        after = picture()
+        plates = [i for i, value in enumerate(after) if value != covered[i]]
+        assert len(plates) > 1000
+        assert all(after[i] == empty[i] for i in plates)
+
+    def test_no_number_is_drawn_twice(self, mock_context):
+        # Only the row is out of view, then only the column.
+        for left, top in ((50, -300), (-300, 50)):
+            labels = self._labels(mock_context, 6, left, top)
+            assert len(labels) == len(set(labels)) > 4
+            mock_context.reset_mock()
+
+    def test_the_row_at_the_bed_has_its_line_to_itself(self, mock_context):
+        labels = self._labels(mock_context, 6, -300, 20)
+
+        # The column is pinned; its "0" would lie on the row.
+        (row,) = {y for text, x, y in labels if x > 40}
+        assert row == 20 - 4
+        assert all(abs(y - row) > 12 for _t, x, y in labels if x == 0)
+        assert "-0" not in [text for text, _x, _y in labels]
+
+    def test_a_number_cut_by_the_edge_is_shown_whole(self, mock_context):
+        """Half of "100" would read "00"."""
+        # The numbers start 14 left of the bed and are 10 wide: the
+        # canvas's edge goes through them.
+        labels = self._labels(mock_context, 6, 8, -300)
+
+        # The row of X numbers, at 12, keeps its line to itself.
+        cut = [text for text, x, y in labels if x < 0 and y > 12 + 18]
+        assert len(cut) > 4
+        assert [text for text, x, _y in labels if x == 0] == cut
+        # The row, out of view here, has whole numbers only.
+        row = [x for _text, x, y in labels if y == 12]
+        assert row
+        assert all(0 <= x <= self.VIEW - 10 for x in row)
+
+    def test_numbers_out_of_view_are_not_drawn(self, mock_context):
+        near = len(self._labels(mock_context, 40, -1800, -1800))
+
+        assert 0 < near < 30

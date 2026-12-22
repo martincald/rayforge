@@ -94,7 +94,7 @@ class StepTypeSelectionDialog(Adw.MessageDialog):
                 title=cls.TYPELABEL or name,
             )
 
-            icon = get_icon(cls.ICON or "step-symbolic")
+            icon = get_icon(cls.ICON or "step-settings-symbolic")
             icon.set_valign(Gtk.Align.CENTER)
             row.add_prefix(icon)
 

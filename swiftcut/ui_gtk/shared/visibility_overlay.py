@@ -25,6 +25,7 @@ class VisibilityOverlay(Gtk.Box):
         show_workpiece=True,
         show_grid=False,
         show_tabs=False,
+        show_side_panel=False,
         shortcuts=None,
         **kwargs,
     ):
@@ -111,6 +112,21 @@ class VisibilityOverlay(Gtk.Box):
         )
         self.nogo_button.set_action_name("win.show_nogo_zones")
         self.append(self.nogo_button)
+
+        if show_side_panel:
+            self.side_panel_button = Gtk.ToggleButton()
+            self.side_panel_button.add_css_class("sc-icon-button")
+            self.side_panel_button.set_child(get_icon("panel-right-symbolic"))
+            self.side_panel_button.set_tooltip_text(
+                self._format_tooltip(
+                    _("Show the steps and properties panel"),
+                    "win.toggle_right_panel",
+                )
+            )
+            self.side_panel_button.set_action_name("win.toggle_right_panel")
+            separator = Gtk.Separator(orientation=Gtk.Orientation.VERTICAL)
+            self.append(separator)
+            self.append(self.side_panel_button)
 
     def _format_tooltip(self, text, action_name):
         if action_name in self._shortcuts:

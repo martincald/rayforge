@@ -44,6 +44,7 @@ from swiftcut.shared.tasker import task_mgr
 from swiftcut.ui_gtk.canvas2d.elements.testcut_marker import (
     square_from_corner,
 )
+from swiftcut.ui_gtk.layout import OVERLAY_PANEL_WIDTH
 from swiftcut.ui_gtk.mainwindow import MainWindow
 
 logger = logging.getLogger(__name__)
@@ -191,6 +192,118 @@ def test_toolbar_has_no_laser_pulse_button(app_and_window):
 
     assert not hasattr(win.toolbar, "focus_button")
     assert "win.toggle-focus" not in _toolbar_action_names(win.toolbar)
+
+
+@pytest.mark.ui
+def test_the_canvas_toggles_stay_off_the_top_ruler(app_and_window):
+    _app, win = app_and_window
+    ruler = win.surface._axis_renderer.get_x_axis_height()
+
+    assert win._surface_vis_overlay.get_margin_top() >= ruler
+
+
+@pytest.mark.ui
+def test_a_toast_stays_off_the_machine_controls(app_and_window):
+    _app, win = app_and_window
+    if not win.bottom_panel.get_visible():
+        win.activate_action("win.toggle_bottom_panel", None)
+        process_events_for_duration(0.3)
+
+    win._on_editor_notification(win, "A message as long as they get here.")
+    process_events_for_duration(0.6)
+
+    def find_toast(widget):
+        if widget.get_css_name() == "toast":
+            return widget
+        child = widget.get_first_child()
+        while child is not None:
+            if found := find_toast(child):
+                return found
+            child = child.get_next_sibling()
+        return None
+
+    toast = find_toast(win.toast_overlay)
+    assert toast is not None
+    _ok, shown = toast.compute_bounds(win)
+    _ok, panel = win.bottom_panel.compute_bounds(win)
+    assert panel.get_height() > 0
+    assert shown.get_y() + shown.get_height() <= panel.get_y()
+
+
+@pytest.mark.ui
+def test_the_progress_text_stays_off_the_machine_controls(app_and_window):
+    """It lay on the head's position and took the clicks of a button."""
+    _app, win = app_and_window
+    if not win.bottom_panel.get_visible():
+        win.activate_action("win.toggle_bottom_panel", None)
+        process_events_for_duration(0.3)
+
+    task = MagicMock()
+    task.get_message.return_value = "Generating machine code"
+    win._update_status_message([task])
+    process_events_for_duration(0.3)
+
+    label = win._status_message_label
+    assert label.get_mapped()
+    assert not label.get_can_target()
+    _ok, shown = label.compute_bounds(win)
+    _ok, panel = win.bottom_panel.compute_bounds(win)
+    assert panel.get_height() > 0
+    assert shown.get_y() + shown.get_height() <= panel.get_y()
+    # The other corner is the Preview box's.
+    assert shown.get_x() + shown.get_width() < win.get_width() / 2
+    for opacity in (1, 0):
+        win.progress_bar.set_opacity(opacity)
+        assert label.get_opacity() == opacity
+    win._update_status_message([])
+    assert not label.get_visible()
+
+
+def _toggles_and_pane_agree(win) -> bool:
+    """The button, the pane and the room left for it say the same."""
+    shown = win._right_pane.get_visible()
+    beside = win._surface_vis_overlay.get_margin_end() > OVERLAY_PANEL_WIDTH
+    button = win._surface_vis_overlay.side_panel_button
+    return shown == beside == button.get_active()
+
+
+@pytest.mark.ui
+def test_the_side_panel_has_a_button_on_the_canvas(app_and_window):
+    _app, win = app_and_window
+    config = get_context().config
+    preference = config.right_panel_visible
+    button = win._surface_vis_overlay.side_panel_button
+    assert _toggles_and_pane_agree(win)
+
+    # Collapsed by a small window, the button brings the panel back,
+    # and what is done there is not the preference for a big one.
+    win._on_narrow_changed(None, True)
+    assert not win._right_pane.get_visible()
+    assert _toggles_and_pane_agree(win)
+    for _press in range(2):
+        shown = win._right_pane.get_visible()
+        button.activate_action("win.toggle_right_panel", None)
+        assert win._right_pane.get_visible() is not shown
+        assert _toggles_and_pane_agree(win)
+        assert config.right_panel_visible is preference
+
+    win._on_narrow_changed(None, False)
+    assert win._right_pane.get_visible() is preference
+    assert _toggles_and_pane_agree(win)
+
+
+@pytest.mark.ui
+def test_a_hidden_side_panel_stays_hidden_at_launch(
+    ui_context_initializer, request
+):
+    get_context().config.set_right_panel_visible(False)
+    try:
+        _app, win = request.getfixturevalue("app_and_window")
+
+        assert not win._right_pane.get_visible()
+        assert _toggles_and_pane_agree(win)
+    finally:
+        get_context().config.set_right_panel_visible(True)
 
 
 @pytest.mark.ui

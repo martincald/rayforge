@@ -218,8 +218,8 @@ def test_cut_scale_dialog_shows_the_power_unit(ui_context_initializer):
 
     dialog = CutScaleDialog(80.0, lambda s, p: None)
 
-    assert dialog.power_unit_label.get_label() == "%"
-    assert dialog.power_unit_label.get_parent() is not None
+    assert dialog.power_row.unit_label.get_label() == "%"
+    assert dialog.power_row.unit_label.get_parent() is not None
 
 
 @pytest.mark.ui

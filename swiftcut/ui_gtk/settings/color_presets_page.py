@@ -12,6 +12,7 @@ from ...context import get_context
 from ...core.color import normalize_color
 from ...core.color_preset import ColorPreset
 from ...core.step_registry import step_registry
+from ..icons import get_icon
 from ..layout import SPACE_CONTROL, SPACE_GROUP, icon_button
 from ..shared.preferences_group import PreferencesGroupWithButton
 from ..shared.preferences_page import TrackedPreferencesPage
@@ -197,7 +198,7 @@ class ColorPresetRow(Gtk.Box):
         self.append(suffix_box)
 
         if self._step_type_unavailable():
-            warning = Gtk.Image.new_from_icon_name("dialog-warning-symbolic")
+            warning = get_icon("warning-symbolic")
             warning.set_tooltip_text(
                 _("This step type is not currently available.")
             )
@@ -230,6 +231,7 @@ class ColorPresetRow(Gtk.Box):
         rgba = _hex_to_rgba(color)
         swatch = Gtk.DrawingArea(width_request=24, height_request=24)
         swatch.set_valign(Gtk.Align.CENTER)
+        swatch.add_css_class("sc-swatch")
 
         def on_draw(widget, cr, width, height):
             cr.set_source_rgb(rgba.red, rgba.green, rgba.blue)

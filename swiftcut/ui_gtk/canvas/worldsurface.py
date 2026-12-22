@@ -3,7 +3,7 @@ import math
 import time
 
 import cairo
-from gi.repository import Gdk, GLib, Gtk
+from gi.repository import Gdk, GLib, Gsk, Gtk
 from raygeo.geo import Matrix
 
 from ..shared.keyboard import is_primary_modifier
@@ -26,6 +26,14 @@ TRACKPAD_ZOOM_SENSITIVITY = 0.1
 # and stops once both axes are below the threshold (in px/frame).
 INERTIA_DECAY = 0.92
 INERTIA_STOP_THRESHOLD_PX_PER_FRAME = 0.5
+
+# A shape smaller than this on screen is a speck; revealed, it fills
+# this much of the view, with room around it to see where it is.
+_SPECK_PX = 100
+_REVEALED_FRACTION = 1 / 3
+
+# How much of the text colour the grid lines keep.
+_GRID_ALPHA = 0.18
 
 
 def _decay_pan_velocity(
@@ -169,6 +177,12 @@ class WorldSurface(Canvas):
         self._camera_animator = CameraAnimator(self._camera)
         self._animation_tick_id: int | None = None
 
+        # The axis labels at the canvas's edge, over tiles: what they
+        # were drawn for and their node, and the redraw that shows them.
+        self._pinned_labels: tuple[tuple, Gsk.RenderNode | None] | None = None
+        self._pinned_labels_id: int | None = None
+        self._pinned_labels_due: tuple | None = None
+
         # Trackpad-flick pan inertia state.
         self.pan_inertia_enabled: bool = True
         self._pan_velocity_x: float = 0.0
@@ -227,13 +241,14 @@ class WorldSurface(Canvas):
             (fg_rgba.red, fg_rgba.green, fg_rgba.blue, fg_rgba.alpha)
         )
 
-        # Set the separator color for the grid lines
+        # Set the separator color for the grid lines: enough to count
+        # by, and behind any cut line.
         self._axis_renderer.set_grid_color(
             (
                 fg_rgba.red,
                 fg_rgba.green,
                 fg_rgba.blue,
-                fg_rgba.alpha * 0.3,
+                fg_rgba.alpha * _GRID_ALPHA,
             )
         )
 
@@ -430,20 +445,65 @@ class WorldSurface(Canvas):
         if self.haptic_hook is not None:
             self.haptic_hook("generic")
 
-    def reveal_world_point(self, x_mm: float, y_mm: float) -> bool:
+    def reveal_world_box(
+        self,
+        x0: float,
+        y0: float,
+        x1: float,
+        y1: float,
+        covered_right: float = 0,
+    ) -> bool:
         """
-        Eases the view back to the whole bed if the world point is not
-        inside the widget, as the view stands now (its size, pan and
-        zoom as of this call, so a window just resized to or from full
-        screen counts). Returns True if the view had to move.
+        Eases the view to a box of the world that is hard to find as the
+        view stands now (its size, pan and zoom as of this call, so a
+        window just resized to or from full screen counts): some of it
+        out of view, its middle under a panel, or the whole of it a
+        speck. A box too big to zoom in on brings the whole bed back,
+        unless a panel would cover it there. ``covered_right`` is the
+        width in px that panels cover. Returns True if the view had to
+        move.
         """
-        width, height = self.get_width(), self.get_height()
+        width, height = self.get_width() - covered_right, self.get_height()
         if width <= 0 or height <= 0:
             return False
-        px, py = self.view_transform.transform_point((x_mm, y_mm))
-        if 0 <= px <= width and 0 <= py <= height:
+        middle = ((x0 + x1) / 2, (y0 + y1) / 2)
+        left, bottom = self.view_transform.transform_point((x0, y0))
+        right, top = self.view_transform.transform_point((x1, y1))
+        in_view = (
+            left >= 0
+            and right <= self.get_width()
+            and (left + right) / 2 <= width
+            and top >= 0
+            and bottom <= height
+        )
+        if in_view and max(right - left, bottom - top) >= _SPECK_PX:
             return False
-        self.zoom_to_fit()
+
+        self._update_zoom_bounds()
+        content_x, content_y, content_w, content_h = (
+            self._axis_renderer.get_content_layout(self.get_width(), height)
+        )
+        # Pixels per mm at zoom 1, as _rebuild_view_transform has them.
+        base_x = content_w / self.width_mm
+        base_y = content_h / self._axis_renderer.get_effective_height()
+        zoom = self._camera.clamped_zoom(
+            _REVEALED_FRACTION
+            * min(
+                width / max((x1 - x0) * base_x, 1e-6),
+                height / max((y1 - y0) * base_y, 1e-6),
+            )
+        )
+        if zoom <= 1.0:
+            if content_x + middle[0] * base_x <= width:
+                self.zoom_to_fit()
+                return True
+            zoom = 1.0
+        self._start_camera_animation(
+            zoom,
+            middle[0] - (width / 2 - content_x) / (zoom * base_x),
+            middle[1]
+            - (content_y + zoom * content_h - height / 2) / (zoom * base_y),
+        )
         return True
 
     def zoom_to_actual_size(self) -> None:
@@ -469,6 +529,17 @@ class WorldSurface(Canvas):
     def _start_camera_animation(
         self, target_zoom: float, target_pan_x: float, target_pan_y: float
     ) -> None:
+        """
+        Eases the camera to a target. With Reduce Motion on (GTK reads
+        it as gtk-enable-animations) the view is there at once.
+        """
+        settings = Gtk.Settings.get_default()
+        if settings and not settings.props.gtk_enable_animations:
+            self._cancel_camera_animation()
+            self._camera.set_zoom(target_zoom)
+            self._camera.set_pan(target_pan_x, target_pan_y)
+            self._view_changed()
+            return
         now_ms = self._now_ms()
         self._camera_animator.start(
             target_zoom, target_pan_x, target_pan_y, now_ms
@@ -826,12 +897,95 @@ class WorldSurface(Canvas):
         self._update_theme_colors()
         super().do_snapshot(snapshot)
 
+    def _label_origin(self) -> tuple[float, float, float]:
+        """Where the axis labels count from (0, 0)."""
+        return (0.0, 0.0, 0.0)
+
+    def _bed_tint(self) -> tuple[float, float, float, float]:
+        """What the bed is painted with, over the canvas's background."""
+        return self.root.background
+
     def draw_frame(self, ctx: cairo.Context, width: int, height: int):
-        # Grid and axes first, in pixel space, then the elements.
+        # Grid and axes first, in pixel space, then the elements, all in
+        # the same cairo node.
         self._axis_renderer.draw_grid_and_labels(
-            ctx, self.view_transform, width, height
+            ctx, self.view_transform, width, height, self._label_origin()
         )
         self.draw_content(ctx)
+        # A tile is moved with the view, and these do not move with it.
+        if not self._drawing_tile:
+            # Units, theme or origin may have changed with this frame.
+            self._pinned_labels = None
+            self._draw_pinned_labels(ctx, "y", width, height)
+            self._draw_pinned_labels(ctx, "x", width, height)
+
+    def _draw_pinned_labels(
+        self, ctx: cairo.Context, axis: str, width: int, height: int
+    ):
+        # Deprecated, but PyGObject has no gtk_widget_lookup_color.
+        found, colour = self.get_style_context().lookup_color("sc_canvas_bg")
+        self._axis_renderer.draw_pinned_labels(
+            ctx,
+            self.view_transform,
+            width,
+            height,
+            axis,
+            (colour.red, colour.green, colour.blue) if found else (1, 1, 1),
+            self._label_origin(),
+            self._bed_tint(),
+        )
+
+    def _snapshot_tiled(
+        self,
+        snapshot: Gtk.Snapshot,
+        key: tuple,
+        width: int,
+        height: int,
+        scale: int,
+    ) -> bool:
+        """
+        The tiles, and over them the labels pinned to the canvas's edge:
+        drawn once for a view that stands still (a shape is dragged) or
+        came to rest, and left out while it moves.
+        """
+        if not super()._snapshot_tiled(snapshot, key, width, height, scale):
+            return False
+        view = self.view_transform.for_cairo()
+        if self._view_moved and view != self._pinned_labels_due:
+            self._schedule_pinned_labels()
+            return True
+        drawn_for = (key, view)
+        if self._pinned_labels is None or self._pinned_labels[0] != drawn_for:
+            strips = Gtk.Snapshot.new()
+            for axis in ("y", "x"):
+                strip = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, None)
+                self._draw_pinned_labels(
+                    cairo.Context(strip), axis, width, height
+                )
+                self._append_ink(strips, strip, width, height)
+            self._pinned_labels = (drawn_for, strips.to_node())
+        node = self._pinned_labels[1]
+        if node is not None:
+            snapshot.append_node(node)
+        return True
+
+    def _schedule_pinned_labels(self):
+        """Has them drawn at rest, unless a whole frame is due then."""
+        self._pinned_labels_due = None
+        if self._pinned_labels_id is not None:
+            GLib.source_remove(self._pinned_labels_id)
+            self._pinned_labels_id = None
+        if self._view_settle_id is None:
+            self._pinned_labels_id = GLib.timeout_add(
+                self.VIEW_SETTLE_MS, self._on_pinned_labels_due
+            )
+
+    def _on_pinned_labels_due(self) -> bool:
+        self._pinned_labels_id = None
+        # For this view only: it may move on before the next frame.
+        self._pinned_labels_due = self.view_transform.for_cairo()
+        self.queue_view_draw()
+        return GLib.SOURCE_REMOVE
 
     def on_key_pressed(
         self,

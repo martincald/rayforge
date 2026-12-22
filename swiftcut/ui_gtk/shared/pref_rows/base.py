@@ -68,6 +68,7 @@ class SpinRow(Adw.ActionRow):
         digits: int = 0,
         numeric: bool = False,
         value: float | None = None,
+        unit: str | None = None,
         debounce_ms: int = 0,
     ):
         super().__init__(title=title, activatable=False)
@@ -121,11 +122,23 @@ class SpinRow(Adw.ActionRow):
         # with the icon buttons in the rows around it.
         self._suffix = suffix_box(self._spin_button)
         self.add_suffix(self._suffix)
+        self._unit_label: Gtk.Label | None = None
+        if unit:
+            self.unit_label.set_label(unit)
 
         self.value_changed = _StrongSignal()
         self._destroy_handler_id = self.connect("destroy", self._on_destroy)
 
         ensure_spinrow_min_width(self)
+
+    @property
+    def unit_label(self) -> Gtk.Label:
+        """The unit after the field; empty for a row without a unit."""
+        if self._unit_label is None:
+            self._unit_label = Gtk.Label(valign=Gtk.Align.CENTER, xalign=0)
+            self._unit_label.add_css_class("sc-caption")
+            self._suffix.append(self._unit_label)
+        return self._unit_label
 
     def attach_numeric_entry(self) -> NumericEntry:
         """
@@ -263,3 +276,14 @@ class SpinRow(Adw.ActionRow):
             GLib.source_remove(self._debounce_timer_id)
             self._debounce_timer_id = None
         self._destroy_handler_id = None
+
+
+def unit_column(*rows: SpinRow) -> Gtk.SizeGroup:
+    """
+    One column for the rows' units ("mm/s" and "%", or none), so their
+    fields end at one edge. The caller keeps the group.
+    """
+    column = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
+    for row in rows:
+        column.add_widget(row.unit_label)
+    return column

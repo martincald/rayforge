@@ -10,6 +10,7 @@ docstring rather than "fixing" it.
 from unittest.mock import MagicMock
 
 import pytest
+from gi.repository import Gtk
 from raygeo.geo import Matrix
 
 pytestmark = pytest.mark.ui
@@ -381,3 +382,121 @@ class TestViewScaleAgreement:
 
         assert view_scale[0] == pytest.approx(matrix_scale[0])
         assert view_scale[1] == pytest.approx(matrix_scale[1])
+
+
+class TestRevealWorldBox:
+    """What was just imported can be found without zooming to it."""
+
+    #: The factory's surface is 800x600 px over a 200x150 mm bed.
+    WIDTH, HEIGHT = 800, 600
+
+    def _on_screen(self, s, x0, y0, x1, y1):
+        ax, ay = s.view_transform.transform_point((x0, y0))
+        bx, by = s.view_transform.transform_point((x1, y1))
+        return min(ax, bx), min(ay, by), max(ax, bx), max(ay, by)
+
+    def test_a_speck_is_brought_up_to_a_third_of_the_view(
+        self, world_surface_factory, finish_animation
+    ):
+        s = world_surface_factory()
+        box = (120.0, 40.0, 126.0, 43.0)
+
+        assert s.reveal_world_box(*box)
+        finish_animation(s)
+
+        left, top, right, bottom = self._on_screen(s, *box)
+        assert right - left == pytest.approx(self.WIDTH / 3, rel=0.02)
+        assert (left + right) / 2 == pytest.approx(self.WIDTH / 2, abs=1)
+        assert (top + bottom) / 2 == pytest.approx(self.HEIGHT / 2, abs=1)
+
+    def test_it_lands_beside_a_panel_not_under_it(
+        self, world_surface_factory, finish_animation
+    ):
+        s = world_surface_factory()
+        box = (120.0, 40.0, 126.0, 43.0)
+
+        assert s.reveal_world_box(*box, covered_right=300)
+        finish_animation(s)
+
+        left, _top, right, _bottom = self._on_screen(s, *box)
+        assert (left + right) / 2 == pytest.approx(250, abs=1)
+        assert right < self.WIDTH - 300
+
+    def test_a_shape_under_a_panel_comes_out_from_it(
+        self, world_surface_factory, finish_animation
+    ):
+        for box in ((150.0, 60.0, 180.0, 80.0), (110.0, 5.0, 198.0, 140.0)):
+            s = world_surface_factory()
+            assert min(self._on_screen(s, *box)[2:]) < self.WIDTH
+            covered = 420
+
+            assert not s.reveal_world_box(*box)
+            assert s.reveal_world_box(*box, covered_right=covered)
+            finish_animation(s)
+
+            left, top, right, bottom = self._on_screen(s, *box)
+            assert left >= 0
+            assert top >= 0
+            assert right <= self.WIDTH - covered
+            assert bottom <= self.HEIGHT
+
+    def test_a_shape_partly_under_a_panel_moves_nothing(
+        self, world_surface_factory
+    ):
+        s = world_surface_factory()
+
+        assert not s.reveal_world_box(20, 40, 170, 90, covered_right=300)
+
+    def test_a_shape_easy_to_see_moves_nothing(self, world_surface_factory):
+        s = world_surface_factory()
+
+        assert not s.reveal_world_box(50, 40, 130, 90)
+        assert s.zoom_level == 1.0
+
+    def test_a_shape_that_overflows_a_zoomed_view_is_fitted(
+        self, world_surface_factory, finish_animation
+    ):
+        s = world_surface_factory()
+        box = (90.0, 65.0, 110.0, 85.0)
+        s.set_zoom(20.0)
+        s.set_pan(95.0, -68.0)
+        left, top, right, bottom = self._on_screen(s, *box)
+        assert left < 0 or top < 0 or right > 800 or bottom > 600
+
+        assert s.reveal_world_box(*box)
+        finish_animation(s)
+
+        left, top, right, bottom = self._on_screen(s, *box)
+        assert left >= 0
+        assert top >= 0
+        assert right <= self.WIDTH
+        assert bottom <= self.HEIGHT
+
+    def test_a_big_shape_out_of_view_brings_the_bed_back(
+        self, world_surface_factory, finish_animation
+    ):
+        s = world_surface_factory()
+        s.set_zoom(8.0)
+        s.set_pan(0.0, 0.0)
+
+        assert s.reveal_world_box(60, 20, 195, 60)
+        finish_animation(s)
+
+        assert s.zoom_level == pytest.approx(1.0)
+        assert (s.pan_x_mm, s.pan_y_mm) == pytest.approx((0.0, 0.0))
+
+
+def test_reduce_motion_takes_the_view_there_at_once(world_surface_factory):
+    settings = Gtk.Settings.get_default()
+    before = settings.props.gtk_enable_animations
+    s = world_surface_factory()
+    s.set_zoom(8.0)
+    settings.props.gtk_enable_animations = False
+    try:
+        s.zoom_to_fit()
+
+        assert s.zoom_level == pytest.approx(1.0)
+        assert s._animation_tick_id is None
+        assert not s._camera_animator.is_running
+    finally:
+        settings.props.gtk_enable_animations = before

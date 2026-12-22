@@ -9,13 +9,13 @@ from ..layout import COMPACT_SPACE_CONTROL, COMPACT_SPACE_GROUP
 logger = logging.getLogger(__name__)
 
 _ICON_MAP = {
-    ".svg": "file-svg-generic-symbolic",
-    ".png": "file-png-generic-symbolic",
-    ".jpg": "file-jpg-generic-symbolic",
-    ".jpeg": "file-jpg-generic-symbolic",
-    ".dxf": "file-dxf-generic-symbolic",
-    ".pdf": "file-pdf-generic-symbolic",
-    ".rd": "file-rd-generic-symbolic",
+    ".svg": "file-svg-symbolic",
+    ".png": "file-png-symbolic",
+    ".jpg": "file-jpg-symbolic",
+    ".jpeg": "file-jpg-symbolic",
+    ".dxf": "file-dxf-symbolic",
+    ".pdf": "file-pdf-symbolic",
+    ".rd": "file-rd-symbolic",
 }
 
 

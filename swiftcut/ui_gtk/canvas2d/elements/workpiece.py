@@ -1640,13 +1640,17 @@ class WorkPieceElement(CanvasElement):
                 self._paint_composite(ctx)
 
     def _paint_composite(self, ctx: cairo.Context):
-        """Paints the ops composite, in the local 1x1 Y-UP space."""
+        """
+        Paints the ops composite, in the local 1x1 Y-UP space. By the
+        size it was made for: resized since, it covers the shape as it
+        did, until the pipeline has a new one.
+        """
         comp_surf = self._composited_surface
         comp_bbox = self._composited_bbox_mm
         if comp_surf is None or comp_bbox is None:
             return
 
-        world_w, world_h = self.data.size
+        world_w, world_h = self._composited_wp_size_mm or self.data.size
         if world_w < 1e-9 or world_h < 1e-9:
             return
 

@@ -213,10 +213,9 @@ def test_overlay_text_is_readable_over_any_work(dark, beneath):
     text = _over(_resolve("@sc_fg", tokens), surface)
     caption = _over(_resolve("@sc_fg_dim", tokens), surface)
 
-    # Body text keeps WCAG AAA; a dim caption keeps the 3:1 its opaque
-    # ceiling (3.3:1 on the solid glass colour) leaves room for.
+    # Body text keeps WCAG AAA, a dim caption AA.
     assert _contrast(text, surface) >= 7
-    assert _contrast(caption, surface) >= 3
+    assert _contrast(caption, surface) >= 4.5
 
 
 def test_the_overlay_is_glass_not_an_opaque_panel():

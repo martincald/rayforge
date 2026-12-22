@@ -116,6 +116,24 @@ def test_a_narrow_step_row_wraps_its_controls_not_its_labels(editor):
     window.destroy()
 
 
+@pytest.mark.ui
+def test_a_short_step_name_never_breaks_inside_a_word(editor):
+    from gi.repository import Gtk
+
+    box = _step_box(editor)
+    box.step.name = "Cut"
+    box.on_step_changed(box.step)
+    box.mode_tag.set_visible(True)
+    window = Gtk.Window(child=box)
+    narrowest = box.measure(Gtk.Orientation.HORIZONTAL, -1)[0]
+    widest = box.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
+
+    for width in range(narrowest, widest + 1, 4):
+        _allocate(box, width)
+        assert box.title_label.get_layout().get_line_count() == 1, width
+    window.destroy()
+
+
 def _assert_scrolls_in_its_card(scroller, content, header, panel):
     from gi.repository import Gtk
 
@@ -184,6 +202,22 @@ def test_the_properties_panel_scrolls_its_rows_inside_its_card(
 
 
 @pytest.mark.ui
+def test_the_row_left_for_the_preview_box_fits_it():
+    from gi.repository import Gtk
+
+    from swiftcut.ui_gtk.shared.time_estimate_overlay import (
+        TimeEstimateOverlay,
+    )
+
+    box = TimeEstimateOverlay()
+    box.set_estimated_time(90)
+    box.preview_bar.controls.set_visible(True)
+
+    _minimum, natural, *_ = box.measure(Gtk.Orientation.VERTICAL, -1)
+    # GTK counts a widget's margins into its measure.
+    assert natural <= layout.PREVIEW_ROW
+
+
 def test_the_sidebar_takes_the_canvas_and_caps_each_panel(monkeypatch):
     from gi.repository import Gdk, GLib
 
@@ -209,7 +243,9 @@ def test_the_sidebar_takes_the_canvas_and_caps_each_panel(monkeypatch):
 
     assert placed is True
     assert (allocation.x, allocation.y) == (0, 0)
-    assert (allocation.width, allocation.height) == (1100, 800)
+    assert allocation.width == 1100
+    # Down to the Preview box, which it would otherwise lie over.
+    assert allocation.height == 800 - layout.PREVIEW_ROW
     # The panels are resized after layout, not inside it.
     window.workflowview.set_max_height.assert_not_called()
     assert len(scheduled) == 1

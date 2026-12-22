@@ -5,7 +5,7 @@ from gi.repository import Adw, Gtk
 
 from ...machine.models.machine import Machine
 from ...machine.models.zone import Zone, ZoneShape
-from ..layout import SPACE_CONTROL, SPACE_GROUP
+from ..layout import SPACE_CONTROL, SPACE_GROUP, icon_button
 from ..shared.pref_rows.length_spin_row import LengthSpinRow
 from ..shared.preferences_group import PreferencesGroupWithButton
 from ..shared.preferences_page import TrackedPreferencesPage
@@ -54,11 +54,10 @@ class ZoneRow(Gtk.Box):
         self.enabled_switch.connect("notify::active", self._on_enabled)
         self.append(self.enabled_switch)
 
-        remove_button = Gtk.Button(
-            icon_name="edit-delete-symbolic",
-            valign=Gtk.Align.CENTER,
-            css_classes=["flat", "destructive-action"],
+        remove_button = icon_button(
+            "delete-symbolic", _("Remove this no-go zone")
         )
+        remove_button.add_css_class("destructive-action")
         remove_button.connect("clicked", self._on_remove)
         self.append(remove_button)
 
@@ -185,7 +184,7 @@ class NogoZonesPage(TrackedPreferencesPage):
     def __init__(self, machine: Machine, **kwargs):
         super().__init__(
             title=_("No-Go Zones"),
-            icon_name="action-unavailable-symbolic",
+            icon_name="block-symbolic",
             **kwargs,
         )
         self.machine = machine

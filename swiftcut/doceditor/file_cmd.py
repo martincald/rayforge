@@ -37,6 +37,7 @@ from ..core.layer_name import ENGRAVE, STEP_TYPES
 from ..core.source_asset import SourceAsset
 from ..core.step_registry import step_registry
 from ..core.undo import ChangePropertyCommand, ListItemCommand
+from ..core.undo.list_cmd import ReorderListCommand
 from ..core.vectorization_spec import (
     LayerImportMode,
     PassthroughSpec,
@@ -611,6 +612,25 @@ class FileCmd:
 
         return pairs
 
+    def _blank_first_layer(self) -> Layer | None:
+        """
+        The empty layer a new document starts with, with or without the
+        window's default step, while nothing was done to it or anything
+        else: an import that brings layers of its own takes its place.
+        """
+        layers = self._editor.doc.layers
+        if (
+            len(layers) != 1
+            or self._editor.file_path is not None
+            or not self._editor.is_saved
+            or self._editor.history_manager.can_undo()
+        ):
+            return None
+        (layer,) = layers
+        if layer.material or self._get_positionable_content([layer]):
+            return None
+        return layer
+
     def _commit_items_to_document(
         self,
         items: list[DocItem],
@@ -674,6 +694,11 @@ class FileCmd:
         content = self._get_positionable_content(
             [item for _owner, item in pairs]
         )
+        blank = self._blank_first_layer()
+        if any(owner is blank for owner, _item in pairs) or not any(
+            isinstance(item, Layer) for _owner, item in pairs
+        ):
+            blank = None
 
         with self._editor.history_manager.transaction(cmd_name) as t:
             for owner, item in pairs:
@@ -694,6 +719,15 @@ class FileCmd:
                     self._add_operation_step(item, operations[item.uid], t)
             if prepared.interior_layer is not None:
                 self._add_engrave_step(prepared.interior_layer)
+            if blank is not None:
+                t.execute(
+                    ReorderListCommand(
+                        target_obj=doc,
+                        list_property_name="layers",
+                        new_list=[la for la in doc.layers if la is not blank],
+                        setter_method_name="set_layers",
+                    )
+                )
 
         dest_layers = []
         seen = set()

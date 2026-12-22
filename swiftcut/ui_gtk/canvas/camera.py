@@ -65,9 +65,13 @@ class Camera:
             max(self._min_pan_y, min(pan_y_mm, self._max_pan_y)),
         )
 
+    def clamped_zoom(self, zoom: float) -> float:
+        """Returns zoom clamped to the current bounds."""
+        return max(self._min_zoom, min(zoom, self._max_zoom))
+
     def set_zoom(self, zoom: float) -> None:
         """Sets the zoom level, clamped to the current bounds."""
-        self.zoom = max(self._min_zoom, min(zoom, self._max_zoom))
+        self.zoom = self.clamped_zoom(zoom)
 
     def set_pan(self, pan_x_mm: float, pan_y_mm: float) -> None:
         """Sets the pan offset, in mm."""

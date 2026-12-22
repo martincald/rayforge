@@ -53,16 +53,23 @@ are swapped wholesale when the colour scheme changes (§3.4).
 | `sc_hairline` | `rgba(0,0,0,0.10)` | `rgba(255,255,255,0.12)` |
 | `sc_hairline_soft` | `rgba(0,0,0,0.08)` | `rgba(255,255,255,0.10)` |
 | `sc_fg` | `#1D1D1F` | `#F5F5F7` |
-| `sc_fg_dim` | `rgba(60,60,67,0.6)` | `rgba(235,235,245,0.6)` |
+| `sc_fg_dim` | `rgba(60,60,67,0.8)` | `rgba(235,235,245,0.65)` |
+| `sc_fg_disabled` | `rgba(29,29,31,0.55)` | `rgba(245,245,247,0.45)` |
 | `sc_fg_faint` | `rgba(60,60,67,0.5)` | `rgba(235,235,245,0.5)` |
 | `sc_accent` | `#2F7BFF` | `#2F7BFF` |
 | `sc_accent_text` | `#0B3BD1` | `#7CBEFF` |
-| `sc_accent_soft` | `rgba(47,123,255,0.14)` | `rgba(47,123,255,0.28)` |
+| `sc_accent_soft` | `rgba(47,123,255,0.14)` | `rgba(47,123,255,0.2)` |
+| `sc_accent_edge` | `alpha(@sc_accent, 0.6)` | `alpha(@sc_accent, 0.6)` |
 | `sc_accent_ghost` | `rgba(47,123,255,0.12)` | `rgba(47,123,255,0.12)` |
 | `sc_fill_subtle` | `rgba(0,0,0,0.03)` | `rgba(255,255,255,0.035)` |
 | `sc_shadow` | `rgba(4,34,122,0.10)` | `rgba(0,0,0,0.40)` |
-| `sc_ok` | `#34C759` | `#34C759` |
-| `sc_danger` | `#FF3B30` | `#FF3B30` |
+| `sc_accent_fill` | `#256DEE` | `#256DEE` |
+| `sc_danger` | `#D92D20` | `#D92D20` |
+| `sc_danger_text` | `#D70015` | `#FF6961` |
+| `sc_ok_text` | `#1B7A33` | `#34C759` |
+| `sc_warn_text` | `#905400` | `#FFC252` |
+| `sc_info_text` | `#0B6E75` | `#5AC8D8` |
+| `sc_more` | `rgba(0,0,0,0.16)` | `rgba(0,0,0,0.35)` |
 | `sc_layer_magenta` | `#D63AD6` | `#D63AD6` |
 | `sc_overlay_solid` | `#F6F6F8` | `#2C2C2E` |
 | `sc_overlay_bg` | `alpha(@sc_overlay_solid, 0.92)` | same |
@@ -111,7 +118,7 @@ Only sizes are set, from the deck's scale (deck px → GTK `pt`-free
 | Window base | 13px | inherit (no rule) |
 | Title (semibold) | 13px / 600 | `.sc-title` |
 | Row title | 13px | inherit |
-| Row subtitle, dim caption | 11px | `.caption` (existing) |
+| Row subtitle, dim caption | 12px | `.caption` (existing) |
 | Panel body, wcs rows | 11.5px | `.sc-panel` |
 | Position readout, mono | 11.5px | `.numeric` (existing) |
 | Jog button caption | 9px | `.sc-jog caption` |
@@ -124,6 +131,36 @@ G-code line counter get.
 No accent lines and no decorative bars anywhere.
 
 ---
+
+### 1.6 Legibility
+
+What a student has to read clears WCAG AA on every surface it is drawn
+on, in both themes. Dimming is an ink, not an `opacity`: libadwaita
+dims a disabled button itself (flat ones to 30%), and a second dim
+multiplies with the first. `tests/ui_gtk/test_legible_tokens.py`
+works the ratios out from the tokens.
+
+Ratios are light / dark, each on its worst surface, rounded down.
+
+| What | Floor | Was | Is |
+| --- | --- | --- | --- |
+| Caption (`sc_fg_dim`) | 4.5:1 | 3.1 / 4.4 | 5.0 / 4.9 |
+| Row subtitle, placeholder (`--dim-opacity`, 55% → 70%) | 4.5:1 | 3.5 / 4.2 | 5.4 / 5.8 |
+| Selected toggle (`sc_accent_text` on `sc_accent_soft`; was plain accent in the dock rail) | 4.5:1 | 2.7 / 3.3 | 5.4 / 4.5 |
+| White on the primary button (`sc_accent_fill`) | 4.5:1 | 3.8 / 3.8 | 4.6 / 4.6 |
+| White on a red button (`sc_danger`) | 4.5:1 | 3.5 / 3.5 | 4.8 / 4.8 |
+| Stop glyph (`sc_danger_text`) | 4.5:1 | 3.1 / 3.8 | 4.8 / 4.8 |
+| Console and G-code text (`sc_ok_text`, `sc_warn_text`, `sc_info_text`), the faintest | 4.5:1 | 1.5 / 4.9 | 4.8 / 6.1 |
+| Disabled control (`sc_fg_disabled`; was two dims on top of each other) | 3:1 | 1.2 / 1.4 | 3.5 / 3.4 |
+| Keyboard focus ring (`sc_accent_text`; was half of it) | 3:1 | 2.4 / 2.5 | 6.3 / 5.5 |
+| Edge of a colour swatch (`sc_fg_disabled`; had none) | 3:1 | none | 3.5 / 3.3 |
+
+One look means "on": the soft accent, `sc_accent_text` and a
+`sc_accent_edge` hairline, on toolbar toggles, the canvas toggles, the
+preview's buttons, the chosen start corner (`.sc-choice`), the open
+dock tab and the open page of a dialog. Solid accent is kept for the one primary action. GTK's CSS
+node for a toggle button is `button`; a `togglebutton` selector never
+matches.
 
 ## 2. Icon map
 
@@ -163,9 +200,9 @@ icons via the CSS `color` property.
 | --- | --- | --- |
 | `-d` (`#1D1D1F`) @ 78% | Resting icon, light theme | `color: @sc_fg` at `opacity: .78` |
 | `-w` (`#FFFFFF`) | Icon on a filled blue/magenta chip | `color: #fff` on `.suggested-action`, active toggle |
-| `-b` (`#2F7BFF`) | Icon in an *active* toggle | `color: @sc_accent` on `:checked` |
-| `-r` (`#FF3B30`) | Stop only | `color: @sc_danger` on `.destructive-action` |
-| `-g` | Disabled / rail | `:disabled` at theme alpha |
+| `-b` (`#2F7BFF`) | Icon in an *active* toggle | `color: @sc_accent_text` on `:checked` |
+| `-r` (`#FF3B30`) | Stop only | `color: @sc_danger_text` on `.destructive-action` |
+| `-g` | Disabled / rail | `color: @sc_fg_disabled` on `:disabled`, never an `opacity` (§1.6) |
 
 ### 2.4 Per-widget map
 
@@ -186,11 +223,11 @@ column records which variant the artboard uses so the CSS matches.
 | Workflow add | `add` | `-d` | `-w` |
 | Step settings / delete | `settings` | `-d` .7 | `-w` .7 |
 | Dock rail (inactive) | `image-x-generic`, `terminal`, `layers`, `laser-on` | `-d` .55 | `-w` .55 |
-| Dock rail (active pip) | `gcode`, `jog` | `-w` on `@sc_accent` | `-w` on `@sc_accent` |
+| Dock rail (active pip) | `gcode`, `jog` | `@sc_accent_text` on `@sc_accent_soft` | `@sc_accent_text` on `@sc_accent_soft` |
 | WCS edit | `edit` | `-d` | `-w` |
 | Current-position corners | `bottom-left`, `center`, `top-right`, `goto-origin` | `-d` | `-w` |
 | **Start corner (unselected)** | `top-left`, `top-right`, `bottom-left`, `bottom-right` | `-d` | `-w` |
-| **Start corner (selected)** | same | `-w` on `@sc_accent` | `-w` on `@sc_accent` |
+| **Start corner (selected)** | same | `@sc_accent_text` on `@sc_accent_soft` | `@sc_accent_text` on `@sc_accent_soft` |
 | Zero axes | `zero-here`, `crosshairs` | `-d` | `-w` |
 | **Jog arrows ×8** | `arrow-{north,north-east,east,south-east,south,south-west,west,north-west}` | `-d` | `-w` |
 | **Jog Home (centre)** | `home` | `-d` .75 | `-w` .75 |
@@ -312,21 +349,15 @@ canvas colour (WCAG 2 relative luminance):
 
 | Alpha | Body text, worst case | Dim caption, worst case |
 | --- | --- | --- |
-| 0.75 (the old canvas toolbar's alpha) | 5.70:1 | 2.58:1 |
-| 0.88 (`@sc_header_bg`) | 8.74:1 | 2.99:1 |
-| 0.90 | 9.34:1 | 3.05:1 |
-| **0.92** | **9.97:1** | **3.11:1** |
-| 1.00 (opaque) | 12.80:1 | 3.34:1 |
+| 0.88 (`@sc_header_bg`) | 8.74:1 | 4.47:1 |
+| **0.92** | **9.97:1** | **4.93:1** |
+| 1.00 (opaque) | 12.80:1 | 5.68:1 |
 
-The worst case is a light panel over a black shape for captions and a
-dark panel over white for body text. The dim caption (`@sc_fg_dim`)
-is 3.34:1 even on the opaque glass colour, so it is the binding
-constraint: 3:1 is crossed near 0.89. At 0.92 body text keeps WCAG
-AAA (7:1) with room, a caption keeps 3.1:1 (it loses under 7% of its
-opaque contrast), and 8% of the work still shows through, enough to
-read the panel as a layer above it.
-`tests/ui_gtk/test_overlay_material.py` re-checks these from the
-tokens.
+The worst case is a dark panel over a white shape for both. At 0.92
+body text keeps WCAG AAA (7:1) with room, a caption keeps AA (4.5:1),
+and 8% of the work still shows through, enough to read the panel as a
+layer above it. `tests/ui_gtk/test_overlay_material.py` re-checks
+these from the tokens.
 
 **Research** (2026-10-08):
 

@@ -13,7 +13,7 @@ from ....doceditor.transform_cmd import TransformCmd
 from ....shared.units.formatter import format_value
 from ...layout import icon_button
 from ...shared.pref_rows.angle_spin_row import AngleSpinRow
-from ...shared.pref_rows.base import SpinRow
+from ...shared.pref_rows.base import SpinRow, unit_column
 from ...shared.pref_rows.length_spin_row import LengthSpinRow
 from .base import PropertyProvider
 
@@ -267,24 +267,19 @@ class TransformPropertyProvider(PropertyProvider):
             lower=-85,
             upper=85,
             digits=2,
+            unit="°",
         )
         self.shear_row.attach_numeric_entry()
         self.shear_row.value_changed.connect(self._on_shear_changed)
 
-        # Their unit, beside the field as a length row's is. The units
-        # share one column, so every field ends at one edge whether the
-        # unit is "mm" or "°".
-        self._unit_column = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
-        for row in (self.x_row, self.y_row, self.width_row, self.height_row):
-            self._unit_column.add_widget(row.unit_label)
-        for row in (self.angle_row, self.shear_row):
-            unit = Gtk.Label(label="°", xalign=0)
-            unit.add_css_class("sc-caption")
-            unit.set_valign(Gtk.Align.CENTER)
-            self._unit_column.add_widget(unit)
-            suffix = row.get_spin_button().get_parent()
-            assert isinstance(suffix, Gtk.Box)
-            suffix.append(unit)
+        self._unit_column = unit_column(
+            self.x_row,
+            self.y_row,
+            self.width_row,
+            self.height_row,
+            self.angle_row,
+            self.shear_row,
+        )
 
         # Reset Buttons
         self.reset_angle_button = self._create_reset_button(

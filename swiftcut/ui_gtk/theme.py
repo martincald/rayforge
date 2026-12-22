@@ -41,11 +41,17 @@ _LIGHT_TOKENS = """
 @define-color sc_hairline rgba(0, 0, 0, 0.10);
 @define-color sc_hairline_soft rgba(0, 0, 0, 0.08);
 @define-color sc_fg #1D1D1F;
-@define-color sc_fg_dim rgba(60, 60, 67, 0.6);
+@define-color sc_fg_dim rgba(60, 60, 67, 0.8);
+@define-color sc_fg_disabled rgba(29, 29, 31, 0.55);
 @define-color sc_accent_text #0B3BD1;
+@define-color sc_danger_text #D70015;
+@define-color sc_ok_text #1B7A33;
+@define-color sc_warn_text #905400;
+@define-color sc_info_text #0B6E75;
 @define-color sc_accent_soft rgba(47, 123, 255, 0.14);
 @define-color sc_fill_subtle rgba(0, 0, 0, 0.03);
 @define-color sc_shadow rgba(4, 34, 122, 0.10);
+@define-color sc_more rgba(0, 0, 0, 0.16);
 @define-color sc_overlay_solid #F6F6F8;
 """
 
@@ -64,11 +70,17 @@ _DARK_TOKENS = """
 @define-color sc_hairline rgba(255, 255, 255, 0.12);
 @define-color sc_hairline_soft rgba(255, 255, 255, 0.10);
 @define-color sc_fg #F5F5F7;
-@define-color sc_fg_dim rgba(235, 235, 245, 0.6);
+@define-color sc_fg_dim rgba(235, 235, 245, 0.65);
+@define-color sc_fg_disabled rgba(245, 245, 247, 0.45);
 @define-color sc_accent_text #7CBEFF;
-@define-color sc_accent_soft rgba(47, 123, 255, 0.28);
+@define-color sc_danger_text #FF6961;
+@define-color sc_ok_text #34C759;
+@define-color sc_warn_text #FFC252;
+@define-color sc_info_text #5AC8D8;
+@define-color sc_accent_soft rgba(47, 123, 255, 0.2);
 @define-color sc_fill_subtle rgba(255, 255, 255, 0.035);
 @define-color sc_shadow rgba(0, 0, 0, 0.40);
+@define-color sc_more rgba(0, 0, 0, 0.35);
 @define-color sc_overlay_solid #2C2C2E;
 """
 
@@ -82,15 +94,17 @@ ACCENT_HEX = "#2F7BFF"
 # left exactly as the document defines it.
 _SHARED_TOKENS = f"""
 @define-color sc_accent {ACCENT_HEX};
-@define-color sc_danger #FF3B30;
-@define-color sc_ok #34C759;
+@define-color sc_accent_edge alpha(@sc_accent, 0.6);
+/* Under white text: white on sc_accent is only 3.9:1. */
+@define-color sc_accent_fill #256DEE;
+@define-color sc_danger #D92D20;
 @define-color sc_spark_top #FFF6DC;
 @define-color sc_spark_bottom #FFE9AB;
 
 /* One material for every floating surface (swift-cut-tokens.md 3.6).
    GTK cannot blur what is behind a widget, so the theme's solid
    glass colour is the material and the alpha only lets the work
-   show through faintly; 0.92 keeps every caption at 3:1 or better
+   show through faintly; 0.92 keeps every caption at 4.5:1 or better
    over a black shape. */
 @define-color sc_overlay_bg alpha(@sc_overlay_solid, 0.92);
 @define-color sc_overlay_border @sc_hairline;
@@ -118,8 +132,12 @@ _SHARED_TOKENS = f"""
 @define-color accent_color @sc_accent_text;
 @define-color destructive_bg_color @sc_danger;
 @define-color destructive_fg_color #FFFFFF;
-@define-color destructive_color @sc_danger;
-@define-color success_color @sc_ok;
+@define-color destructive_color @sc_danger_text;
+@define-color error_color @sc_danger_text;
+@define-color warning_color @sc_warn_text;
+@define-color success_color @sc_ok_text;
+@define-color info_color @sc_info_text;
+@define-color dim_label_color @sc_fg_dim;
 @define-color borders @sc_hairline;
 
 /* The GTK3-era names, which 14 files still colour themselves with -
@@ -136,6 +154,14 @@ _SHARED_TOKENS = f"""
 @define-color theme_base_color @sc_card_bg;
 @define-color theme_selected_bg_color @sc_accent;
 @define-color theme_selected_fg_color #FFFFFF;
+"""
+
+# How far libadwaita fades every row subtitle, placeholder and
+# .dim-label. Its own 55% leaves them at 3.5:1 on a light surface.
+_DIM_OPACITY = """
+:root {
+    --dim-opacity: 70%;
+}
 """
 
 # Rules are scoped to the surfaces the reskin actually covers. A bare
@@ -160,7 +186,6 @@ _RULES = stylesheet("""
    GTK rounds sub-pixel spreads to the device grid, so half a pixel
    is 0 or 1 depending on the monitor. */
 .sc-toolbar > button,
-.sc-toolbar > togglebutton,
 .sc-split > button,
 .sc-split > menubutton > button,
 .sc-jog button {
@@ -191,37 +216,57 @@ _RULES = stylesheet("""
 }
 
 .sc-toolbar > button:hover,
-.sc-toolbar > togglebutton:hover,
 .sc-split > button:hover,
 .sc-split > menubutton > button:hover,
 .sc-jog button:hover {
     background-color: @sc_button_hover;
 }
 
-/* Without the .sc-split arms here, a disabled split button keeps
-   libadwaita's insensitive grey fill while every disabled button
-   beside it fades - which is what made undo, redo, align and tabs
-   read as a different family of button in an empty document. */
-.sc-toolbar > button:disabled,
-.sc-toolbar > togglebutton:disabled,
-.sc-split > button:disabled,
-.sc-split > menubutton > button:disabled,
-.sc-jog button:disabled {
-    opacity: 0.4;
-}
-
-/* Blue is selection, focus and the one primary action. */
-.sc-toolbar > togglebutton:checked,
-.sc-jog togglebutton:checked {
+/* Blue is selection, focus and the one primary action. A toggle that
+   is on, the chosen one of a set, the open dock tab and the open page
+   of a dialog all wear the same three things: the soft accent, the
+   accent text colour and an accent edge, so none of them reads as
+   merely hovered. GTK names a toggle button's node `button` and gives
+   it the .toggle class; there is no `togglebutton` node. */
+.sc-toolbar > button.toggle:checked,
+.sc-choice:checked,
+box.dock-area > box.dock-icon-strip button.active-tab,
+.visibility-overlay button:checked,
+.time-estimate-overlay button.toggle:checked,
+.linked > button.toggle:checked {
     background-color: @sc_accent_soft;
     color: @sc_accent_text;
-    border-color: transparent;
+    box-shadow: inset 0 0 0 $hairline @sc_accent_edge;
+}
+
+/* A toolbar button has a border already: that one turns blue. */
+.sc-toolbar > button.toggle:checked {
+    border-color: @sc_accent_edge;
+    box-shadow: none;
+}
+
+/* Off, a canvas toggle has no fill: libadwaita's grey one looked more
+   pressed than the ones that were on. */
+.visibility-overlay button:not(:checked):not(:hover) {
+    background-color: transparent;
+}
+
+.visibility-overlay button:disabled {
+    background-color: transparent;
+    color: @sc_fg_disabled;
+    box-shadow: none;
+}
+
+/* Colour only, so it can reach every dialog's own primary button. */
+button.suggested-action,
+.tag.active,
+.number-badge:not(.dimmed) {
+    background-color: @sc_accent_fill;
 }
 
 .sc-toolbar > button.suggested-action,
 .sc-jog button.suggested-action {
-    background-color: @sc_accent;
-    border-color: @sc_accent;
+    border-color: @sc_accent_fill;
     color: #FFFFFF;
 }
 
@@ -231,13 +276,54 @@ _RULES = stylesheet("""
 .sc-jog button.destructive-action {
     background-color: @sc_button_bg;
     border-color: @sc_bezel;
-    color: @sc_danger;
+    color: @sc_danger_text;
+}
+
+/* A disabled button keeps its edge and its place, loses its raised
+   fill, and draws its glyph and caption in one ink at 3:1 or better:
+   with no laser connected this is most of the machine panel, and a
+   student has to be able to read what is there. An ink, not an
+   opacity: libadwaita dims a disabled button already (flat ones to
+   30%), and a second dim multiplies with the first. */
+.sc-toolbar > button:disabled,
+.sc-split > button:disabled,
+.sc-split > menubutton > button:disabled,
+.sc-jog button:disabled,
+.sc-jog button.destructive-action:disabled,
+.sc-icon-button:disabled {
+    filter: none;
+    background-color: transparent;
+    color: @sc_fg_disabled;
+}
+
+.sc-split > menubutton:disabled {
+    filter: none;
+}
+
+.sc-toolbar > button.suggested-action:disabled,
+.sc-jog button.suggested-action:disabled {
+    background-color: @sc_accent_soft;
+    border-color: transparent;
+    color: @sc_fg_disabled;
+}
+
+.sc-jog button:disabled label {
+    color: @sc_fg_disabled;
 }
 
 .sc-toolbar > button:focus-visible,
 .sc-jog button:focus-visible {
-    outline: $stroke solid @sc_accent;
+    outline: $stroke solid @sc_accent_text;
     outline-offset: -$hairline;
+}
+
+/* Everywhere else libadwaita places the ring, and at half strength:
+   2.4:1. The same colour at full strength. */
+:focus-visible,
+entry:focus-within:not(.error),
+spinbutton:focus-within:not(.error),
+row.entry:focus-within:not(.error) {
+    outline-color: @sc_accent_text;
 }
 
 /* --- Panels ----------------------------------------------------- */
@@ -256,19 +342,6 @@ _RULES = stylesheet("""
     font-feature-settings: "tnum" 1;
 }
 
-/* The chosen start corner is a selection, so it takes the solid
-   accent and a white glyph. */
-.sc-panel togglebutton:checked {
-    background-color: @sc_accent;
-    color: #FFFFFF;
-}
-
-/* Canvas overlay toggles read as active with the soft accent. */
-.visibility-overlay button:checked {
-    background-color: @sc_accent_soft;
-    color: @sc_accent_text;
-}
-
 /* --- Floating surfaces: one material ----------------------------- */
 /* Everything that floats over the canvas wears .sc-overlay and paints
    nothing itself: the Workflow and Workpiece Properties cards, the
@@ -282,6 +355,37 @@ _RULES = stylesheet("""
 
 .sc-overlay list {
     background-color: transparent;
+}
+
+/* --- More to scroll ---------------------------------------------- */
+/* GTK marks an edge with content beyond it; its own mark is a thin
+   tint nobody sees. */
+.sc-more > undershoot.left {
+    background: linear-gradient(to right, @sc_more, transparent $space_group);
+}
+
+.sc-more > undershoot.right {
+    background: linear-gradient(to left, @sc_more, transparent $space_group);
+}
+
+.sc-more > undershoot.top {
+    background: linear-gradient(to bottom, @sc_more, transparent $space_group);
+}
+
+.sc-more > undershoot.bottom {
+    background: linear-gradient(to top, @sc_more, transparent $space_group);
+}
+
+/* A floating card's own corners. */
+.sc-overlay .sc-more > undershoot.bottom {
+    border-radius: 0 0 $radius_overlay $radius_overlay;
+}
+
+/* --- Colour swatches --------------------------------------------- */
+/* A pale material on a white card, a black one on a dark card: the
+   edge shows the square where its colour does not. */
+.sc-swatch {
+    border: $hairline solid @sc_fg_disabled;
 }
 
 /* --- Cut Scale sheet --------------------------------------------- */
@@ -338,7 +442,6 @@ _LAYOUT = stylesheet("""
    a bare `.sc-overlay button` rule would crush the 3D playback speed
    button ("1x") into a square. */
 .sc-toolbar > button,
-.sc-toolbar > togglebutton,
 .sc-split > button,
 .sc-rail button,
 .sc-icon-button {
@@ -406,8 +509,8 @@ _LAYOUT = stylesheet("""
     border-spacing: $compact_space_control;
 }
 
-/* A spin field in the dock is one size whatever it holds. The - and
-   + shrink to their glyph so the value keeps the room. */
+/* A spin field in the dock is one size whatever it holds, and its -
+   and + are as big a target as any other button. */
 .sc-compact-spin {
     min-width: 0;
     min-height: $spin_height;
@@ -419,7 +522,7 @@ _LAYOUT = stylesheet("""
 }
 
 .sc-compact-spin > button {
-    min-width: $icon_glyph;
+    min-width: $control_size;
     min-height: 0;
     padding: 0;
 }
@@ -452,20 +555,36 @@ list.boxed-list,
     font-size: $caption_font;
     color: @sc_fg_dim;
 }
+
+/* A disabled row fades its title and its control. The line under the
+   title often says why it is off, so it stays readable, and the unit
+   beside the control takes the disabled ink. */
+row > box.header > box.title > .subtitle:disabled {
+    filter: none;
+}
+
+.sc-caption:disabled {
+    filter: none;
+    color: @sc_fg_disabled;
+}
 """)
 
 _provider: Gtk.CssProvider | None = None
 
 
-def _css_for(dark: bool) -> str:
+def _css_for(dark: bool, high_contrast: bool = False) -> str:
     tokens = _DARK_TOKENS if dark else _LIGHT_TOKENS
-    return tokens + _SHARED_TOKENS + _RULES + _LAYOUT
+    # With Increase Contrast on, libadwaita dims less than this.
+    dim = "" if high_contrast else _DIM_OPACITY
+    return tokens + _SHARED_TOKENS + dim + _RULES + _LAYOUT
 
 
 def _reload(style_manager: Adw.StyleManager, *args) -> None:
     if _provider is None:
         return
-    _provider.load_from_string(_css_for(style_manager.get_dark()))
+    _provider.load_from_string(
+        _css_for(style_manager.get_dark(), style_manager.get_high_contrast())
+    )
 
 
 def install() -> None:
@@ -486,10 +605,11 @@ def install() -> None:
 
     style_manager = Adw.StyleManager.get_default()
     _provider = Gtk.CssProvider()
-    _provider.load_from_string(_css_for(style_manager.get_dark()))
+    _reload(style_manager)
     Gtk.StyleContext.add_provider_for_display(
         display,
         _provider,
         Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
     )
     style_manager.connect("notify::dark", _reload)
+    style_manager.connect("notify::high-contrast", _reload)

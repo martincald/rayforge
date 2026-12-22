@@ -24,10 +24,11 @@ class MaterialPicker(Gtk.DropDown):
         self.editor = editor
         self.layer = layer
         self.choices: list[tuple[str, float] | None] = []
-        self.set_tooltip_text(_("Material"))
 
-        # Labels ellipsize, so a long material name never widens the
-        # layer card.
+        # The list keeps the dropdown's own rows, which show a name
+        # whole. The field's label ellipsizes, so a long material name
+        # never widens the layer card; its tooltip has the name.
+        self.set_list_factory(self.get_factory())
         factory = Gtk.SignalListItemFactory()
         factory.connect("setup", self._on_factory_setup)
         factory.connect("bind", self._on_factory_bind)
@@ -68,6 +69,9 @@ class MaterialPicker(Gtk.DropDown):
             self.set_selected(choices.index(material))
         finally:
             self.handler_unblock(self._selected_handler)
+        self.set_tooltip_text(
+            _("Material: {name}").format(name=self._label(material))
+        )
 
     def _label(self, choice: tuple[str, float] | None) -> str:
         if choice is None:

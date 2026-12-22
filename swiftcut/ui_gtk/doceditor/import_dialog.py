@@ -781,6 +781,8 @@ class ImportDialog(Adw.Dialog):
         area = Gtk.DrawingArea()
         area.set_content_width(18)
         area.set_content_height(18)
+        area.set_valign(Gtk.Align.CENTER)
+        area.add_css_class("sc-swatch")
         area.set_draw_func(self._draw_color_swatch, rgb)
         return area
 
@@ -818,6 +820,10 @@ class ImportDialog(Adw.Dialog):
         expander = Adw.ExpanderRow(title=_("Select Layers"), expanded=True)
         self.layers_group.add(expander)
         self._layers_expander = expander
+        # One width for the operations, whatever each one's name.
+        self._operation_column = Gtk.SizeGroup(
+            mode=Gtk.SizeGroupMode.HORIZONTAL
+        )
 
         for layer_info in layer_infos:
             row = Adw.ActionRow(title=layer_info.name)
@@ -837,6 +843,7 @@ class ImportDialog(Adw.Dialog):
             elif not is_empty:
                 dropdown = self._make_operation_dropdown(layer_info.name)
                 row.add_suffix(dropdown)
+                self._operation_column.add_widget(dropdown)
                 self._operation_rows[layer_info.id] = (
                     row,
                     dropdown,

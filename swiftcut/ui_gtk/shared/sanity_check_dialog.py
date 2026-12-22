@@ -8,6 +8,7 @@ from ...machine.sanity.result import (
     IssueSeverity,
     SanityReport,
 )
+from ..icons import get_icon
 from ..layout import SPACE_CONTROL, SPACE_GROUP, SPACE_TIGHT
 
 
@@ -117,7 +118,7 @@ class SanityCheckDialog(Adw.MessageDialog):
         row.set_margin_bottom(SPACE_TIGHT)
 
         icon_name = self._get_icon_name(issue.severity)
-        icon = Gtk.Image.new_from_icon_name(icon_name)
+        icon = get_icon(icon_name)
         icon.set_pixel_size(16)
         icon.set_valign(Gtk.Align.START)
         row.append(icon)
@@ -140,7 +141,6 @@ class SanityCheckDialog(Adw.MessageDialog):
                 wrap=True,
             )
             sub.add_css_class("sc-caption")
-            sub.add_css_class("dim-label")
             desc.append(sub)
 
         row.append(desc)
@@ -149,8 +149,8 @@ class SanityCheckDialog(Adw.MessageDialog):
     @staticmethod
     def _get_icon_name(severity: IssueSeverity) -> str:
         if severity == IssueSeverity.ERROR:
-            return "dialog-error-symbolic"
-        return "dialog-warning-symbolic"
+            return "error-symbolic"
+        return "warning-symbolic"
 
     @staticmethod
     def _format_title(issue) -> str:

@@ -22,6 +22,10 @@ class WorkareaBackgroundElement(CanvasElement):
         )
         self._color = (0.8, 0.8, 0.8, 0.1)
 
+    @property
+    def color(self) -> tuple[float, float, float, float]:
+        return self._color
+
     def set_color(self, r: float, g: float, b: float, a: float = 1.0):
         """Sets the background color."""
         self._color = (r, g, b, a)

@@ -586,6 +586,18 @@ class TestLayerOperations:
     file's layers stay layers.
     """
 
+    def test_every_operation_is_as_wide_as_the_widest(self, open_dialog):
+        """So "Cut" and "No operation" start at one edge."""
+        dialog, _responses = open_dialog(NAMED, SvgImporter)
+
+        rows = dialog._operation_rows.values()
+        assert len({_choices(d)[d.get_selected()] for _r, d, *_ in rows}) > 2
+        widths = {
+            dropdown.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
+            for _row, dropdown, *_ in rows
+        }
+        assert len(widths) == 1
+
     def test_rows_show_what_each_name_gives(self, open_dialog, lab_recipes):
         dialog, responses = open_dialog(NAMED, SvgImporter)
 
@@ -794,8 +806,9 @@ class TestImportedFromTheDialog:
     def test_by_source_is_one_undo_step(self, import_from_dialog):
         """
         The Illustrator file by default: its layers Cut and Engrave as
-        SwiftCut layers, Engrave first, Engrave's groups one piece
-        each, its PNG an image workpiece; everything in one undo step.
+        SwiftCut layers, Engrave first, in the place of the blank Layer
+        1; Engrave's groups one piece each, its PNG an image workpiece;
+        everything in one undo step.
         """
         editor, import_ = import_from_dialog
         doc = editor.doc
@@ -805,7 +818,7 @@ class TestImportedFromTheDialog:
 
         import_(ILLUSTRATOR, SvgImporter)
 
-        new_layers = doc.layers[len(layers) :]
+        new_layers = doc.layers
         assert [layer.name for layer in new_layers] == ["Engrave", "Cut"]
         engrave, cut = new_layers
         (outline,) = cut.all_workpieces

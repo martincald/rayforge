@@ -388,3 +388,79 @@ class TestInteriorLayer:
             ["EngraveStep"],
             ["ContourStep"],
         ]
+
+
+class TestTheBlankFirstLayer:
+    """
+    A new document starts with an empty Layer 1. Layers a file brings
+    take its place, so nothing empty is left active beside them.
+    """
+
+    async def _import_cut(self, doc_editor, task_mgr, tmp_path):
+        path = _one_layer_svg(tmp_path / "cut.svg", "cut")
+        return await _import(doc_editor, task_mgr, path, _spec(["L1"]))
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("default_step", [False, True])
+    async def test_it_makes_way_in_the_imports_undo_step(
+        self,
+        doc_editor,
+        task_mgr,
+        machines,
+        lab_recipes,
+        tmp_path,
+        default_step,
+    ):
+        doc, history = doc_editor.doc, doc_editor.history_manager
+        (blank,) = doc.layers
+        if default_step:
+            # As the main window does for every new document.
+            doc_editor.step.initialize_default_steps()
+            assert blank.workflow.steps
+
+        (cut,) = await self._import_cut(doc_editor, task_mgr, tmp_path)
+        assert doc.layers == [cut]
+        assert doc.active_layer is cut
+
+        history.undo()
+        assert doc.layers == [blank]
+        assert doc.active_layer is blank
+        assert not history.can_undo()
+
+        history.redo()
+        assert doc.layers == [cut]
+        assert doc.active_layer is cut
+
+    @pytest.mark.asyncio
+    async def test_a_second_import_removes_nothing(
+        self, doc_editor, task_mgr, machines, lab_recipes, tmp_path
+    ):
+        (first,) = await self._import_cut(doc_editor, task_mgr, tmp_path)
+        (second,) = await self._import_cut(doc_editor, task_mgr, tmp_path)
+
+        assert set(doc_editor.doc.layers) == {first, second}
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "touch", ["rename", "material", "step", "saved", "recovered"]
+    )
+    async def test_a_layer_someone_touched_stays(
+        self, doc_editor, task_mgr, machines, lab_recipes, tmp_path, touch
+    ):
+        (layer,) = doc_editor.doc.layers
+        if touch == "rename":
+            doc_editor.layer.rename_layer(layer, "Jigs")
+        elif touch == "material":
+            doc_editor.step.apply_material(layer, ("mdf", 3.0))
+        elif touch == "step":
+            doc_editor.step.initialize_default_steps()
+            (step,) = layer.workflow.steps
+            doc_editor.step.rename_step(step, "Slow cut")
+        elif touch == "recovered":
+            doc_editor.mark_as_unsaved()
+        else:
+            doc_editor.set_file_path(tmp_path / "mine.ryp")
+
+        await self._import_cut(doc_editor, task_mgr, tmp_path)
+
+        assert layer in doc_editor.doc.layers

@@ -1,9 +1,9 @@
 from collections.abc import Callable
 from gettext import gettext as _
 
-from gi.repository import Adw, Gtk
+from gi.repository import Adw
 
-from ..shared.pref_rows.base import SpinRow
+from ..shared.pref_rows.base import SpinRow, unit_column
 from ..shared.pref_rows.speed_spin_row import SpeedSpinRow
 
 # A scale cut is a marking pass, not a job: it defaults slow enough to
@@ -56,13 +56,10 @@ class CutScaleDialog(Adw.MessageDialog):
             lower=1,
             upper=100,
             value=default_power_percent,
+            unit="%",
         )
-        # The unit, as Speed shows mm/s.
-        percent = Gtk.Label(label="%", valign=Gtk.Align.CENTER, xalign=0)
-        percent.add_css_class("sc-caption")
-        self.power_unit_label = percent
-        self.power_row.add_suffix(percent)
         group.add(self.power_row)
+        self._unit_column = unit_column(self.speed_row, self.power_row)
 
         self.set_extra_child(group)
         self.connect("response", self._on_response)

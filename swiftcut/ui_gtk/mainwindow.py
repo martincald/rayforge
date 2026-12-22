@@ -7,7 +7,7 @@ from functools import partial
 from gettext import gettext as _
 from pathlib import Path
 
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 from raygeo.ops.axis import Axis
 
 from .. import __version__, const
@@ -74,6 +74,7 @@ from .haptics import haptics
 from .layout import (
     OVERLAY_PANEL_HEIGHT_FRACTION,
     OVERLAY_PANEL_WIDTH,
+    PREVIEW_ROW,
     SPACE_CONTROL,
     SPACE_GROUP,
     stylesheet,
@@ -208,19 +209,15 @@ class MainWindow(Adw.ApplicationWindow):
         self._old_doc = None  # Track previous document for signal reconnection
         self._getting_started: GettingStartedWindow | None = None
 
-        # The ToastOverlay will wrap the main content box
-        self.toast_overlay = Adw.ToastOverlay()
-        self.set_content(self.toast_overlay)
         # Track active toasts so they can be cleared programmatically
         self._active_toasts: list[Adw.Toast] = []
 
-        # The main content box sits in the tour's overlay, inside the
-        # ToastOverlay: a guided tour dims the whole box but its
-        # target, and toasts stay above the dim.
+        # The main content box sits in the tour's overlay: a guided
+        # tour dims the whole box but its target.
         vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.tour_overlay = Gtk.Overlay()
         self.tour_overlay.set_child(vbox)
-        self.toast_overlay.set_child(self.tour_overlay)
+        self.set_content(self.tour_overlay)
         # The guided tour playing over the window, if one is.
         self.tour: TourRunner | None = None
 
@@ -286,24 +283,10 @@ class MainWindow(Adw.ApplicationWindow):
         self.vertical_paned.set_shrink_start_child(False)
         self.vertical_paned.set_shrink_end_child(False)
 
-        self._status_overlay = Gtk.Overlay()
-        self._status_overlay.set_child(self.vertical_paned)
-
-        self._status_message_label = Gtk.Label(
-            halign=Gtk.Align.END,
-            valign=Gtk.Align.END,
-            margin_end=SPACE_GROUP,
-            margin_bottom=SPACE_CONTROL,
-        )
-        self._status_message_label.add_css_class("status-message-overlay")
-        self._status_message_label.add_css_class("sc-overlay")
-        self._status_message_label.set_visible(False)
-        self._status_overlay.add_overlay(self._status_message_label)
-
         # Under the header bar while the laser's connection is retried.
         self.reconnect_banner = ReconnectBanner()
         vbox.append(self.reconnect_banner.banner)
-        vbox.append(self._status_overlay)
+        vbox.append(self.vertical_paned)
 
         # Create a stack for switching between main view and addon pages
         self.main_stack = Gtk.Stack()
@@ -311,7 +294,24 @@ class MainWindow(Adw.ApplicationWindow):
         self.main_stack.set_transition_type(
             Gtk.StackTransitionType.SLIDE_UP_DOWN
         )
-        self.vertical_paned.set_start_child(self.main_stack)
+        # What the app is working on, at the bottom of this part too: at
+        # the bottom of the window it lay on the head's position.
+        self._status_message_label = Gtk.Label(
+            halign=Gtk.Align.START,
+            valign=Gtk.Align.END,
+            margin_start=SPACE_GROUP,
+            margin_bottom=SPACE_GROUP,
+            can_target=False,
+            visible=False,
+        )
+        self._status_message_label.add_css_class("status-message-overlay")
+        self._status_message_label.add_css_class("sc-overlay")
+        self._status_overlay = Gtk.Overlay(child=self.main_stack)
+        self._status_overlay.add_overlay(self._status_message_label)
+        # Toasts show at the bottom of this part, over the canvas: over
+        # the whole window they lay on the machine's controls.
+        self.toast_overlay = Adw.ToastOverlay(child=self._status_overlay)
+        self.vertical_paned.set_start_child(self.toast_overlay)
 
         # Create a container for the main UI
         main_ui_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -426,12 +426,11 @@ class MainWindow(Adw.ApplicationWindow):
         self._surface_vis_overlay = VisibilityOverlay(
             show_workpiece=True,
             show_tabs=True,
+            show_side_panel=True,
             shortcuts=SHORTCUTS,
         )
-        # Clear of the right pane: its width and its margins.
-        self._surface_vis_overlay.set_margin_end(
-            OVERLAY_PANEL_WIDTH + 2 * SPACE_GROUP
-        )
+        # Level with the workflow card, and off the top ruler's numbers.
+        self._surface_vis_overlay.set_margin_top(2 * SPACE_CONTROL)
         self.surface_overlay.add_overlay(self._surface_vis_overlay)
         self._time_estimate_overlay = TimeEstimateOverlay()
         self.surface_overlay.add_overlay(self._time_estimate_overlay)
@@ -478,7 +477,12 @@ class MainWindow(Adw.ApplicationWindow):
         self._right_pane.set_halign(Gtk.Align.END)
         self._right_pane.set_valign(Gtk.Align.START)
         self._right_pane.set_propagate_natural_height(True)
+        self._right_pane.set_visible(get_context().config.right_panel_visible)
         self._canvas_overlay.add_overlay(self._right_pane)
+        self._right_pane.connect(
+            "notify::visible", self._keep_toggles_clear_of_right_pane
+        )
+        self._keep_toggles_clear_of_right_pane()
         # The last height cap given to the floating panels.
         self._panel_height_cap: int | None = None
         self._canvas_overlay.connect(
@@ -527,12 +531,12 @@ class MainWindow(Adw.ApplicationWindow):
         right_pane_box.append(self.item_revealer)
 
         # Below this width the sidebar would cover most of the canvas,
-        # so it collapses. The overlay it kept clear of moves back to
-        # the edge, and the View menu can still bring the sidebar back.
+        # so it collapses. The panel button in the canvas's toggles, and
+        # the View menu, can still bring it back.
+        self._narrow = False
         narrow = Adw.Breakpoint.new(
             Adw.BreakpointCondition.parse(f"max-width: {_NARROW_WIDTH}px")
         )
-        narrow.add_setter(self._surface_vis_overlay, "margin-end", SPACE_GROUP)
         narrow.connect("apply", self._on_narrow_changed, True)
         narrow.connect("unapply", self._on_narrow_changed, False)
         self._canvas_bin.add_breakpoint(narrow)
@@ -642,6 +646,13 @@ class MainWindow(Adw.ApplicationWindow):
         )
         self.progress_bar.add_controller(gesture)
         vbox.append(self.progress_bar)
+        # The text of the work shows and hides with its bar.
+        self.progress_bar.bind_property(
+            "opacity",
+            self._status_message_label,
+            "opacity",
+            GObject.BindingFlags.SYNC_CREATE,
+        )
 
         self.doc_editor.pipeline.job_time_updated.connect(
             self._on_job_time_updated
@@ -836,8 +847,8 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_items_imported(self, sender, *, items, individual: bool):
         """
         Shapes imported individually are selected (a hidden layer's
-        shapes cannot be). An import that lands outside the view, which
-        is zoomed in or resized, brings the whole bed back into view.
+        shapes cannot be). An import that does not fit the view as it
+        stands, or is a speck on the bed, is brought into view.
         """
         if individual:
             self.surface.select_items(items)
@@ -847,7 +858,14 @@ class MainWindow(Adw.ApplicationWindow):
             y0 = min(b[1] for b in boxes)
             x1 = max(b[0] + b[2] for b in boxes)
             y1 = max(b[1] + b[3] for b in boxes)
-            self.surface.reveal_world_point((x0 + x1) / 2, (y0 + y1) / 2)
+            panel = self._right_pane
+            self.surface.reveal_world_box(
+                x0,
+                y0,
+                x1,
+                y1,
+                covered_right=panel.get_width() if panel.get_mapped() else 0,
+            )
 
     def _on_start_corner_hovered(self, sender, *, hovered: bool):
         self.surface.set_start_corner_hovered(hovered)
@@ -2079,11 +2097,19 @@ class MainWindow(Adw.ApplicationWindow):
         Only the view changes: widening again shows the sidebar if,
         and only if, the user had it shown.
         """
+        self._narrow = narrow
         visible = not narrow and get_context().config.right_panel_visible
         self._right_pane.set_visible(visible)
         action = self.lookup_action("toggle_right_panel")
         if isinstance(action, Gio.SimpleAction):
             action.set_state(GLib.Variant.new_boolean(visible))
+
+    def _keep_toggles_clear_of_right_pane(self, *_args):
+        """The canvas toggles stand beside the right pane, or at the edge."""
+        beside = OVERLAY_PANEL_WIDTH + SPACE_GROUP
+        self._surface_vis_overlay.set_margin_end(
+            SPACE_GROUP + (beside if self._right_pane.get_visible() else 0)
+        )
 
     def _on_canvas_overlay_child_position(
         self, overlay: Gtk.Overlay, child: Gtk.Widget, allocation
@@ -2091,8 +2117,9 @@ class MainWindow(Adw.ApplicationWindow):
         """
         Cap each floating panel at a share of the canvas height.
 
-        The sidebar gets the whole canvas, and its own alignment places
-        it at the top right at its natural size inside that. Each panel
+        The sidebar gets the canvas down to the Preview box's row, and
+        its own alignment places it at the top right at its natural size
+        inside that. Each panel
         in it is capped at the share and scrolls inside its own card
         past it; the sidebar scrolls only when the two capped panels
         together still overrun the canvas. Every other overlay keeps
@@ -2103,7 +2130,9 @@ class MainWindow(Adw.ApplicationWindow):
         allocation.x = 0
         allocation.y = 0
         allocation.width = overlay.get_width()
-        allocation.height = overlay.get_height()
+        allocation.height = max(
+            overlay.get_height() - PREVIEW_ROW, overlay.get_height() // 2
+        )
         cap = round(overlay.get_height() * OVERLAY_PANEL_HEIGHT_FRACTION)
         if cap != self._panel_height_cap:
             self._panel_height_cap = cap
@@ -2119,10 +2148,15 @@ class MainWindow(Adw.ApplicationWindow):
     def on_toggle_right_panel_state_change(
         self, action: Gio.SimpleAction, value: GLib.Variant
     ):
+        """
+        Shows or hides the sidebar. On a narrow window, which hides it
+        by itself, that is for now and not the user's preference.
+        """
         is_visible = value.get_boolean()
         action.set_state(value)
         self._right_pane.set_visible(is_visible)
-        get_context().config.set_right_panel_visible(is_visible)
+        if not self._narrow:
+            get_context().config.set_right_panel_visible(is_visible)
 
     def _on_dialog_notification(self, sender, message: str = ""):
         """Shows a toast when requested by a child dialog."""

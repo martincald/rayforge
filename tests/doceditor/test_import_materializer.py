@@ -102,13 +102,12 @@ class TestBySource:
         the O with its hole) are one piece each; the placed PNG is an
         image workpiece.
         """
-        layers_before = len(doc_editor.doc.layers)
-
         added = await _import(
             doc_editor, task_mgr, ILLUSTRATOR, _illustrator_spec(), BY_SOURCE
         )
 
-        new_layers = doc_editor.doc.layers[layers_before:]
+        # They take the place of the new document's blank Layer 1.
+        new_layers = doc_editor.doc.layers
         assert [layer.name for layer in new_layers] == ["Engrave", "Cut"]
         engrave, cut = new_layers
         (outline,) = cut.all_workpieces

@@ -198,8 +198,55 @@ class AxisRenderer:
     ):
         """
         Draws the grid, axes, and labels onto the Cairo context using the
-        provided world-to-view transform and widget dimensions.
+        provided world-to-view transform and widget dimensions. Labels
+        not wholly in view are left to draw_pinned_labels.
         """
+        self._draw(ctx, view_transform, widget_w, widget_h, origin_offset_mm)
+
+    def draw_pinned_labels(
+        self,
+        ctx: cairo.Context,
+        view_transform: Matrix,
+        widget_w: int,
+        widget_h: int,
+        axis: str,
+        background: tuple[float, float, float],
+        origin_offset_mm: "Point3D" = (0.0, 0.0, 0.0),
+        bed_tint: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0),
+    ):
+        """
+        Draws an axis's ("x" or "y") labels at the canvas's own edge,
+        if zoomed in so far that the bed's edge, where they stand, is
+        not wholly in view; nothing otherwise. The size must be the
+        canvas's. "y" goes first: the row of X labels is on top.
+
+        Each stands on a plate that looks like the empty canvas there:
+        the background colour, with the tint of the bed where the bed
+        is. The label may be on a shape, and the plate covers what is in
+        view of the label at the bed.
+        """
+        self._draw(
+            ctx,
+            view_transform,
+            widget_w,
+            widget_h,
+            origin_offset_mm,
+            axis,
+            background,
+            bed_tint,
+        )
+
+    def _draw(
+        self,
+        ctx: cairo.Context,
+        view_transform: Matrix,
+        widget_w: int,
+        widget_h: int,
+        origin_offset_mm: "Point3D",
+        pinned: str | None = None,
+        background: tuple[float, float, float] = (1.0, 1.0, 1.0),
+        bed_tint: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0),
+    ):
         if not self.show_grid and not self.show_axis:
             return
 
@@ -230,7 +277,7 @@ class AxisRenderer:
         )
 
         # Draw Grid
-        if self.show_grid:
+        if self.show_grid and pinned is None:
             self._draw_grid(
                 ctx,
                 view_transform,
@@ -245,7 +292,15 @@ class AxisRenderer:
         # Draw Axes and Labels
         if self.show_axis:
             self._draw_axis_and_labels(
-                ctx, view_transform, adaptive_grid_size_mm, origin_offset_mm
+                ctx,
+                view_transform,
+                adaptive_grid_size_mm,
+                origin_offset_mm,
+                (visible_min_x, visible_max_x, visible_min_y, visible_max_y),
+                (widget_w, widget_h),
+                pinned,
+                background,
+                bed_tint,
             )
 
         ctx.restore()
@@ -315,8 +370,19 @@ class AxisRenderer:
         view_transform: Matrix,
         grid_size_mm: float,
         origin_offset_mm: "Point3D",
+        visible_mm: tuple[float, float, float, float],
+        size_px: tuple[float, float],
+        pinned: str | None = None,
+        background: tuple[float, float, float] = (1.0, 1.0, 1.0),
+        bed_tint: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0),
     ):
-        """Internal helper to draw the main XY axes and text labels."""
+        """
+        Internal helper to draw the main XY axes and the text labels at
+        the bed's edge; or, with pinned set, only that axis's labels that
+        are not wholly in view there, at the canvas's own edge.
+        """
+        visible_min_x, visible_max_x, visible_min_y, visible_max_y = visible_mm
+        width_px, height_px = size_px
         # Calculate precision needed to display fractional grid sizes,
         # expressed in the user's preferred length unit.
         grid_step_units = grid_size_mm / self.grid_unit_factor
@@ -385,23 +451,48 @@ class AxisRenderer:
         y_start_px = view_transform.transform_point(y_axis_start_mm)
         y_end_px = view_transform.transform_point(y_axis_end_mm)
 
-        ctx.move_to(x_start_px[0], x_start_px[1])
-        ctx.line_to(x_end_px[0], x_end_px[1])
-        ctx.stroke()
-        ctx.move_to(y_start_px[0], y_start_px[1])
-        ctx.line_to(y_end_px[0], y_end_px[1])
-        ctx.stroke()
+        bed = (0.0, 0.0, 0.0, 0.0)  # for the plates of pinned labels
+        if pinned is None:
+            ctx.move_to(x_start_px[0], x_start_px[1])
+            ctx.line_to(x_end_px[0], x_end_px[1])
+            ctx.stroke()
+            ctx.move_to(y_start_px[0], y_start_px[1])
+            ctx.line_to(y_end_px[0], y_end_px[1])
+            ctx.stroke()
+        else:
+            bed = (
+                x_start_px[0],
+                y_start_px[1],
+                x_end_px[0] - x_start_px[0],
+                y_end_px[1] - y_start_px[1],
+            )
 
         # --- Draw Labels ---
         corner_x_label_value = None
+        digit_h = ctx.text_extents("8").height
+        axis_y_px = x_start_px[1]
+        x_label_y = axis_y_px + (-4 if self.y_axis_down else digit_h + 4)
+        x_row_y = min(max(x_label_y, digit_h), height_px)
+        if pinned == "x":
+            draw_x_labels = x_row_y != x_label_y
+            x_label_y = x_row_y
+        else:
+            draw_x_labels = (
+                pinned is None and 0 < x_label_y < height_px + digit_h
+            )
         world_x_for_y_labels = (
             workarea_right if self.x_axis_right else workarea_left
         )
 
         # Draw X Labels
-        # Constrained to workarea width
-        min_delta_x = workarea_left - wcs_world_x
-        max_delta_x = workarea_right - wcs_world_x
+        # Constrained to workarea width, and to the view: a step more, as
+        # half of a label may be in view when its line is not.
+        min_delta_x = (
+            max(workarea_left, visible_min_x - grid_size_mm) - wcs_world_x
+        )
+        max_delta_x = (
+            min(workarea_right, visible_max_x + grid_size_mm) - wcs_world_x
+        )
         k_start_x = math.ceil(min_delta_x / grid_size_mm)
         k_end_x = math.floor(max_delta_x / grid_size_mm)
 
@@ -427,19 +518,33 @@ class AxisRenderer:
             if abs(world_x - world_x_for_y_labels) < 1e-3:
                 corner_x_label_value = label_val
 
-            label = f"{round(label_val, precision):g}"
+            if not draw_x_labels:
+                continue
+
+            label = f"{round(label_val, precision) + 0.0:g}"
             label_pos_px = view_transform.transform_point((world_x, x_axis_y))
             extents = ctx.text_extents(label)
-            y_offset = -4 if self.y_axis_down else extents.height + 4
 
-            ctx.move_to(
-                label_pos_px[0] - extents.width / 2, label_pos_px[1] + y_offset
-            )
+            label_x = label_pos_px[0] - extents.width / 2
+            if pinned is not None:
+                # Cut at the canvas's side, "1200" would read "200".
+                if not 0 <= label_x <= width_px - extents.width:
+                    continue
+                self._draw_plate(
+                    ctx, label_x, x_label_y, extents, background, bed, bed_tint
+                )
+            elif not -extents.width < label_x < width_px:
+                continue
+            ctx.move_to(label_x, x_label_y)
             ctx.show_text(label)
 
         # Draw Y Labels
-        min_delta_y = workarea_top - wcs_world_y
-        max_delta_y = workarea_bottom - wcs_world_y
+        min_delta_y = (
+            max(workarea_top, visible_min_y - grid_size_mm) - wcs_world_y
+        )
+        max_delta_y = (
+            min(workarea_bottom, visible_max_y + grid_size_mm) - wcs_world_y
+        )
 
         k_start_y = math.ceil(min_delta_y / grid_size_mm)
         k_end_y = math.floor(max_delta_y / grid_size_mm)
@@ -472,7 +577,7 @@ class AxisRenderer:
             ):
                 continue
 
-            label = f"{round(label_val, precision):g}"
+            label = f"{round(label_val, precision) + 0.0:g}"
             extents = ctx.text_extents(label)
 
             label_pos_px = view_transform.transform_point(
@@ -480,11 +585,54 @@ class AxisRenderer:
             )
 
             x_offset = 4 if self.x_axis_right else -extents.width - 4
-            ctx.move_to(
-                label_pos_px[0] + x_offset,
-                label_pos_px[1] + extents.height / 2,
-            )
+            label_x = label_pos_px[0] + x_offset
+            label_y = label_pos_px[1] + extents.height / 2
+            if pinned == "x" or not 0 < label_y < height_px + extents.height:
+                continue
+            in_view = -extents.width < label_x < width_px
+            if pinned == "y":
+                pinned_x = min(max(label_x, 0), width_px - extents.width)
+                # The row of X labels keeps its line to itself.
+                on_x_row = abs(label_y - x_row_y) < 1.5 * digit_h
+                if pinned_x == label_x or (on_x_row and not in_view):
+                    continue
+                self._draw_plate(
+                    ctx, pinned_x, label_y, extents, background, bed, bed_tint
+                )
+                if on_x_row:
+                    continue
+                label_x = pinned_x
+            elif not in_view:
+                continue
+            ctx.move_to(label_x, label_y)
             ctx.show_text(label)
+
+    @staticmethod
+    def _draw_plate(
+        ctx: cairo.Context,
+        x: float,
+        y: float,
+        extents: cairo.TextExtents,
+        background: tuple[float, float, float],
+        bed: tuple[float, float, float, float],
+        bed_tint: tuple[float, float, float, float],
+    ):
+        """
+        Clears the place of a pinned label to what the empty canvas has
+        there: its background, and the bed's tint where the bed is.
+        """
+        # On whole pixels: a soft edge would show as an outline.
+        left, top = math.floor(x - 2), math.floor(y - extents.height - 2)
+        right, bottom = math.ceil(x + extents.width + 2), math.ceil(y + 2)
+        ctx.save()
+        ctx.rectangle(left, top, right - left, bottom - top)
+        ctx.set_source_rgb(*background)
+        ctx.fill_preserve()
+        ctx.clip()
+        ctx.rectangle(*bed)
+        ctx.set_source_rgba(*bed_tint)
+        ctx.fill()
+        ctx.restore()
 
     def get_x_axis_height(self) -> int:
         """Calculates the maximum height of the X-axis labels."""

@@ -254,7 +254,6 @@ class WorkflowRow(Gtk.Box):
         workflow = self._workflow
         if not workflow or not workflow.steps:
             label = Gtk.Label(label=_("No Operations"))
-            label.add_css_class("dim-label")
             label.add_css_class("sc-caption")
             label.set_margin_start(COMPACT_SPACE_CONTROL)
             self.append(label)

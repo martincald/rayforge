@@ -7,6 +7,7 @@ from ...context import get_context
 from ...machine.driver import get_driver_cls
 from ...machine.models.machine import Machine
 from ..shared.pref_rows.acceleration_spin_row import AccelerationSpinRow
+from ..shared.pref_rows.base import unit_column
 from ..shared.pref_rows.speed_spin_row import SpeedSpinRow
 from ..shared.preferences_page import TrackedPreferencesPage
 from ..varset.varsetwidget import VarSetWidget
@@ -138,6 +139,10 @@ class GeneralPreferencesPage(TrackedPreferencesPage):
             self.on_acceleration_changed
         )
         speeds_group.add(self.acceleration_row)
+
+        self._unit_column = unit_column(
+            self.travel_speed_row, self.cut_speed_row, self.acceleration_row
+        )
 
         # Group for Job Start
         start_group = Adw.PreferencesGroup(title=_("Job Start"))

@@ -39,7 +39,7 @@ class LengthChoiceSpinRow(LengthSpinRow):
         # label every other unit row carries would say it twice. It is
         # taken out of the box rather than hidden, so the dropdown is
         # still the spin button's next sibling.
-        self._suffix.remove(self._unit_label)
+        self._suffix.remove(self.unit_label)
         self._suffix.append(self._unit_dropdown)
 
     def _resolve_unit_name(self) -> str | None:

@@ -33,7 +33,7 @@ from .canvas2d.elements.outline import OutlineElement
 from .layout import SPACE_GROUP, SPACE_SECTION
 from .shared.patched_dialog_window import PatchedDialogWindow
 from .shared.pref_rows.angle_spin_row import AngleSpinRow
-from .shared.pref_rows.base import SpinRow
+from .shared.pref_rows.base import SpinRow, unit_column
 from .shared.pref_rows.length_spin_row import LengthSpinRow
 
 if TYPE_CHECKING:
@@ -349,6 +349,12 @@ class GridArrayDialog(_BaseArrayDialog):
             self._row_spacing_row,
         ):
             group.add(r)
+        self._unit_column = unit_column(
+            self._rows_row,
+            self._cols_row,
+            self._col_spacing_row,
+            self._row_spacing_row,
+        )
         box.append(group)
         return box
 
@@ -440,6 +446,7 @@ class PointRotationArrayDialog(_BaseArrayDialog):
         )
         for r in (self._pr_count_row, self._pr_angle_row):
             group.add(r)
+        self._unit_column = unit_column(self._pr_count_row, self._pr_angle_row)
         box.append(group)
         return box
 
@@ -554,6 +561,13 @@ class CircularArrayDialog(_BaseArrayDialog):
             self._c_rotate_row,
         ):
             group.add(r)
+        self._unit_column = unit_column(
+            self._c_count_row,
+            self._c_angle_row,
+            self._c_center_x_row,
+            self._c_center_y_row,
+            self._c_radius_row,
+        )
         box.append(group)
         return box
 

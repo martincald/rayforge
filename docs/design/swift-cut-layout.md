@@ -74,7 +74,8 @@ machine panel, jog grid, scale buttons and position readout.
 | `CONTROL_SIZE` | 32×32 | every icon and short-label button |
 | `ICON_GLYPH` | 16 | every icon glyph |
 | `JOG_CELL` | 40×40 | every button in the jog grid, bezel included |
-| `SPIN_WIDTH` × `SPIN_HEIGHT` | 96×28 | every spin field in the dock, − and + included |
+| `SPIN_WIDTH` × `SPIN_HEIGHT` | 136×30 | every spin field in the dock; its − and + are 32 wide like any other button |
+| `BADGE` | 28×28 | the numbered chip that names a step |
 | `COMPACT_SPACE_CONTROL` | 4 | between sibling controls in the dock |
 | `COMPACT_SPACE_GROUP` | 8 | a dock panel's side padding, between its groups |
 
@@ -155,7 +156,7 @@ a radius.
 | Title | `.sc-title` | 13px, weight 600 |
 | Label | *(inherit)* | 13px, the row title |
 | Dimmed label | `dim-label` | 13px, dimmed — a full-size secondary label |
-| Caption | `.sc-caption` | 11px, `@sc_fg_dim`, **one line** — one step below the body, everywhere |
+| Caption | `.sc-caption` | 12px, `@sc_fg_dim`, **one line** — one step below the body, everywhere |
 | Mono numeric | `.sc-numeric` | tabular figures |
 
 The body is the system font, in the dock as everywhere else: the 11.5px
@@ -165,7 +166,7 @@ gone, so a caption is one step below whatever the body is.
 The audit called `dim-label` and `caption` two vocabularies for one
 role (T1). They are not quite: a *dimmed label* is full-size
 secondary text (an empty-state placeholder, a hint) and a *caption*
-is 11px. The fault was that seven of the ten `caption` uses also
+is 12px. The fault was that seven of the ten `caption` uses also
 carried `dim-label`, which is what made the pair look
 interchangeable — a caption is dim by definition, so `.sc-caption`
 sets the colour and the size together and the pairing is gone.
@@ -196,7 +197,11 @@ with no visible unit anywhere, and a value whose unit is only
 discoverable by hovering is a value an operator will get wrong.
 
 Because every unit-aware row goes through `UnitSpinRow`, this is one
-change serving 110 rows, not 110 edits.
+change serving 110 rows, not 110 edits. A row whose unit never changes
+says it with `SpinRow(unit="%")`, and an `AngleSpinRow` has its "°".
+
+Rows of different units in one group share a `unit_column(...)`, a row
+without a unit included, so every field in the group ends at one edge.
 
 ### 5.4 One placeholder
 
@@ -225,7 +230,7 @@ quantity — but in the same format, and the duplicate
 | Every value: spacing, control sizes, row heights, max widths, radii, strokes, shadows | `swiftcut/ui_gtk/layout.py` (`COMPACT`, constants, `CSS_LENGTHS`) |
 | Icon-button sizing, dock row rhythm, spin fields, radii, type roles | `swiftcut/ui_gtk/theme.py` (`_LAYOUT`, naming roles) |
 | Suffix box, row-action buttons, compact spin field, position formatting | `swiftcut/ui_gtk/layout.py` (helpers) |
-| Unit suffix | `swiftcut/ui_gtk/shared/pref_rows/unit_spin_row.py` |
+| Unit suffix and unit column | `swiftcut/ui_gtk/shared/pref_rows/base.py`, `unit_spin_row.py` |
 
 ### 6.1 The legacy colour names
 

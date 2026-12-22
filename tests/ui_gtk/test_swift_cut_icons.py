@@ -11,10 +11,13 @@ What is worth guarding is that every name the map uses still resolves
 to a file, so a rename cannot quietly fall back to the system theme.
 """
 
+import re
 from importlib.resources import files
+from pathlib import Path
 
 import pytest
 
+import swiftcut.ui_gtk
 from swiftcut.resources import icons as icon_resources
 
 # The 4x4 jog grid, whose geometry the reskin must not disturb.
@@ -123,3 +126,22 @@ def test_go_scale_and_cut_scale_do_not_share_a_glyph():
     cut_at = text.index("self.cut_scale_btn = create_button(")
     assert "frame-symbolic" in text[go_at : go_at + 120]
     assert "laser-on-symbolic" in text[cut_at : cut_at + 120]
+
+
+def test_every_icon_the_ui_names_is_shipped():
+    """
+    A name with no file falls back to the system theme: on a Mac that
+    is whatever the bundle carries, and for the layer rows' file icons
+    it was GTK's "missing image" picture.
+    """
+    shipped = files(icon_resources)
+    missing = {
+        f"{path.name}: {name}"
+        for path in Path(swiftcut.ui_gtk.__file__).parent.rglob("*.py")
+        for name in re.findall(
+            r'"([a-z0-9-]+-symbolic)"', path.read_text(encoding="utf-8")
+        )
+        if not shipped.joinpath(f"{name}.svg").is_file()
+    }
+
+    assert missing == set()

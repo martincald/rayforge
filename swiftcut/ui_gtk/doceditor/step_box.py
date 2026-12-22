@@ -16,6 +16,10 @@ if TYPE_CHECKING:
     from ...doceditor.editor import DocEditor
 
 
+# The longest word of a step's name that the row keeps in one piece.
+_WHOLE_WORD_CHARS = 14
+
+
 class StepBox(Gtk.Box):
     def __init__(
         self,
@@ -115,6 +119,10 @@ class StepBox(Gtk.Box):
 
     def on_step_changed(self, sender, **kwargs):
         self.title_label.set_text(self.step.name)
+        # Only a word too long for the row breaks inside: "Cut" moves
+        # the controls down before it becomes "C-ut".
+        longest = max(map(len, self.step.name.split()), default=0)
+        self.title_label.set_width_chars(min(longest, _WHOLE_WORD_CHARS))
         self.subtitle_label.set_text(self.step.get_summary())
 
         mode = self.step.get_operation_mode_short()
