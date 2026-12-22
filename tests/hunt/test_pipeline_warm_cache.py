@@ -192,11 +192,6 @@ async def test_an_engraving_tone_setting_reaches_the_job(
     ],
     ids=["switch", "threshold"],
 )
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="rescan and its threshold are not in the cache token",
-)
 async def test_rescan_content_reaches_the_cut(bench, key, value, given):
     """Rescan Content: cut what is dark in the picture, not every line."""
     step = add_step(bench.context, bench.layer, "ContourStep")
