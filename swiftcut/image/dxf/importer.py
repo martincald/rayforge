@@ -407,12 +407,15 @@ class DxfImporter(Importer):
 
         return result
 
-    def _layer_name(self, entity, doc) -> str:
+    def _layer_name(self, entity, doc, insert_layer: str | None) -> str:
         """
         The layer an entity is on, as the LAYER table spells it if it
-        holds it: upper and lower case are alike in a DXF.
+        holds it: upper and lower case are alike in a DXF. What a block
+        draws on layer 0 is on insert_layer, the layer of its insert.
         """
         name = entity.dxf.layer
+        if name == "0" and insert_layer is not None:
+            return insert_layer
         if doc.layers.has_entry(name):
             return doc.layers.get(name).dxf.name
         return name
@@ -441,9 +444,10 @@ class DxfImporter(Importer):
         """
         import ezdxf.math
 
-        def walk(entities, transform: ezdxf.math.Matrix44):
+        def walk(entities, transform: ezdxf.math.Matrix44, insert_layer=None):
             for entity in entities:
                 kind = entity.dxftype()
+                layer_name = self._layer_name(entity, doc, insert_layer)
                 if kind == "INSERT":
                     if entity.dxf.name not in doc.blocks:
                         continue
@@ -454,10 +458,12 @@ class DxfImporter(Importer):
                         yield from walk(
                             doc.blocks.get(insert.dxf.name),
                             insert.matrix44() @ transform,
+                            layer_name,
                         )
-                        yield from walk(self._attribs(insert), transform)
+                        yield from walk(
+                            self._attribs(insert), transform, layer_name
+                        )
                     continue
-                layer_name = self._layer_name(entity, doc)
                 # An ATTDEF is a template: its insert holds the text.
                 if layer_name.lower() != "defpoints" and kind != "ATTDEF":
                     yield entity, layer_name, transform

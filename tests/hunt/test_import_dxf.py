@@ -157,7 +157,7 @@ async def test_an_array_of_blocks_is_cut_whole(doc_editor, tmp_path):
     ("in_block", "of_insert"),
     [
         ("0", "0"),
-        ("0", "ENGRAVE"),
+        ("0", "PARTS"),
         ("PARTS", "0"),
         ("PARTS", "CUT"),
     ],
@@ -294,7 +294,6 @@ async def test_the_shape_does_not_depend_on_the_unit(
     assert wrong(found.strokes(), expected) is None
 
 
-@bug("what a block draws on layer 0 stays on layer 0")
 async def test_a_block_on_layer_0_takes_the_layer_of_its_insert(
     doc_editor, tmp_path
 ):

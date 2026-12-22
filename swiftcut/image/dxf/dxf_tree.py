@@ -166,8 +166,10 @@ class _DxfTreeBuilder:
                 root.children.append(layer)
         return root
 
-    def _layer_name(self, entity) -> str:
-        return self.importer._layer_name(entity, self.doc)
+    def _layer_name(self, entity, group: GroupNode | None = None) -> str:
+        return self.importer._layer_name(
+            entity, self.doc, group.source_layer if group else None
+        )
 
     def _fill(self, entities, transform, block_color, layers, outside, group):
         """
@@ -183,14 +185,16 @@ class _DxfTreeBuilder:
             if entity.dxftype() == "INSERT":
                 target = layers.get(self._layer_name(entity), outside)
                 for insert in self.importer._copies(entity):
-                    inserted = self._insert(insert, transform, block_color)
+                    inserted = self._insert(
+                        insert, transform, block_color, group
+                    )
                     if inserted is not None:
                         target.children.append(inserted)
                 continue
-            layer = self._layer_name(entity)
+            layer = self._layer_name(entity, group)
             if layer.lower() == "defpoints":
                 continue
-            color = self._color(entity, block_color)
+            color = self._color(entity, block_color, layer)
             for path in self.importer._entity_paths(entity, transform):
                 raw[layer].append(path)
                 s = path.start
@@ -199,7 +203,9 @@ class _DxfTreeBuilder:
             self.pending.append((group, layer, paths, colors, transform))
         return raw
 
-    def _insert(self, insert, parent, block_color) -> GroupNode | None:
+    def _insert(
+        self, insert, parent, block_color, outer: GroupNode | None
+    ) -> GroupNode | None:
         """
         An insert as a group, its transform composed as the importer
         composes it, its BYBLOCK entities in its color, its attributes
@@ -209,10 +215,11 @@ class _DxfTreeBuilder:
         if name not in self.doc.blocks:
             return None
         transform = insert.matrix44() @ parent
-        color = self._color(insert, block_color)
+        layer = self._layer_name(insert, outer)
+        color = self._color(insert, block_color, layer)
         group = GroupNode(
             name=name,
-            source_layer=self._layer_name(insert),
+            source_layer=layer,
             color=color,
             world_transform=_matrix(transform),
         )
@@ -224,13 +231,13 @@ class _DxfTreeBuilder:
         )
         return group if group.children or raw or texts else None
 
-    def _color(self, entity, block_color: str) -> str | None:
+    def _color(self, entity, block_color: str, layer: str) -> str | None:
         """An entity's color: its own, its layer's, or its block's."""
         if entity.rgb is not None:
             return _hex(entity.rgb)
         aci = entity.dxf.color
         if aci == BYLAYER:
-            return self.layer_colors.get(self._layer_name(entity))
+            return self.layer_colors.get(layer)
         if aci == BYBLOCK:
             return block_color
         return _aci_hex(aci)

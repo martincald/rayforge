@@ -109,7 +109,7 @@ def test_nested_inserts_are_nested_groups():
     assert nested.name == "INNER"
     assert nested.world_transform.transform_point((0, 0)) == (110, 50)
     circle, tick = nested.children
-    assert (circle.source_layer, circle.color) == ("0", "#ff0000")
+    assert (circle.source_layer, circle.color) == ("CUT", "#ff0000")
     assert _rect(circle) == pytest.approx((108, 48, 4, 4))
     assert (tick.source_layer, tick.color) == ("CUT", "#0000ff")
 
@@ -168,6 +168,27 @@ def test_a_layer_the_table_lacks_is_a_layer():
     cut, loose = DxfImporter(_dxf_bytes(doc)).build_tree().layers()
     assert (cut.name, cut.children[0].color) == ("Cut", "#0000ff")
     assert [type(c) for c in loose.children] == [PathNode, GroupNode]
+
+
+def test_what_a_block_draws_on_layer_0_is_on_its_inserts_layer():
+    """
+    PART draws on layer 0. OUTER inserts it on layer 0 and on MARK;
+    OUTER is inserted on CUT, PART itself on ENGRAVE and on layer 0.
+    """
+    doc = ezdxf.new()
+    for name in ("CUT", "ENGRAVE", "MARK"):
+        doc.layers.add(name)
+    doc.blocks.new("PART").add_line((0, 0), (1, 0))
+    outer = doc.blocks.new("OUTER")
+    outer.add_blockref("PART", (0, 0))
+    outer.add_blockref("PART", (0, 5), {"layer": "MARK"})
+    msp = doc.modelspace()
+    msp.add_blockref("OUTER", (0, 0), {"layer": "CUT"})
+    msp.add_blockref("PART", (0, 10), {"layer": "ENGRAVE"})
+
+    assert _layers(doc) == {"CUT", "MARK", "ENGRAVE"}
+    msp.add_blockref("PART", (0, 20))
+    assert _layers(doc) == {"0", "CUT", "MARK", "ENGRAVE"}
 
 
 def test_each_copy_of_a_block_array_is_a_group():
