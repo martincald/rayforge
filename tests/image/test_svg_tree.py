@@ -506,16 +506,11 @@ def test_a_visible_child_of_a_hidden_group_is_imported():
     assert _imported_rects(data) == [(10, 10, 20, 20), (50, 50, 60, 60)]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="raygeo does not apply a symbol's viewBox to its <use> "
-    "(NEEDS-OWNER)",
-)
 def test_a_symbol_instance_fills_the_box_of_its_use():
     """
     Illustrator's symbols: a symbol with a viewBox centred on its
     origin, placed by a <use> of the same size. The SVG shows the
-    square at 50..60; raygeo moves it by the use's x and y only.
+    square at 50..60; raygeo alone moves it by the use's x and y only.
     """
     data = _svg(
         "<defs><symbol id='sym' viewBox='-5 -5 10 10'><rect x='-5' "

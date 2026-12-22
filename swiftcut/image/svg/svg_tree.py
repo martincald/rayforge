@@ -470,8 +470,7 @@ class _SvgTreeBuilder:
     def _use(self, element: ET.Element, ctx: _Context) -> GroupNode | None:
         """
         A <use> as a group: what it references, moved by its x and y
-        (a symbol's own viewBox is not applied, as the importer does
-        not apply it).
+        (plain_svg has put a symbol's viewBox in its transform).
         """
         target = self._referenced(element)
         if target is None or id(target) in self._using:

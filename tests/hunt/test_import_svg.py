@@ -105,8 +105,6 @@ L_SHAPE = ((0, 0), (20, 0), (20, 30), (10, 30), (10, 10), (0, 10))
 """Y down, as in the file."""
 L_PATH = f'<path d="M0 0H20V30H10V10H0Z" {LINE}/>'
 
-nested = bug("x, y and viewBox of a nested <svg> are not applied")
-symbol_box = bug("the viewBox of a <symbol> is not applied")
 css = bug("a transform in a style attribute is not read")
 origin = bug("transform-origin is not read")
 switched = bug("every branch of a <switch> is imported")
@@ -134,22 +132,23 @@ def placed(x, y, scale=1.0):
             f'<symbol id="s">{L_PATH}</symbol><use href="#s" x="50" y="20"/>',
             placed(50, 20),
         ),
-        pytest.param(
-            f'<symbol id="s" viewBox="0 0 40 30">{L_PATH}</symbol>'
-            '<use href="#s" x="50" y="20" width="80" height="60"/>',
+        (
+            (
+                f'<symbol id="s" viewBox="0 0 40 30">{L_PATH}</symbol>'
+                '<use href="#s" x="50" y="20" width="80" height="60"/>'
+            ),
             placed(50, 20, 2),
-            marks=symbol_box,
         ),
-        pytest.param(
+        (
             f'<svg x="50" y="20" width="40" height="40">{L_PATH}</svg>',
             placed(50, 20),
-            marks=nested,
         ),
-        pytest.param(
-            '<svg x="50" y="20" width="40" height="60" viewBox="0 0 20 30">'
-            f"{L_PATH}</svg>",
+        (
+            (
+                '<svg x="50" y="20" width="40" height="60" '
+                f'viewBox="0 0 20 30">{L_PATH}</svg>'
+            ),
             placed(50, 20, 2),
-            marks=nested,
         ),
         pytest.param(
             f'<g style="transform:translate(50px,20px)">{L_PATH}</g>',

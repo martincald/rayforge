@@ -15,7 +15,7 @@ import math
 import re
 from xml.etree import ElementTree as ET
 
-from .svg_tree import _has_stroke, _local, _props, _viewbox
+from .svg_tree import XLINK_HREF, _has_stroke, _local, _props, _viewbox
 from .svgutil import INKSCAPE_NS, PPI, _draws
 
 _LENGTH = re.compile(
@@ -33,6 +33,9 @@ _ALIGN = {"Min": 0.0, "Mid": 0.5, "Max": 1.0}
 
 # A width and a height in user units, None where not known.
 _Area = tuple[float | None, float | None]
+
+# A viewBox: x, y, width and height.
+_Box = tuple[float, float, float, float]
 
 # The elements placed by lengths, and those lengths by what a
 # percentage of them is of: the width of the drawing area or its height
@@ -56,10 +59,11 @@ def plain_svg(data: bytes, ppi: float) -> bytes:
         return data
     if _local(root) != "svg":
         return data
-    writer = _PlainWriter()
+    writer = _PlainWriter(root)
     writer.write_page(root)
     writer.write_layer_ids(root)
     writer.write(root, _drawing_area(root, ppi))
+    writer.write_symbols()
     writer.write_proportions(root, ppi)
     if not writer.changed:
         return data
@@ -97,11 +101,61 @@ def _drawing_area(root: ET.Element, ppi: float) -> _Area:
     )
 
 
+def _fit(
+    element: ET.Element, box: _Box, width: float, height: float
+) -> tuple[float, float, float, float]:
+    """
+    How the element's preserveAspectRatio fits a viewBox into a width
+    and height: the scale across and down, the left and the top edge.
+    """
+    across, down = width / box[2], height / box[3]
+    words = (element.get("preserveAspectRatio") or "xMidYMid").split()
+    if words[:1] == ["none"]:
+        return across, down, 0.0, 0.0
+    scale = (max if words[1:] == ["slice"] else min)(across, down)
+    align = words[0] if words else ""
+    left = (width - box[2] * scale) * _ALIGN.get(align[1:4], 0.5)
+    top = (height - box[3] * scale) * _ALIGN.get(align[5:8], 0.5)
+    return scale, scale, left, top
+
+
+def _viewport(area: _Area, *elements: ET.Element) -> _Area:
+    """The width and height the first of the elements to have one sets."""
+    width, height = (
+        next((e.get(name) for e in elements if e.get(name)), "100%")
+        for name in ("width", "height")
+    )
+    return _user_units(width, area[0]), _user_units(height, area[1])
+
+
+def _box_transform(element: ET.Element, size: _Area) -> str:
+    """
+    The transform from an element's viewBox to a viewport of a size: ""
+    when it changes nothing, or for a size or viewBox not known.
+    """
+    box = _viewbox(element)
+    width, height = size
+    if box is None or min(box[2:]) <= 0 or not width or not height:
+        return ""
+    across, down, left, top = _fit(element, box, width, height)
+    place = across, 0, 0, down, left - box[0] * across, top - box[1] * down
+    if place == (1, 0, 0, 1, 0, 0):
+        return ""
+    return f"matrix({' '.join(map(repr, place))})"
+
+
 class _PlainWriter:
     """Rewrites a parsed SVG in place."""
 
-    def __init__(self):
+    def __init__(self, root: ET.Element):
         self.changed = False
+        self.symbols = {
+            f"#{element.get('id')}": element
+            for element in root.iter()
+            if _local(element) == "symbol" and _viewbox(element) is not None
+        }
+        # Those whose viewBox the <use> elements hold now.
+        self.placed_symbols: list[ET.Element] = []
 
     def write_page(self, root: ET.Element) -> None:
         """
@@ -157,27 +211,24 @@ class _PlainWriter:
         height = _user_units(root.get("height"), ppi=ppi)
         if box is None or not width or not height or min(box[2:]) <= 0:
             return
-        x, y, across, down = box
-        scales = width / across, height / down
-        if abs(scales[1] / scales[0] - 1) <= _ROUNDED:
+        if abs((height / box[3]) / (width / box[2]) - 1) <= _ROUNDED:
             return
-        words = root.get("preserveAspectRatio", "xMidYMid").split()
-        if words[:1] == ["none"]:
-            stretch = scales[1] / scales[0]
+        scale, down_scale, left, top = _fit(root, box, width, height)
+        stretch = down_scale / scale
+        if stretch != 1:
             for child in root:
                 if _draws(child, _local(child)):
                     own = child.get("transform", "")
                     self._set(
                         child, "transform", f"scale(1 {stretch!r}) {own}"
                     )
-            y, down = y * stretch, down * stretch
-        else:
-            align = words[0] if words else "xMidYMid"
-            scale = max(scales) if words[1:] == ["slice"] else min(scales)
-            x -= (width / scale - across) * _ALIGN.get(align[1:4], 0.5)
-            y -= (height / scale - down) * _ALIGN.get(align[5:8], 0.5)
-            across, down = width / scale, height / scale
-        self._set(root, "viewBox", " ".join(map(repr, (x, y, across, down))))
+        box = (
+            box[0] - left / scale,
+            box[1] * stretch - top / scale,
+            width / scale,
+            height / scale,
+        )
+        self._set(root, "viewBox", " ".join(map(repr, box)))
 
     def write_layer_ids(self, root: ET.Element) -> None:
         """
@@ -210,9 +261,60 @@ class _PlainWriter:
         for child in parent:
             if _is_paper(child):
                 continue
-            if _local(child) in _PLACED:
+            tag = _local(child)
+            if tag in _PLACED:
                 self._write_lengths(child, area)
-            self.write(child, area)
+            inner = area
+            if tag == "svg":
+                inner = self._write_nested(child, area)
+            elif tag == "symbol" and (box := _viewbox(child)) is not None:
+                inner = box[2:]
+            elif tag == "use":
+                self._write_symbol_use(child, area)
+            self.write(child, inner)
+
+    def write_symbols(self) -> None:
+        """The symbols without the viewBox that every <use> holds."""
+        for symbol in self.placed_symbols:
+            symbol.attrib.pop("viewBox", None)
+            symbol.set("overflow", "visible")
+
+    def _write_nested(self, element: ET.Element, area: _Area) -> _Area:
+        """
+        A nested <svg> as what raygeo reads, a container with a
+        transform: an <a>, as a <g> could be taken for a layer.
+        Returns the drawing area of what it holds.
+        """
+        size = _viewport(area, element)
+        transform = _box_transform(element, size)
+        x = _user_units(element.get("x"), area[0]) or 0.0
+        y = _user_units(element.get("y"), area[1]) or 0.0
+        box = _viewbox(element)
+        if transform or x or y:
+            self._add_transform(element, f"translate({x!r} {y!r}){transform}")
+            element.tag = element.tag[: -len("svg")] + "a"
+            for name in ("x", "y", "width", "height", "viewBox"):
+                element.attrib.pop(name, None)
+        return size if box is None else box[2:]
+
+    def _write_symbol_use(self, element: ET.Element, area: _Area) -> None:
+        """The viewBox of the symbol a <use> draws, in its transform."""
+        href = element.get("href") or element.get(XLINK_HREF) or ""
+        symbol = self.symbols.get(href.strip())
+        if symbol is None:
+            return
+        transform = _box_transform(symbol, _viewport(area, element, symbol))
+        if transform:
+            x = _user_units(element.get("x")) or 0.0
+            y = _user_units(element.get("y")) or 0.0
+            self._add_transform(element, f"translate({x!r} {y!r}){transform}")
+            for name in ("x", "y", "width", "height"):
+                element.attrib.pop(name, None)
+            self.placed_symbols.append(symbol)
+
+    def _add_transform(self, element: ET.Element, transform: str) -> None:
+        own = element.get("transform", "")
+        self._set(element, "transform", f"{own} {transform}".strip())
 
     def _write_lengths(self, element: ET.Element, area: _Area) -> None:
         width, height = area

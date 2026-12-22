@@ -204,3 +204,80 @@ def test_layers_with_one_id_have_their_own_shapes_and_names(mode):
     assert [layer.source_layer for layer in tree.layers()] == [
         layer.id for layer in layers
     ]
+
+
+BOX = '<rect width="10" height="10"/>'
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        # Of a size a percentage of the page's, 200 x 100, and of its own.
+        (
+            (
+                '<svg x="10%" y="10%" width="50%" height="50%">'
+                '<rect x="50%" width="10%" height="20%"/></svg>'
+            ),
+            [[70, 10, 80, 20]],
+        ),
+        # Without a size: the page's; 20 x 20 units in the middle of it.
+        (f'<svg viewBox="0 0 20 20">{BOX}</svg>', [[50, 0, 100, 50]]),
+        (
+            f'<svg viewBox="5 5 20 20" width="40" height="40">{BOX}</svg>',
+            [[-10, -10, 10, 10]],
+        ),
+        (
+            (
+                '<svg viewBox="0 0 10 10" width="40" height="20" '
+                f'preserveAspectRatio="none">{BOX}</svg>'
+            ),
+            [[0, 0, 40, 20]],
+        ),
+        (
+            (
+                '<svg viewBox="0 0 10 10" width="40" height="20" '
+                f'preserveAspectRatio="xMidYMax slice">{BOX}</svg>'
+            ),
+            [[0, -20, 40, 20]],
+        ),
+        (
+            (
+                '<g transform="translate(100)"><svg x="10" '
+                f'transform="scale(2)"><svg y="5">{BOX}</svg></svg></g>'
+            ),
+            [[120, 10, 140, 30]],
+        ),
+        # What was right stays: an <svg> that moves nothing.
+        (f"<svg>{BOX}</svg>", [[0, 0, 10, 10]]),
+    ],
+)
+def test_a_nested_svg_is_a_viewport(body, expected):
+    assert _paths(_svg(body)) == expected
+
+
+def test_each_use_of_a_symbol_has_its_size():
+    data = _svg(
+        f'<defs><symbol id="s" viewBox="0 0 20 20">{BOX}</symbol></defs>'
+        '<use href="#s" width="20" height="20"/>'
+        '<use href="#s" x="50" width="40" height="40"/>'
+        '<use href="#s" x="10" y="20" width="20" height="20" '
+        'transform="scale(2)"/>'
+        '<use href="#s" x="100"/>'  # 100 % of the page
+    )
+
+    assert _paths(data) == [
+        [0, 0, 10, 10],
+        [50, 0, 70, 20],
+        [20, 40, 40, 60],
+        [150, 0, 200, 50],
+    ]
+
+
+def test_a_nested_svg_is_no_layer():
+    """It is a part of the drawing beside the groups, as it was."""
+    for size in ("", 'x="5"'):
+        importer = SvgImporter(
+            _svg(f'<g id="Cut">{BOX}</g><svg id="part" {size}>{BOX}</svg>')
+        )
+
+        assert importer.scan().layers == []
