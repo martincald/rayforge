@@ -170,6 +170,35 @@ def test_a_layer_the_table_lacks_is_a_layer():
     assert [type(c) for c in loose.children] == [PathNode, GroupNode]
 
 
+def test_each_copy_of_a_block_array_is_a_group():
+    """
+    A 10 x 2 rectangle in 2 rows 20 apart and 3 columns 30 apart, the
+    array turned 90 degrees and mirrored: turned with its grid, which
+    ezdxf's exact extents show too.
+    """
+    doc = ezdxf.new()
+    part = doc.blocks.new("PART")
+    part.add_lwpolyline([(0, 0), (10, 0), (10, 2), (0, 2)], close=True)
+    msp = doc.modelspace()
+    array = msp.add_blockref("PART", (100, 50), {"rotation": 90, "yscale": -1})
+    array.grid(size=(2, 3), spacing=(20, 30))
+    extents = bbox.extents(msp, fast=False)
+    expected = (*extents.extmin.vec2, *extents.extmax.vec2)
+
+    assert _layers(doc) == {"0"}
+    importer = DxfImporter(_dxf_bytes(doc))
+    assert importer.scan().layers[0].feature_count == 6
+    importer.parse()
+    (layer,) = importer.build_tree().layers()
+    assert [type(c) for c in layer.children] == [GroupNode] * 6
+    union = Geometry()
+    for path in layer.paths():
+        union.extend(path.geometry)
+    drawn = importer._geometries_by_layer["0"]
+    assert union.rect() == pytest.approx(expected, abs=1e-6)
+    assert drawn.rect() == pytest.approx(expected, abs=1e-6)
+
+
 def test_a_turned_insert_in_a_turned_insert_lands_where_cad_draws_it():
     """
     INNER (a 10 x 2 rectangle) inserted turned 90 degrees at (20, 0)

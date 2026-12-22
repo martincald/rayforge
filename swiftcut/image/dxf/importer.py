@@ -403,6 +403,14 @@ class DxfImporter(Importer):
             return doc.layers.get(name).dxf.name
         return name
 
+    @staticmethod
+    def _copies(insert) -> Iterable:
+        """
+        An insert as the single inserts it stands for: one with rows
+        and columns places its block once in each cell.
+        """
+        return insert.multi_insert() if insert.mcount > 1 else (insert,)
+
     def _drawn_entities(self, doc) -> Iterator[tuple]:
         """
         Every entity the drawing shows as (entity, layer, transform):
@@ -415,13 +423,15 @@ class DxfImporter(Importer):
             for entity in entities:
                 kind = entity.dxftype()
                 if kind == "INSERT":
+                    if entity.dxf.name not in doc.blocks:
+                        continue
                     # Transform Composition: ezdxf matrices take row
                     # vectors, so the insert's own matrix comes first,
                     # its parent's after.
-                    if entity.dxf.name in doc.blocks:
+                    for insert in self._copies(entity):
                         yield from walk(
-                            doc.blocks.get(entity.dxf.name),
-                            entity.matrix44() @ transform,
+                            doc.blocks.get(insert.dxf.name),
+                            insert.matrix44() @ transform,
                         )
                     continue
                 layer_name = self._layer_name(entity, doc)

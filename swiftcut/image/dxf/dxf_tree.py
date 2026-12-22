@@ -175,22 +175,20 @@ class _DxfTreeBuilder:
     def _fill(self, entities, transform, block_color, layers, outside, group):
         """
         Collects a container's entities: inserts become groups (in
-        their own layer's node, outside any when it has none), the
-        rest paths, for group (None: their layers' nodes), chained
-        later per entity layer.
+        their own layer's node, outside any when it has none; one per
+        copy of an insert with rows and columns), the rest paths, for
+        group (None: their layers' nodes), chained later per entity
+        layer.
         """
         raw: defaultdict[str, list] = defaultdict(list)
         colors: dict[tuple[int, int], str | None] = {}
         for entity in entities:
             if entity.dxftype() == "INSERT":
-                inserted = self._insert(entity, transform, block_color)
-                if inserted is None:
-                    continue
-                target = layers.get(self._layer_name(entity))
-                if target is None:
-                    outside.children.append(inserted)
-                else:
-                    target.children.append(inserted)
+                target = layers.get(self._layer_name(entity), outside)
+                for insert in self.importer._copies(entity):
+                    inserted = self._insert(insert, transform, block_color)
+                    if inserted is not None:
+                        target.children.append(inserted)
                 continue
             layer = self._layer_name(entity)
             if layer.lower() == "defpoints":

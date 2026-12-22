@@ -131,7 +131,6 @@ async def test_a_block_is_cut_where_it_is_inserted(
     assert wrong(found.strokes(), [letter_f(), expected]) is None
 
 
-@bug("only the first copy of an insert with rows and columns is read")
 async def test_an_array_of_blocks_is_cut_whole(doc_editor, tmp_path):
     drawing, space = dxf_drawing()
     add_f(drawing.blocks.new("PART"))
