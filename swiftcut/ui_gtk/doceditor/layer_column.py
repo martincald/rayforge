@@ -117,6 +117,10 @@ css = stylesheet("""
 
 _LAYER_UID_PREFIX = "layer:"
 
+# What a squeezed card still shows of its name, and of "Rotary".
+_NAME_CHARS = 13
+_ROTARY_CHARS = 6
+
 
 class _RowsScroller(Gtk.ScrolledWindow):
     """
@@ -264,22 +268,20 @@ class LayerColumn(Gtk.Box):
         self.name_box.set_halign(Gtk.Align.START)
         self.name_box.set_valign(Gtk.Align.CENTER)
 
-        name_label = Gtk.Label()
+        name_label = Gtk.Label(xalign=0)
         name_label.set_text(self.layer.name)
         name_label.set_halign(Gtk.Align.START)
         name_label.set_valign(Gtk.Align.BASELINE_CENTER)
         name_label.set_ellipsize(Pango.EllipsizeMode.END)
-        # The layers scroller squeezes columns to their minimum before
-        # it scrolls, and an ellipsized label's minimum is "...": keep
-        # a short name readable and scroll on a narrow window instead.
-        name_label.set_width_chars(7)
         self.name_label = name_label
+        self._fit_name()
         self.name_box.append(name_label)
 
         subtitle_label = Gtk.Label()
         subtitle_label.set_halign(Gtk.Align.START)
         subtitle_label.set_valign(Gtk.Align.BASELINE_CENTER)
         subtitle_label.set_ellipsize(Pango.EllipsizeMode.END)
+        subtitle_label.set_width_chars(_ROTARY_CHARS)
         subtitle_label.add_css_class("sc-caption")
         self.subtitle_label = subtitle_label
         self.name_box.append(subtitle_label)
@@ -555,8 +557,15 @@ class LayerColumn(Gtk.Box):
         else:
             self.remove_css_class("active-layer-column")
 
+    def _fit_name(self):
+        # The layers scroller squeezes columns to their minimum before
+        # it scrolls, and an ellipsized label's minimum is "...": keep
+        # the name readable and scroll on a narrow window instead.
+        self.name_label.set_width_chars(min(len(self.layer.name), _NAME_CHARS))
+
     def _update_ui(self):
         self.name_label.set_text(self.layer.name)
+        self._fit_name()
         self._update_icon()
         self._update_subtitle()
         self.visibility_button.set_active(self.layer.visible)
@@ -566,7 +575,13 @@ class LayerColumn(Gtk.Box):
             self.visibility_button.set_child(self.visibility_off_icon)
 
     def _update_subtitle(self):
-        self.subtitle_label.set_text(self.layer.get_subtitle())
+        # Nearly every layer is flat, and squeezed beside the name the
+        # word only ever read "...": the card names the exception, and
+        # the tooltip says both in full.
+        subtitle = self.layer.get_subtitle()
+        self.subtitle_label.set_text(subtitle)
+        self.subtitle_label.set_visible(self.layer.rotary_enabled)
+        self.name_box.set_tooltip_text(f"{self.layer.name} · {subtitle}")
 
     def _connect_signals(self):
         self.layer.updated.connect(self._on_layer_updated)

@@ -51,6 +51,7 @@ _LIGHT_TOKENS = """
 @define-color sc_accent_soft rgba(47, 123, 255, 0.14);
 @define-color sc_fill_subtle rgba(0, 0, 0, 0.03);
 @define-color sc_shadow rgba(4, 34, 122, 0.10);
+@define-color sc_more rgba(0, 0, 0, 0.16);
 @define-color sc_overlay_solid #F6F6F8;
 """
 
@@ -79,6 +80,7 @@ _DARK_TOKENS = """
 @define-color sc_accent_soft rgba(47, 123, 255, 0.2);
 @define-color sc_fill_subtle rgba(255, 255, 255, 0.035);
 @define-color sc_shadow rgba(0, 0, 0, 0.40);
+@define-color sc_more rgba(0, 0, 0, 0.6);
 @define-color sc_overlay_solid #2C2C2E;
 """
 
@@ -337,6 +339,25 @@ button.suggested-action,
 
 .sc-overlay list {
     background-color: transparent;
+}
+
+/* --- More to scroll ---------------------------------------------- */
+/* GTK marks an edge with content beyond it; its own mark is a 4px
+   tint nobody sees. */
+.sc-more > undershoot.left {
+    background: linear-gradient(to right, @sc_more, transparent $space_group);
+}
+
+.sc-more > undershoot.right {
+    background: linear-gradient(to left, @sc_more, transparent $space_group);
+}
+
+.sc-more > undershoot.top {
+    background: linear-gradient(to bottom, @sc_more, transparent $space_group);
+}
+
+.sc-more > undershoot.bottom {
+    background: linear-gradient(to top, @sc_more, transparent $space_group);
 }
 
 /* --- Cut Scale sheet --------------------------------------------- */

@@ -3,7 +3,7 @@ from gettext import gettext as _
 from typing import TYPE_CHECKING
 
 from blinker import Signal
-from gi.repository import Gdk, Gtk
+from gi.repository import Gdk, GLib, Gtk
 
 from ...core.doc import Doc
 from ...core.layer import Layer
@@ -27,6 +27,7 @@ class LayersTab(Gtk.Box):
         self._columns = []
         self._layer_drop_index = -1
         self._pan_offset_x = 0.0
+        self._reveal_id: int | None = None
         self._selected_items = []
         # Whether a move takes the rest of the items' groups along; the
         # window clears it while the canvas edits inside a group.
@@ -41,6 +42,8 @@ class LayersTab(Gtk.Box):
         )
         self.scrolled.set_hexpand(True)
         self.scrolled.set_vexpand(True)
+        # Cards past the edge: a shadow says there is more to scroll.
+        self.scrolled.add_css_class("sc-more")
 
         self.columns_box = Gtk.Box(
             orientation=Gtk.Orientation.HORIZONTAL, spacing=0
@@ -50,6 +53,8 @@ class LayersTab(Gtk.Box):
         self.columns_box.set_margin_bottom(COMPACT_SPACE_CONTROL)
         self.columns_box.set_valign(Gtk.Align.FILL)
         self.scrolled.set_child(self.columns_box)
+        self._pointer = Gtk.EventControllerMotion()
+        self.scrolled.add_controller(self._pointer)
         self.append(self.scrolled)
 
         # Before the layer cards; the layer columns come and go after it.
@@ -110,11 +115,15 @@ class LayersTab(Gtk.Box):
         self.doc.descendant_added.connect(self._on_structure_changed)
         self.doc.descendant_removed.connect(self._on_structure_changed)
         self.doc.updated.connect(self._on_doc_updated)
+        self.doc.active_layer_changed.connect(self._on_active_layer_changed)
 
     def _disconnect_signals(self):
         self.doc.descendant_added.disconnect(self._on_structure_changed)
         self.doc.descendant_removed.disconnect(self._on_structure_changed)
         self.doc.updated.disconnect(self._on_doc_updated)
+        self.doc.active_layer_changed.disconnect(
+            self._on_active_layer_changed
+        )
 
     def do_destroy(self):
         self._disconnect_signals()
@@ -157,6 +166,35 @@ class LayersTab(Gtk.Box):
             col.move_to_layer_requested.connect(self._on_column_move_to_layer)
             self._columns.append(col)
             self.columns_box.append(col)
+        self._reveal_active_column()
+
+    def _on_active_layer_changed(self, sender, **kwargs):
+        # A click on a card must not slide the card away under the
+        # pointer; a layer made active from elsewhere comes into view.
+        if not self._pointer.props.contains_pointer:
+            self._reveal_active_column()
+
+    def _reveal_active_column(self):
+        """Scroll the active layer's card into view, if it is not."""
+        if self._reveal_id is None:
+            self._reveal_id = self.scrolled.add_tick_callback(self._reveal)
+
+    def _reveal(self, widget, frame_clock):
+        for col in self._columns:
+            if col.layer.active:
+                # A card just added has a place only after a layout.
+                placed, card = col.compute_bounds(self.columns_box)
+                if not placed or not card.get_width():
+                    return GLib.SOURCE_CONTINUE
+                # Its margins too, or the shadow would say that more
+                # follows the last card.
+                left = card.get_x()
+                margins = COMPACT_SPACE_GROUP + COMPACT_SPACE_CONTROL
+                self.scrolled.get_hadjustment().clamp_page(
+                    left, left + card.get_width() + margins
+                )
+        self._reveal_id = None
+        return GLib.SOURCE_REMOVE
 
     def _on_column_edit_item(self, sender, **kwargs):
         self.edit_item_requested.send(sender, **kwargs)
