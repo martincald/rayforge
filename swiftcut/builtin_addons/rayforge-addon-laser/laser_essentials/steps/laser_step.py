@@ -269,6 +269,14 @@ class LaserStep(Step):
                 "pulse_width": self.pulse_width,
             }
         )
+        # min_power is never above the power. A Min Power picked at or
+        # above it would look like one that nobody picked.
+        picked = self._min_power
+        if picked is not None and (
+            picked > self.power
+            or (picked == self.power and self._min_power_was_apart)
+        ):
+            result["picked_min_power"] = picked
         return result
 
     @classmethod
@@ -278,6 +286,11 @@ class LaserStep(Step):
         # Documents written before Min Power existed cut at one power,
         # which is min == max.
         step.min_power = data.get("min_power", step.power)
+        # An older version keeps this key and may have changed the powers.
+        picked = data.get("picked_min_power")
+        if picked is not None and min(picked, step.power) == step.min_power:
+            step.min_power = picked
+            step._min_power_was_apart = True
         step.max_power = data.get("max_power", step.max_power)
         step.air_assist = data.get("air_assist", step.air_assist)
         step.tab_power = data.get("tab_power", step.tab_power)
@@ -291,6 +304,7 @@ class LaserStep(Step):
             {
                 "power",
                 "min_power",
+                "picked_min_power",
                 "max_power",
                 "air_assist",
                 "tab_power",

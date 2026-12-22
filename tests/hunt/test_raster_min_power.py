@@ -101,3 +101,42 @@ def test_a_picked_min_power_stays_when_power_passes_it(
     for power in (0.2, 0.8) if way == "down" else (0.1, 0.2, 0.8):
         step.set_power(power)
     assert _powers(doc, machine) == {(20, 80)}
+
+
+@pytest.mark.parametrize("power", [0.2, 0.1], ids=["at it", "below it"])
+@pytest.mark.parametrize("copy", ["reopened", "duplicated"])
+def test_a_picked_min_power_outlives_a_save_at_its_value(
+    machine, context_initializer, copy, power
+):
+    """Saved while Power is at, or below, the picked Min Power: raising
+    Power after reopening finds the pick again, as without a save."""
+    doc, step = _doc(context_initializer)
+    step.set_power(0.8)
+    step.set_min_power(0.2)
+    step.set_power(power)
+    if copy == "reopened":
+        doc = Doc.from_dict(doc.to_dict())
+        (step,) = doc.active_layer.workflow.steps
+    else:
+        twin = step.duplicate()
+        doc.active_layer.workflow.set_steps([twin])
+        step = twin
+    percent = round(power * 100)
+    assert _powers(doc, machine) == {(percent, percent)}
+    step.set_power(0.8)
+    assert _powers(doc, machine) == {(20, 80)}
+
+
+def test_an_older_swiftcut_has_the_last_word_on_min_power(
+    machine, context_initializer
+):
+    """0.4.0 hands on what it does not know. The powers it states win over
+    a pick that no longer fits them."""
+    doc, step = _doc(context_initializer)
+    step.set_power(0.8)
+    step.set_min_power(0.2)
+    step.set_power(0.2)
+    data = doc.to_dict()
+    (saved,) = data["children"][0]["children"][0]["children"]
+    saved.update(power=0.9, min_power=0.9)
+    assert _powers(Doc.from_dict(data), machine) == {(90, 90)}
