@@ -11,8 +11,10 @@ from itertools import pairwise
 from pathlib import Path
 
 import pytest
+from gi.repository import Adw, GLib, Gtk
 
 from swiftcut.ui_gtk import theme
+from swiftcut.ui_gtk.machine.jog_widget import JogWidget
 from tests.ui_gtk.test_overlay_material import (
     _contrast,
     _over,
@@ -100,14 +102,10 @@ def test_no_rule_dims_a_disabled_control_a_second_time():
 
 
 def test_a_disabled_jog_button_takes_the_disabled_ink(ui_context_initializer):
-    from gi.repository import Gtk
-
-    from swiftcut.ui_gtk.machine.jog_widget import JogWidget
-
     theme.install()
     jog = JogWidget()
     window = Gtk.Window(child=jog)
-    dark = theme.Adw.StyleManager.get_default().get_dark()
+    dark = Adw.StyleManager.get_default().get_dark()
     r, g, b, a = _resolve("@sc_fg_disabled", _tokens(dark))
     for button in (jog.east_btn, jog.home_all_btn, jog.stop_btn):
         button.set_sensitive(False)
@@ -116,3 +114,62 @@ def test_a_disabled_jog_button_takes_the_disabled_ink(ui_context_initializer):
         assert found == pytest.approx((r, g, b), abs=1)
         assert color.alpha == pytest.approx(a, abs=0.01)
     window.destroy()
+
+
+def _pump(times=40):
+    context = GLib.MainContext.default()
+    for _ in range(times):
+        context.iteration(False)
+
+
+def _rgba(tokens, name):
+    r, g, b, alpha = _resolve(f"@{name}", tokens)
+    return round(r), round(g), round(b), round(alpha, 2)
+
+
+def _ink(widget):
+    c = widget.get_color()
+    return (
+        round(c.red * 255),
+        round(c.green * 255),
+        round(c.blue * 255),
+        round(c.alpha, 2),
+    )
+
+
+def test_no_rule_names_a_node_gtk_does_not_have():
+    # Seven rules waited for a `togglebutton` node. A toggle button's
+    # node is `button`, so the pressed looks never showed.
+    assert Gtk.ToggleButton().get_css_name() == "button"
+    assert "togglebutton" not in re.sub(
+        r"/\*.*?\*/", "", theme._css_for(False), flags=re.DOTALL
+    )
+
+
+@BOTH_THEMES
+def test_a_selected_control_stands_out(dark):
+    tokens = _tokens(dark)
+    for name, surface in _surfaces(tokens).items():
+        fill = _over(_resolve("@sc_accent_soft", tokens), surface)
+        ink = _over(_resolve("@sc_accent_text", tokens), fill)
+
+        assert _contrast(ink, fill) >= 4.5, name
+
+
+@pytest.mark.parametrize("host", ("sc-toolbar", "visibility-overlay"))
+def test_a_live_toggle_wears_the_selected_look(ui_context_initializer, host):
+    theme.install()
+    box = Gtk.Box()
+    box.add_css_class(host)
+    on, off = Gtk.ToggleButton(active=True), Gtk.ToggleButton()
+    box.append(on)
+    box.append(off)
+    window = Gtk.Window(child=box)
+    window.present()
+    _pump()
+    tokens = _tokens(Adw.StyleManager.get_default().get_dark())
+    try:
+        assert _ink(on) == _rgba(tokens, "sc_accent_text")
+        assert _ink(off) != _ink(on)
+    finally:
+        window.destroy()

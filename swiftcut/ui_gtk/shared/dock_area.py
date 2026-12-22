@@ -20,11 +20,6 @@ box.dock-area > box.dock-icon-strip button:hover {
     background: alpha(@theme_fg_color, 0.1);
 }
 
-box.dock-area > box.dock-icon-strip button.active-tab {
-    background: alpha(@theme_selected_bg_color, 0.2);
-    color: @theme_selected_bg_color;
-}
-
 box.dock-area > box.dock-icon-strip button.drag-highlight-top {
     border-top: $stroke_wide solid @theme_selected_bg_color;
     border-top-left-radius: 0;

@@ -517,6 +517,7 @@ class BottomPanel(Gtk.Box):
         corner_buttons = []
         for corner, icon_name, tooltip in _START_CORNER_BUTTONS:
             button = icon_button(icon_name, tooltip, toggle=True)
+            button.add_css_class("sc-choice")
             button.connect("toggled", self._on_start_corner_toggled, corner)
             corner_buttons.append(button)
             self._start_corner_buttons[corner] = button

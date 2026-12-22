@@ -58,7 +58,8 @@ are swapped wholesale when the colour scheme changes (§3.4).
 | `sc_fg_faint` | `rgba(60,60,67,0.5)` | `rgba(235,235,245,0.5)` |
 | `sc_accent` | `#2F7BFF` | `#2F7BFF` |
 | `sc_accent_text` | `#0B3BD1` | `#7CBEFF` |
-| `sc_accent_soft` | `rgba(47,123,255,0.14)` | `rgba(47,123,255,0.28)` |
+| `sc_accent_soft` | `rgba(47,123,255,0.14)` | `rgba(47,123,255,0.2)` |
+| `sc_accent_edge` | `alpha(@sc_accent, 0.6)` | `alpha(@sc_accent, 0.6)` |
 | `sc_accent_ghost` | `rgba(47,123,255,0.12)` | `rgba(47,123,255,0.12)` |
 | `sc_fill_subtle` | `rgba(0,0,0,0.03)` | `rgba(255,255,255,0.035)` |
 | `sc_shadow` | `rgba(4,34,122,0.10)` | `rgba(0,0,0,0.40)` |
@@ -138,7 +139,15 @@ works the ratios out from the tokens.
 | --- | --- | --- | --- |
 | Caption (`sc_fg_dim`) | 4.5:1 | 3.1:1 / 4.5:1 | 5.1:1 / 4.9:1 |
 | Row subtitle, placeholder (`--dim-opacity`, 55% → 70%) | 4.5:1 | 3.5:1 / 4.5:1 | 5.5:1 / 6.2:1 |
+| Selected toggle (`sc_accent_text` on `sc_accent_soft`) | 4.5:1 | 3.4:1 on the dark rail | 5.5:1 / 4.6:1 |
 | Disabled control (`sc_fg_disabled`) | 3:1 | 1.2:1 / 1.4:1 | 3.5:1 / 3.4:1 |
+
+One look means "on": the soft accent, `sc_accent_text` and a
+`sc_accent_edge` hairline, on toolbar toggles, the canvas toggles, the
+preview's buttons, the chosen start corner (`.sc-choice`) and the open
+dock tab. Solid accent is kept for the one primary action. GTK's CSS
+node for a toggle button is `button`; a `togglebutton` selector never
+matches.
 
 ## 2. Icon map
 
@@ -178,7 +187,7 @@ icons via the CSS `color` property.
 | --- | --- | --- |
 | `-d` (`#1D1D1F`) @ 78% | Resting icon, light theme | `color: @sc_fg` at `opacity: .78` |
 | `-w` (`#FFFFFF`) | Icon on a filled blue/magenta chip | `color: #fff` on `.suggested-action`, active toggle |
-| `-b` (`#2F7BFF`) | Icon in an *active* toggle | `color: @sc_accent` on `:checked` |
+| `-b` (`#2F7BFF`) | Icon in an *active* toggle | `color: @sc_accent_text` on `:checked` |
 | `-r` (`#FF3B30`) | Stop only | `color: @sc_danger` on `.destructive-action` |
 | `-g` | Disabled / rail | `color: @sc_fg_disabled` on `:disabled`, never an `opacity` (§1.6) |
 
@@ -201,11 +210,11 @@ column records which variant the artboard uses so the CSS matches.
 | Workflow add | `add` | `-d` | `-w` |
 | Step settings / delete | `settings` | `-d` .7 | `-w` .7 |
 | Dock rail (inactive) | `image-x-generic`, `terminal`, `layers`, `laser-on` | `-d` .55 | `-w` .55 |
-| Dock rail (active pip) | `gcode`, `jog` | `-w` on `@sc_accent` | `-w` on `@sc_accent` |
+| Dock rail (active pip) | `gcode`, `jog` | `@sc_accent_text` on `@sc_accent_soft` | `@sc_accent_text` on `@sc_accent_soft` |
 | WCS edit | `edit` | `-d` | `-w` |
 | Current-position corners | `bottom-left`, `center`, `top-right`, `goto-origin` | `-d` | `-w` |
 | **Start corner (unselected)** | `top-left`, `top-right`, `bottom-left`, `bottom-right` | `-d` | `-w` |
-| **Start corner (selected)** | same | `-w` on `@sc_accent` | `-w` on `@sc_accent` |
+| **Start corner (selected)** | same | `@sc_accent_text` on `@sc_accent_soft` | `@sc_accent_text` on `@sc_accent_soft` |
 | Zero axes | `zero-here`, `crosshairs` | `-d` | `-w` |
 | **Jog arrows ×8** | `arrow-{north,north-east,east,south-east,south,south-west,west,north-west}` | `-d` | `-w` |
 | **Jog Home (centre)** | `home` | `-d` .75 | `-w` .75 |

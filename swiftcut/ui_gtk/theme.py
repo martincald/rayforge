@@ -68,7 +68,7 @@ _DARK_TOKENS = """
 @define-color sc_fg_dim rgba(235, 235, 245, 0.65);
 @define-color sc_fg_disabled rgba(245, 245, 247, 0.45);
 @define-color sc_accent_text #7CBEFF;
-@define-color sc_accent_soft rgba(47, 123, 255, 0.28);
+@define-color sc_accent_soft rgba(47, 123, 255, 0.2);
 @define-color sc_fill_subtle rgba(255, 255, 255, 0.035);
 @define-color sc_shadow rgba(0, 0, 0, 0.40);
 @define-color sc_overlay_solid #2C2C2E;
@@ -84,6 +84,7 @@ ACCENT_HEX = "#2F7BFF"
 # left exactly as the document defines it.
 _SHARED_TOKENS = f"""
 @define-color sc_accent {ACCENT_HEX};
+@define-color sc_accent_edge alpha(@sc_accent, 0.6);
 @define-color sc_danger #FF3B30;
 @define-color sc_ok #34C759;
 @define-color sc_spark_top #FFF6DC;
@@ -170,7 +171,6 @@ _RULES = stylesheet("""
    GTK rounds sub-pixel spreads to the device grid, so half a pixel
    is 0 or 1 depending on the monitor. */
 .sc-toolbar > button,
-.sc-toolbar > togglebutton,
 .sc-split > button,
 .sc-split > menubutton > button,
 .sc-jog button {
@@ -201,19 +201,38 @@ _RULES = stylesheet("""
 }
 
 .sc-toolbar > button:hover,
-.sc-toolbar > togglebutton:hover,
 .sc-split > button:hover,
 .sc-split > menubutton > button:hover,
 .sc-jog button:hover {
     background-color: @sc_button_hover;
 }
 
-/* Blue is selection, focus and the one primary action. */
-.sc-toolbar > togglebutton:checked,
-.sc-jog togglebutton:checked {
+/* Blue is selection, focus and the one primary action. A toggle that
+   is on, the chosen one of a set and the open dock tab all wear the
+   same three things: the soft accent, the accent text colour and an
+   accent edge, so none of them reads as merely hovered. GTK names a
+   toggle button's node `button` and gives it the .toggle class; there
+   is no `togglebutton` node. */
+.sc-toolbar > button.toggle:checked,
+.sc-choice:checked,
+box.dock-area > box.dock-icon-strip button.active-tab,
+.visibility-overlay button:checked,
+.time-estimate-overlay button.toggle:checked {
     background-color: @sc_accent_soft;
     color: @sc_accent_text;
-    border-color: transparent;
+    box-shadow: inset 0 0 0 $hairline @sc_accent_edge;
+}
+
+/* Off, a canvas toggle has no fill: libadwaita's grey one looked more
+   pressed than the ones that were on. */
+.visibility-overlay button:not(:checked):not(:hover) {
+    background-color: transparent;
+}
+
+.visibility-overlay button:disabled {
+    background-color: transparent;
+    color: @sc_fg_disabled;
+    box-shadow: none;
 }
 
 .sc-toolbar > button.suggested-action,
@@ -286,19 +305,6 @@ _RULES = stylesheet("""
     font-feature-settings: "tnum" 1;
 }
 
-/* The chosen start corner is a selection, so it takes the solid
-   accent and a white glyph. */
-.sc-panel togglebutton:checked {
-    background-color: @sc_accent;
-    color: #FFFFFF;
-}
-
-/* Canvas overlay toggles read as active with the soft accent. */
-.visibility-overlay button:checked {
-    background-color: @sc_accent_soft;
-    color: @sc_accent_text;
-}
-
 /* --- Floating surfaces: one material ----------------------------- */
 /* Everything that floats over the canvas wears .sc-overlay and paints
    nothing itself: the Workflow and Workpiece Properties cards, the
@@ -368,7 +374,6 @@ _LAYOUT = stylesheet("""
    a bare `.sc-overlay button` rule would crush the 3D playback speed
    button ("1x") into a square. */
 .sc-toolbar > button,
-.sc-toolbar > togglebutton,
 .sc-split > button,
 .sc-rail button,
 .sc-icon-button {
