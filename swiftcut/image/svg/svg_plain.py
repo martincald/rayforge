@@ -36,11 +36,11 @@ _DOWN = ("y", "height", "cy", "ry", "y1", "y2")
 
 def plain_svg(data: bytes, ppi: float) -> bytes:
     """
-    The SVG with every length of its shapes, images and <use> in user
-    units: 96 an inch, as in a browser, so that the drawing is the same
-    at any ppi, the units per inch of the page (units_per_inch). Data
-    that is not an SVG, or an SVG with nothing to rewrite, comes back
-    unchanged.
+    The SVG with a viewBox raygeo reads, and every length of its shapes,
+    images and <use> in user units. An inch is 96 of these, as in a
+    browser, so that the drawing is the same at any ppi, the units per
+    inch of the page (units_per_inch). Data that is not an SVG, or an
+    SVG with nothing to rewrite, comes back unchanged.
     """
     try:
         root = ET.fromstring(data)
@@ -49,6 +49,7 @@ def plain_svg(data: bytes, ppi: float) -> bytes:
     if _local(root) != "svg":
         return data
     writer = _PlainWriter()
+    writer.write_page(root)
     writer.write(root, _drawing_area(root, ppi))
     if not writer.changed:
         return data
@@ -77,7 +78,7 @@ def _user_units(
 
 def _drawing_area(root: ET.Element, ppi: float) -> _Area:
     """What percentages are of: the viewBox's size, else the page's."""
-    box = (root.get("viewBox") or "").replace(",", " ").split()
+    box = (root.get("viewBox") or "").split()
     if len(box) == 4:
         return _user_units(box[2]), _user_units(box[3])
     return (
@@ -91,6 +92,16 @@ class _PlainWriter:
 
     def __init__(self):
         self.changed = False
+
+    def write_page(self, root: ET.Element) -> None:
+        """The root's viewBox, without the commas raygeo cannot read."""
+        box = root.get("viewBox")
+        if box and "," in box:
+            self._set(root, "viewBox", " ".join(box.replace(",", " ").split()))
+
+    def _set(self, element: ET.Element, name: str, value: str) -> None:
+        element.set(name, value)
+        self.changed = True
 
     def write(self, parent: ET.Element, area: _Area) -> None:
         for child in parent:
@@ -112,8 +123,7 @@ class _PlainWriter:
                 continue
             value = _user_units(text, whole)
             if value is not None:
-                element.set(name, repr(value))
-                self.changed = True
+                self._set(element, name, repr(value))
 
 
 def _is_number(text: str) -> bool:

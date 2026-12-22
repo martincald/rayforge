@@ -24,7 +24,6 @@ def bug(reason):
     return pytest.mark.xfail(strict=True, raises=AssertionError, reason=reason)
 
 
-comma = bug("a viewBox with commas is not read")
 percent = bug("width 100% is read as 100 px")
 one_side = bug("an SVG with only a width or only a height is refused")
 aspect = bug("the scale is the width's, preserveAspectRatio is not read")
@@ -44,9 +43,7 @@ quarter_mm = bug("the unit Q is read as px")
         ('width="120mm" height="80mm"', PX),
         ('width="453.54331" height="302.3622"', PX),
         (f'viewBox="0 0 {120 * PX} {80 * PX}"', PX),
-        pytest.param(
-            'width="120mm" height="80mm" viewBox="0,0,120,80"', 1, marks=comma
-        ),
+        ('width="120mm" height="80mm" viewBox="0,0,120,80"', 1),
         pytest.param(
             f'width="100%" height="100%" viewBox="0 0 {120 * PX} {80 * PX}"',
             PX,
