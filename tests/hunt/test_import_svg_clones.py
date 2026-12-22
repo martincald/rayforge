@@ -103,3 +103,48 @@ async def test_a_shape_that_gets_its_line_from_outside_is_cut(
         assert strokes
     else:
         assert wrong(strokes, [box(0, 0, 30, 20)]) is None
+
+
+@pytest.mark.parametrize(
+    "hidden", ['fill="none"', 'opacity="0"', 'style="display:none"']
+)
+async def test_a_layer_of_clones_of_nothing_cuts_nothing(
+    doc_editor, tmp_path, hidden
+):
+    """Clones of a shape that does not show: 0.4.0 left the layer out."""
+    body = (
+        f'<defs><rect id="s" width="20" height="10" {hidden}/></defs>'
+        f'<g id="Cut">{svg_f(10, 10)}</g>'
+        '<g id="Slots"><use href="#s" x="60" y="20"/></g>'
+    )
+    path = write_svg(tmp_path / "f.svg", body, PAGE)
+
+    found = await import_file(doc_editor, path)
+
+    assert wrong(found.strokes(), [letter_f(0, 0)]) is None
+
+
+@pytest.mark.parametrize(
+    ("page", "body"),
+    [
+        pytest.param(
+            f'{PAGE} fill="none" stroke="#000"',
+            f'<defs><g id="p">{BARE}</g></defs><use href="#p"/>',
+            id="by the page",
+        ),
+        pytest.param(
+            PAGE,
+            f'<defs><g id="p">{BARE}</g></defs><g display="none">'
+            f'<use id="q" href="#p"/></g><use href="#q" {INK}/>',
+            id="by a clone of a clone in a hidden group",
+        ),
+    ],
+)
+async def test_a_clone_that_gets_its_line_from_afar_is_cut(
+    doc_editor, tmp_path, page, body
+):
+    path = write_svg(tmp_path / "f.svg", body, page)
+
+    found = await import_file(doc_editor, path)
+
+    assert wrong(found.strokes(), [box(0, 0, 30, 20)]) is None

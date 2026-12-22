@@ -768,20 +768,22 @@ class _Pruner:
         self.viewbox = _viewbox(root)
         self.defs: ET.Element | None = None
         self.changed = False
+        self.by_id = {e.get("id"): e for e in root.iter() if e.get("id")}
         # What each <use> passes on to what it draws, by its id.
         self.uses: dict[str, list[dict[str, str]]] = {}
-        self._find_uses(root, _UNSET)
+        self._find_uses(root, _props(root, self.rules, _UNSET))
 
     def _find_uses(self, parent: ET.Element, inherited: dict[str, str]):
         for child in parent:
             tag = _local(child)
-            props = _props(child, self.rules, inherited)
-            if tag == "use":
-                href = child.get("href") or child.get(XLINK_HREF) or ""
-                self.uses.setdefault(href.strip()[1:], []).append(props)
-            elif tag in DEFINITIONS or child.get("id") in self.referenced:
+            if tag in DEFINITIONS or child.get("id") in self.referenced:
                 # Drawn by a <use> itself, which may set any paint.
-                props = _PAINTED
+                inherited_here = _PAINTED
+            else:
+                inherited_here = inherited
+            props = _props(child, self.rules, inherited_here)
+            if tag == "use":
+                self.uses.setdefault(_target_id(child), []).append(props)
             self._find_uses(child, props)
 
     def prune(
@@ -803,6 +805,8 @@ class _Pruner:
                 continue
             here = [_props(child, self.rules, c) for c in contexts]
             why = self._why_invisible(child, tag, here)
+            if why is None and tag == "use":
+                why = self._why_nothing_used(child, here)
             if child.get("id") in self.referenced:
                 if why is not None:
                     self._move_to_defs(parent, child)
@@ -819,6 +823,16 @@ class _Pruner:
             self.changed = True
             self._rescue(child)
             _log_skipped(child, *why)
+
+    def _why_nothing_used(
+        self, use: ET.Element, here: list[dict[str, str]]
+    ) -> tuple[str, str] | None:
+        """Why the shape a <use> draws shows in none of its places."""
+        shape = self.by_id.get(_target_id(use))
+        if shape is None or _local(shape) not in SHAPES:
+            return None
+        drawn = [_props(shape, self.rules, props) for props in here]
+        return self._why_invisible(shape, _local(shape), drawn)
 
     def _prune_used(
         self, element: ET.Element, here: list[dict[str, str]]
@@ -916,6 +930,12 @@ class _Pruner:
         parent.remove(element)
         self.defs.append(element)
         self.changed = True
+
+
+def _target_id(use: ET.Element) -> str:
+    """The id of what a <use> draws."""
+    href = use.get("href") or use.get(XLINK_HREF) or ""
+    return href.strip()[1:]
 
 
 def _referenced_ids(root: ET.Element) -> set[str]:
