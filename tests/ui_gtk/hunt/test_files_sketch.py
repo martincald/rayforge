@@ -198,3 +198,63 @@ def test_undo_takes_a_finished_sketch_edit_back(win, studio, saved_sketch):
 
     assert _lines(before) == 3
     assert _lines(_sketch(win, saved_sketch)) == 3
+
+
+@pytest.mark.parametrize("way", ["the shape", "the asset"])
+def test_a_sketch_opened_again_keeps_what_was_drawn(
+    win, studio, saved_sketch, way
+):
+    """Edit Sketch, or a double click in the assets, on the open sketch."""
+    from sketcher.ui_gtk import get_sketch_mode_cmd
+
+    _open_and_draw_a_rectangle(win, studio)
+    cmd = get_sketch_mode_cmd()
+    if way == "the shape":
+        cmd.enter_sketch_mode(win.doc_editor.doc.all_workpieces[0])
+    else:
+        cmd.on_activate_sketch(None, GLib.Variant("s", saved_sketch))
+    _iterate()
+
+    assert _lines(studio.canvas.sketch_element.sketch.to_dict()) == 7
+    studio._on_finish_clicked(None)
+    _iterate()
+    assert _lines(_sketch(win, saved_sketch)) == 7
+    assert win.main_stack.get_visible_child_name() == "main"
+
+
+@pytest.mark.parametrize("other", ["another sketch", "a new sketch"])
+@pytest.mark.parametrize("drawn", [True, False])
+def test_opening_another_sketch_keeps_what_was_drawn(
+    win, studio, saved_sketch, other, drawn
+):
+    """As Finish does: one undo step, and none for a sketch only looked at.
+    Cancel of the second takes back the second."""
+    from sketcher.core import Sketch
+    from sketcher.ui_gtk import get_sketch_mode_cmd
+
+    doc, history = win.doc_editor.doc, win.doc_editor.history_manager
+    second = Sketch(name="second")
+    doc.add_asset(second)
+    count, steps = len(doc.assets), len(history.undo_stack)
+    cmd = get_sketch_mode_cmd()
+    if drawn:
+        _open_and_draw_a_rectangle(win, studio)
+    else:
+        cmd.enter_sketch_mode(doc.all_workpieces[0])
+        _iterate()
+    if other == "a new sketch":
+        cmd.on_new_sketch()
+    else:
+        cmd.on_activate_sketch(None, GLib.Variant("s", second.uid))
+    _iterate()
+
+    assert _lines(_sketch(win, saved_sketch)) == (7 if drawn else 3)
+    assert studio.canvas.sketch_element.sketch.uid != saved_sketch
+    studio._on_cancel_clicked(None)
+    _iterate()
+    assert len(doc.assets) == count
+    assert _lines(_sketch(win, saved_sketch)) == (7 if drawn else 3)
+    assert len(history.undo_stack) == steps + drawn
+    if drawn:
+        history.undo()
+        assert _lines(_sketch(win, saved_sketch)) == 3

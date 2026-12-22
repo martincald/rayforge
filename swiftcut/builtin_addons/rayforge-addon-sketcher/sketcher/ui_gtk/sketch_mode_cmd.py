@@ -1,7 +1,7 @@
 import logging
 from gettext import gettext as _
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional, cast
+from typing import TYPE_CHECKING, Any, Optional, cast
 
 from gi.repository import GLib
 
@@ -13,6 +13,7 @@ from swiftcut.ui_gtk.doceditor import file_dialogs
 from ..core.sketch import Sketch
 
 if TYPE_CHECKING:
+    from swiftcut.core.doc import Doc
     from swiftcut.doceditor.editor import DocEditor
     from swiftcut.ui_gtk.mainwindow import MainWindow
 
@@ -41,6 +42,38 @@ class SketchModeCmd:
         self._editor = editor
         self.active_sketch_workpiece: WorkPiece | None = None
         self._is_editing_new_sketch = False
+        # The copy open in the studio, what it was when it was opened, and
+        # its project's document.
+        self._open_sketch: Sketch | None = None
+        self._opened_as: dict[str, Any] = {}
+        self._opened_from: Doc | None = None
+
+    def _open_in(self, studio: "SketchStudio", sketch: Sketch):
+        self._open_sketch = _working_copy(sketch)
+        self._opened_from = self._editor.doc
+        studio.set_sketch(self._open_sketch)
+        self._opened_as = self._open_sketch.to_dict()
+
+    def _leave_open_sketch(self, studio: "SketchStudio"):
+        """
+        Before another sketch is opened: what was drawn in the one still
+        open is kept, as Finish does.
+        """
+        working = self._open_sketch
+        if working is None or self._opened_from is not self._editor.doc:
+            return
+        studio.commit_tool()
+        if working.to_dict() != self._opened_as:
+            self.on_sketch_finished(studio, sketch=working)
+        else:
+            self.exit_sketch_mode()
+
+    def _is_open(self, sketch: Sketch) -> bool:
+        return (
+            self._open_sketch is not None
+            and self._open_sketch.uid == sketch.uid
+            and self._opened_from is self._editor.doc
+        )
 
     def enter_sketch_mode(
         self, workpiece: WorkPiece, is_new_sketch: bool = False
@@ -65,9 +98,12 @@ class SketchModeCmd:
                 logger.error("SketchStudio not initialized")
                 return
 
+            if self._is_open(sketch):
+                return  # It stays open, with what was drawn in it.
+            self._leave_open_sketch(sketch_studio)
             self.active_sketch_workpiece = workpiece
             self._is_editing_new_sketch = is_new_sketch
-            sketch_studio.set_sketch(_working_copy(sketch))
+            self._open_in(sketch_studio, sketch)
             self._win.open_modal_page("sketch")
 
             self._win.menubar.set_menu_model(sketch_studio.menu_model)
@@ -96,6 +132,7 @@ class SketchModeCmd:
         self._win.close_modal_page()
         self.active_sketch_workpiece = None
         self._is_editing_new_sketch = False
+        self._open_sketch = None
 
     def enter_sketch_definition_mode(self, sketch: Sketch):
         """Switches to SketchStudio to edit a sketch definition directly."""
@@ -105,9 +142,12 @@ class SketchModeCmd:
                 logger.error("SketchStudio not initialized")
                 return
 
+            if self._is_open(sketch):
+                return  # It stays open, with what was drawn in it.
+            self._leave_open_sketch(sketch_studio)
             self.active_sketch_workpiece = None
             self._is_editing_new_sketch = False
-            sketch_studio.set_sketch(_working_copy(sketch))
+            self._open_in(sketch_studio, sketch)
             self._win.open_modal_page("sketch")
 
             self._win.menubar.set_menu_model(sketch_studio.menu_model)
@@ -150,6 +190,9 @@ class SketchModeCmd:
 
     def on_new_sketch(self, action=None, param=None):
         """Action handler for creating a new sketch definition."""
+        # First, so that Cancel takes back the new sketch and not this.
+        if studio := _get_sketch_studio():
+            self._leave_open_sketch(studio)
         new_sketch = Sketch(name=_("New Sketch"))
 
         command = ListItemCommand(

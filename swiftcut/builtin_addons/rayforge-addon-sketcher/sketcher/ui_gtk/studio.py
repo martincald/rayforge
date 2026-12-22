@@ -546,14 +546,16 @@ class SketchStudio(Gtk.Box):
         logger.info("SketchStudio: Cancel clicked")
         self.cancelled.send(self)
 
-    def _on_finish_clicked(self, btn, *args):
-        logger.info("SketchStudio: Finish clicked")
-
-        # Ensure any active tool commits its pending state (e.g. text editing)
+    def commit_tool(self):
+        """Has the active tool commit its pending state (e.g. a text)."""
         if self.canvas and self.canvas.sketch_element:
             # Switching to 'select' ensures the current tool's on_deactivate()
             # is called, which finalizes edits.
             self.canvas.sketch_element.set_tool("select")
+
+    def _on_finish_clicked(self, btn, *args):
+        logger.info("SketchStudio: Finish clicked")
+        self.commit_tool()
 
         # Retrieve the modified sketch from the canvas element
         if self.canvas.sketch_element:
