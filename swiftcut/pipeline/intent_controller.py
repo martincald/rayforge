@@ -195,6 +195,10 @@ class IntentController:
         )
         self._intent: Intent | None = None
         self._generation_id: int = 0
+        # Counts the documents this controller was given. Part of every
+        # compute token: two versions of a project share their uids and
+        # revisions, but not their shapes.
+        self._doc_epoch: int = 0
         self._rebuild_timer: Any | None = None
         self._rebuilding: bool = False
         self._rebuild_pending: bool = False
@@ -393,11 +397,15 @@ class IntentController:
         """Replace the document and trigger a rebuild.
 
         Preserves the existing :class:`RaygeoPipeline` and
-        :class:`~raygeo.Intent` so cache entries survive the doc
-        swap.
+        :class:`~raygeo.Intent`; the new epoch keeps the new document
+        from being given what was made for the old one. The epoch goes
+        up after the document is in place: a build that is starting
+        reads them the other way round, so it can never store the old
+        document's shapes under the new epoch.
         """
         self.disconnect()
         self._doc = doc
+        self._doc_epoch += 1
         self.reset_deliveries()
         if doc is not None:
             self.connect()
@@ -472,6 +480,7 @@ class IntentController:
                 machine=self._machine,
                 generation_id=gen,
                 loop=getattr(self._task_manager, "loop", None),
+                doc_epoch=self._doc_epoch,
             )
             nodes = builder.build(self._doc)
             self._refresh_key_to_item_map(nodes)

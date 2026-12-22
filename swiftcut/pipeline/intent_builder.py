@@ -21,7 +21,9 @@ sole invalidation signal.  Tokens are SHA-1 digests of a canonical
 representation of the inputs that affect a node's output:
 
 * **Compute tokens** hash
-  ``(geometry_revision, step.params, transformer_params)``.
+  ``(doc_epoch, geometry_revision, step.params, transformer_params)``.
+  Revisions count from zero in every document that is opened, so the
+  epoch tells two documents with the same uids apart.
   For step scopes declaring a position-sensitive transformer (see
   :meth:`Step.is_position_sensitive`),
   ``transform_revision`` of the workpiece is folded into the token;
@@ -156,10 +158,12 @@ class IntentBuilder:
         machine: Machine,
         generation_id: int = 0,
         loop: asyncio.AbstractEventLoop | None = None,
+        doc_epoch: int = 0,
     ):
         self._machine = machine
         self._generation_id = generation_id
         self._loop = loop
+        self._doc_epoch = doc_epoch
         self._doc: Doc | None = None
 
     @property
@@ -376,6 +380,7 @@ class IntentBuilder:
     ) -> int:
         payload = {
             "kind": "compute",
+            "doc_epoch": self._doc_epoch,
             "step_uid": step.uid,
             "wp_uid": wp.uid,
             "geo_rev": wp.geometry_revision,

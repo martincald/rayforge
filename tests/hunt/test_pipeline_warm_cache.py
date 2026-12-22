@@ -338,11 +338,6 @@ async def test_the_other_laser_crops_to_its_own_bed(bench):
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="the cache outlives the document it was made for",
-)
 async def test_a_newer_copy_of_a_project_cuts_what_is_in_it(bench, tmp_path):
     """
     Save, delete a hole, save as a second file, then open one file
