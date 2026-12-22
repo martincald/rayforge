@@ -1,4 +1,4 @@
-# Status (2026-12-19)
+# Status (2026-12-22)
 
 **Done:** workspace, tests, benchmark baseline, macOS guards, setup
 report (`SERVER_SETUP_REPORT.md`, `docs/PERF_AUDIT_SERVER.md`), GitHub
@@ -77,3 +77,17 @@ dry run 2 and the `v0.4.0` tag build (on `30ccfbf8b`) passed.
 `SwiftCut-0.4.0.pkg` (SHA-256 `7f29dcd6…1911`) and the DMG are the run's
 artifacts and are in `~/projects/swiftcut/dist-release/0.4.0/`. Next: the
 first five Mac checks on a lab Mac, then Tech (Santa must allow it).
+
+**UI smoother round (branch `ui/smoother`): done**, see
+`UI_SMOOTHER_REPORT.md`. From `783677c3a`, not pushed, not merged. 25
+findings fixed with before/after pictures in `docs/screens/ui-smoother/`:
+contrast of text and switched-off buttons, one look for what is switched on,
+the layer strip (PT-08), full material names (PT-15), no blank Layer 1 after
+an import (PT-16), small imports found (PT-09), the side panel in small
+windows (PT-21), units everywhere (PT-26), ruler numbers that stay on
+screen. PT-18 (stuck tooltips) could not be reproduced. 16 proposals for the
+owner. Suite 7904 passed, 0 failed; job bytes identical to the baseline;
+canvas speed unchanged. **Open and serious, not from this branch:** Undo
+within about a second of a resize leaves the resized engraving in the job
+(S4 in `BUGS_FOR_HUNTER.md`). Not checked on a Mac: seven checks, in order,
+at the end of the report.

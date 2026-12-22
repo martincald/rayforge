@@ -141,6 +141,35 @@ All in `swiftcut/ui_gtk/theme.py` and `layout.py`; `docs/design/swift-cut-tokens
 | Caption | 11 to 12 design px |
 | Number field | 96x28 to 136x30 design px, so −1400.00 fits and the − and + are full buttons |
 
+## Proof
+
+All on the final code (`4316333f6`; only pictures and documents after it).
+
+| Check | Result |
+|---|---|
+| `pixi run test` | 7904 passed, 12 skipped, 5 expected failures, 0 failed |
+| Every file in `tests/ui_gtk`, one process each | All green |
+| UI tests of the built-in add-ons, one process each | Two tests fail, in `test_slider_entries` and `test_smooth_group`. Both fail the same way without my changes; noted for the bug hunter as S5 |
+| Job bytes for the Ruida, 100 / 300 / 1000 / 3000 shapes | Identical to `docs/perf/many-shapes-baseline.json`: `7167d957…`, `31b867e3…`, `5cc37154…`, `70b727a9…` |
+| Driver, encoder, pipeline and job path | No file touched |
+| Lint, formatting, types | No new lint or formatting finding, no new type finding in the app. The new tests add 17 type findings of the kind the test folder already has 578 of |
+| New dependencies | None |
+
+Speed, the app without my changes against this branch, in turns on a quiet machine with software drawing at 2x. Middle value of the rounds, p50 / p95 in ms:
+
+| Step | Before | After |
+|---|---|---|
+| Pan, `large.dxf` | 6.3 / 8.5 | 6.4 / 7.4 |
+| Zoom, `large.dxf` | 9.4 / 42.2 | 9.1 / 41.2 |
+| Pan while zoomed in, `large.dxf` | 6.7 / 11.5 | 6.7 / 7.4 |
+| Pan, 40 shapes selected | 7.5 / 8.7 | 7.4 / 8.2 |
+| Zoom, 40 shapes selected | 10.5 / 42.1 | 10.7 / 42.5 |
+| Pan while zoomed in, 40 shapes selected | 7.7 / 10.6 | 7.9 / 10.7 |
+| Drag, `large.dxf` (500 shapes) | 12.2 / 12.9 | 12.2 / 12.9 |
+| Drag, 300 shapes | 10.1 / 10.5 | 10.2 / 10.9 |
+
+No step is slower by more than 0.2 ms (p50) or 0.4 ms (p95), about what two rounds of the same version differ by.
+
 ## Risks
 
 1. **Imports act differently in two cases.** A file with its own layers replaces Layer 1 when the document is untouched (Undo brings it back). An import that is a speck, out of view or behind the side panel moves the view to it. One that is easy to see moves nothing.
