@@ -1,4 +1,3 @@
-import importlib
 import logging
 from collections.abc import Iterator, KeysView
 from typing import Any
@@ -8,6 +7,15 @@ from blinker import Signal
 from .var import Var
 
 logger = logging.getLogger(__name__)
+
+# The types a plain Var has in a file. The name comes from the file, so it
+# is looked up here and never imported.
+_VAR_TYPES: dict[str, type] = {
+    "builtins.str": str,
+    "builtins.int": int,
+    "builtins.float": float,
+    "builtins.bool": bool,
+}
 
 
 class VarSet:
@@ -104,10 +112,12 @@ class VarSet:
                 f"Unknown Var class '{class_name}' in definition."
             )
         if VarClass is Var:
-            type_path = data_copy.pop("var_type", "builtins.str")
-            module_name, qualname = type_path.rsplit(".", 1)
-            module = importlib.import_module(module_name)
-            data_copy["var_type"] = getattr(module, qualname)
+            type_name = data_copy.pop("var_type", "builtins.str")
+            var_type = _VAR_TYPES.get(type_name)
+            if var_type is None:
+                logger.warning(f"Var type {type_name!r} is read as text")
+                var_type = str
+            data_copy["var_type"] = var_type
         return VarClass(**data_copy)
 
     @property

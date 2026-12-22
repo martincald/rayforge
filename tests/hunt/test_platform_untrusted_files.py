@@ -32,7 +32,6 @@ def _sketch_with_parameter(var_type: str, value: str) -> dict:
     return data
 
 
-@pytest.mark.xfail(strict=True, reason="a parameter's type is any function")
 @pytest.mark.parametrize("kind", ["sketch file", "project"])
 def test_a_parameter_type_is_not_a_function_to_call(
     context_initializer, tmp_path, kind
