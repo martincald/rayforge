@@ -103,6 +103,10 @@ _CSS_COMPOUND = re.compile(r"(\*|[\w-]+)?((?:[.#][\w-]+)*)")
 _URL = re.compile(r"url\(\s*['\"]?#([^)'\"]+)['\"]?\s*\)")
 _TEXT_PREVIEW = 40
 
+# The style a drawing starts with, and one that shows any shape.
+_UNSET = {"fill": "black"}
+_PAINTED = {"fill": "black", "stroke": "black"}
+
 
 def build_svg_tree(
     data: bytes,
@@ -158,7 +162,8 @@ def visible_svg(data: bytes) -> bytes:
     and the <clipPath>, <mask>, <pattern> and <marker> elements
     outside <defs>, inside a definition too, which move into it (they
     still clip, mask and paint by id). What lies in a definition
-    (DEFINITIONS) stays as it is. What an href or a url(#id) points
+    (DEFINITIONS) stays as it is, but for what a <use> draws of it: that
+    loses what draws nothing in any place it is drawn. What an href or a url(#id) points
     at stays where it is when it draws there, and moves into <defs>
     when it does not, or when what holds it goes. Each element taken
     out is logged. Data that is not an SVG, or an SVG with nothing to
@@ -171,7 +176,7 @@ def visible_svg(data: bytes) -> bytes:
     if _local(root) != "svg":
         return data
     pruner = _Pruner(root)
-    pruner.prune(root, _props(root, pruner.rules, {"fill": "black"}))
+    pruner.prune(root, [_props(root, pruner.rules, _UNSET)])
     if not pruner.changed:
         return data
     return ET.tostring(root, encoding="utf-8")
@@ -763,9 +768,29 @@ class _Pruner:
         self.viewbox = _viewbox(root)
         self.defs: ET.Element | None = None
         self.changed = False
+        # What each <use> passes on to what it draws, by its id.
+        self.uses: dict[str, list[dict[str, str]]] = {}
+        self._find_uses(root, _UNSET)
 
-    def prune(self, parent: ET.Element, inherited: dict[str, str]) -> None:
-        """Takes out what parent holds that draws nothing."""
+    def _find_uses(self, parent: ET.Element, inherited: dict[str, str]):
+        for child in parent:
+            tag = _local(child)
+            props = _props(child, self.rules, inherited)
+            if tag == "use":
+                href = child.get("href") or child.get(XLINK_HREF) or ""
+                self.uses.setdefault(href.strip()[1:], []).append(props)
+            elif tag in DEFINITIONS or child.get("id") in self.referenced:
+                # Drawn by a <use> itself, which may set any paint.
+                props = _PAINTED
+            self._find_uses(child, props)
+
+    def prune(
+        self, parent: ET.Element, contexts: list[dict[str, str]]
+    ) -> None:
+        """
+        Takes out what parent holds that draws nothing. contexts: its
+        style in each place it is drawn, one but for what a <use> draws.
+        """
         for child in list(parent):
             tag = _local(child)
             if tag in LIFTED:
@@ -773,23 +798,39 @@ class _Pruner:
                 continue
             if tag in DEFINITIONS:
                 self._lift_inner(child)
+                for element in list(child.iter()):
+                    self._prune_used(element, [])
                 continue
-            props = _props(child, self.rules, inherited)
-            why = self._why_invisible(child, tag, props)
+            here = [_props(child, self.rules, c) for c in contexts]
+            why = self._why_invisible(child, tag, here)
             if child.get("id") in self.referenced:
                 if why is not None:
                     self._move_to_defs(parent, child)
                     _log_skipped(child, *why)
+                    here = []
                 self._lift_inner(child)
+                self._prune_used(child, here)
                 continue
             if why is None:
                 if tag in CONTAINERS:
-                    self.prune(child, props)
+                    self.prune(child, here)
                 continue
             parent.remove(child)
             self.changed = True
             self._rescue(child)
             _log_skipped(child, *why)
+
+    def _prune_used(
+        self, element: ET.Element, here: list[dict[str, str]]
+    ) -> None:
+        """
+        Prunes what a <use> draws. here: its style where it stands, for
+        an element drawn there as well.
+        """
+        uses = self.uses.get(element.get("id") or "")
+        if uses and _local(element) in CONTAINERS | {"symbol"}:
+            used = [_props(element, self.rules, use) for use in uses]
+            self.prune(element, here + used)
 
     def _lift(self, parent: ET.Element, element: ET.Element) -> None:
         """Moves a LIFTED definition, and those it holds, into defs."""
@@ -810,9 +851,18 @@ class _Pruner:
                 self._lift_inner(child)
 
     def _why_invisible(
+        self, element: ET.Element, tag: str, places: list[dict[str, str]]
+    ) -> tuple[str, str] | None:
+        """
+        Why an element draws nothing in any of the places it is drawn,
+        by its style in each, as (kind, reason); else None.
+        """
+        reasons = [self._why_hidden(element, tag, props) for props in places]
+        return reasons[0] if reasons and None not in reasons else None
+
+    def _why_hidden(
         self, element: ET.Element, tag: str, props: dict[str, str]
     ) -> tuple[str, str] | None:
-        """Why an element draws nothing, as (kind, reason); else None."""
         if props.get("display", "").strip() == "none":
             return "hidden", "display:none"
         if _is_zero(props.get("opacity")):

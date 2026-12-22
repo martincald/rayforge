@@ -22,3 +22,84 @@ async def test_a_layer_of_clones_is_no_empty_layer(doc_editor, tmp_path):
 
     expected = [letter_f(0, 0), box(50, 30, 20, 10)]
     assert wrong(found.strokes(), expected) is None
+
+
+@pytest.mark.parametrize(
+    "hidden",
+    ['style="display:none"', 'class="off"', 'fill="none"', 'opacity="0"'],
+)
+@pytest.mark.parametrize("kind", ["clone", "symbol"])
+async def test_what_a_cloned_group_hides_is_not_cut(
+    doc_editor, tmp_path, kind, hidden
+):
+    """A group with a hidden object, and its clone; an Illustrator symbol
+    with its invisible box."""
+    held = (
+        f'{svg_f(10, 10)}<rect x="8" y="8" width="40" height="60" {hidden}/>'
+    )
+    style = "<style>.off{display:none}</style>"
+    if kind == "clone":
+        body = f'<g id="part">{held}</g><use href="#part" x="55"/>'
+        expected = [letter_f(0, 0), letter_f(55, 0)]
+    else:
+        body = f'<symbol id="part">{held}</symbol><use href="#part"/>'
+        expected = [letter_f(0, 0)]
+    path = write_svg(tmp_path / "f.svg", style + body, PAGE)
+
+    found = await import_file(doc_editor, path)
+
+    assert wrong(found.strokes(), expected) is None
+
+
+BARE = '<rect x="10" y="10" width="30" height="20" fill="none"/>'
+INK = 'stroke="#000"'
+
+
+@pytest.mark.parametrize(
+    ("body", "count"),
+    [
+        pytest.param(
+            f'<defs><g id="p">{BARE}</g></defs><use href="#p" {INK}/>',
+            1,
+            id="by the clone",
+        ),
+        pytest.param(
+            f'<defs><g id="p">{BARE}</g></defs><g {INK}><use href="#p"/></g>',
+            1,
+            id="by the clone's group",
+        ),
+        pytest.param(
+            f'<symbol id="p">{BARE}</symbol>'
+            '<defs><g id="q"><use href="#p"/></g></defs>'
+            f'<use href="#q" {INK}/>',
+            1,
+            id="by a clone of a clone",
+        ),
+        pytest.param(
+            f'<defs><g id="p">{BARE}</g></defs><use href="#p"/>'
+            f'<use href="#p" x="50" {INK}/>',
+            None,
+            id="by one clone of two",
+        ),
+        pytest.param(
+            f'<g {INK}><g id="p">{BARE}</g></g><use href="#p" x="50"/>',
+            None,
+            id="where it stands",
+        ),
+    ],
+)
+async def test_a_shape_that_gets_its_line_from_outside_is_cut(
+    doc_editor, tmp_path, body, count
+):
+    """A shape with no line of its own, drawn with the one it is given."""
+    path = write_svg(tmp_path / "f.svg", body, PAGE)
+
+    found = await import_file(doc_editor, path)
+
+    strokes = found.strokes()
+    if count is None:
+        # One of its two places draws it. The other is cut as well: raygeo
+        # reads one shape for both.
+        assert strokes
+    else:
+        assert wrong(strokes, [box(0, 0, 30, 20)]) is None
