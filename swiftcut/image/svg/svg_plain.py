@@ -317,12 +317,7 @@ class _PlainWriter:
         scale, down_scale, left, top = _fit(root, box, width, height)
         stretch = down_scale / scale
         if stretch != 1:
-            for child in root:
-                if _draws(child, _local(child)):
-                    own = child.get("transform", "")
-                    self._set(
-                        child, "transform", f"scale(1 {stretch!r}) {own}"
-                    )
+            self._stretch(root, stretch)
         box = (
             box[0] - left / scale,
             box[1] * stretch - top / scale,
@@ -330,6 +325,21 @@ class _PlainWriter:
             height / scale,
         )
         self._set(root, "viewBox", " ".join(map(repr, box)))
+
+    def _stretch(self, root: ET.Element, scale: float) -> None:
+        """
+        The drawing scaled down the page: each top-level element is, so
+        a <use> of one of them, inside the scale itself, takes it back.
+        """
+        ids = set()
+        for child in root:
+            if _draws(child, _local(child)):
+                own = child.get("transform", "")
+                self._set(child, "transform", f"scale(1 {scale!r}) {own}")
+                ids.add(f"#{child.get('id')}")
+        for element in root.iter():
+            if _local(element) == "use" and _href(element) in ids:
+                self._move_use(element, f"scale(1 {1 / scale!r})")
 
     def write_layer_ids(self, root: ET.Element) -> None:
         """
@@ -453,8 +463,7 @@ class _PlainWriter:
 
     def _write_symbol_use(self, element: ET.Element, area: _Area) -> None:
         """The viewBox of the symbol a <use> draws, in its transform."""
-        href = element.get("href") or element.get(XLINK_HREF) or ""
-        symbol = self.symbols.get(href.strip())
+        symbol = self.symbols.get(_href(element))
         if symbol is None:
             return
         size = _viewport(area, element, symbol)
@@ -515,6 +524,10 @@ def _is_drawn_by_switch(element: ET.Element) -> bool:
         language.strip().lower().split("-")[0] == own
         for language in languages.split(",")
     )
+
+
+def _href(element: ET.Element) -> str:
+    return (element.get("href") or element.get(XLINK_HREF) or "").strip()
 
 
 def _is_number(text: str) -> bool:

@@ -164,6 +164,30 @@ def test_a_page_of_other_proportions_than_its_viewbox(fit, expected):
     assert [layer.name for layer in importer.scan().layers] == ["Cut"]
 
 
+def test_a_clone_on_a_stretched_page():
+    """Of a shape that draws, as Inkscape's, each is stretched once."""
+    data = _svg(
+        '<rect id="part" x="10" y="10" width="20" height="10"/>'
+        '<use href="#part" x="40"/>'
+        '<g transform="translate(0 20)"><use href="#part" y="5"/></g>'
+        '<use id="u" href="#part" x="80"/><use href="#u" y="30"/>',
+        'width="200" height="200" viewBox="0 0 200 100" '
+        'preserveAspectRatio="none"',
+    )
+
+    boxes = [
+        [round(v * 96 / 25.4, 3) for v in box] for box in _paths(data, 96)
+    ]
+
+    assert boxes == [
+        [10, 20, 30, 40],
+        [50, 20, 70, 40],
+        [10, 70, 30, 90],
+        [90, 20, 110, 40],
+        [90, 80, 110, 100],
+    ]
+
+
 def test_rounded_proportions_are_the_same():
     """Inkscape's A4 at 90 dpi; a web tool's page in whole px."""
     for attributes in (
