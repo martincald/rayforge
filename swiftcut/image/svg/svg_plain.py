@@ -109,6 +109,20 @@ class _PlainWriter:
             if text.endswith("%") or text == "auto":
                 del root.attrib[name]
                 self.changed = True
+        self._write_missing_side(root, box[2], box[3])
+
+    def _write_missing_side(
+        self, root: ET.Element, across: float, down: float
+    ) -> None:
+        """The width or height a page lacks, by its viewBox's shape."""
+        for name, other, ratio in (
+            ("width", "height", across / down),
+            ("height", "width", down / across),
+        ):
+            match = _LENGTH.fullmatch(root.get(other, ""))
+            if match and not root.get(name):
+                side = float(match.group(1)) * ratio
+                self._set(root, name, f"{side!r}{match.group(2)}")
 
     def _set(self, element: ET.Element, name: str, value: str) -> None:
         element.set(name, value)

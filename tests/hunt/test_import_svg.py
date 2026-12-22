@@ -24,7 +24,6 @@ def bug(reason):
     return pytest.mark.xfail(strict=True, raises=AssertionError, reason=reason)
 
 
-one_side = bug("an SVG with only a width or only a height is refused")
 aspect = bug("the scale is the width's, preserveAspectRatio is not read")
 quarter_mm = bug("the unit Q is read as px")
 
@@ -47,8 +46,8 @@ quarter_mm = bug("the unit Q is read as px")
             f'width="100%" height="100%" viewBox="0 0 {120 * PX} {80 * PX}"',
             PX,
         ),
-        pytest.param('width="120mm" viewBox="0 0 120 80"', 1, marks=one_side),
-        pytest.param('height="80mm" viewBox="0 0 120 80"', 1, marks=one_side),
+        ('width="120mm" viewBox="0 0 120 80"', 1),
+        ('height="80mm" viewBox="0 0 120 80"', 1),
         pytest.param(
             'width="240mm" height="80mm" viewBox="0 0 120 80"',
             1,
