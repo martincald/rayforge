@@ -165,7 +165,6 @@ def _cut_length(doc, context) -> float:
     return getattr(job.output, "ops", job.output).cut_distance()
 
 
-@pytest.mark.xfail(strict=True, reason="it draws in the project itself")
 def test_cancel_leaves_the_sketch_as_it_was(
     win, studio, saved_sketch, ui_context_initializer
 ):
@@ -187,7 +186,6 @@ def test_cancel_leaves_the_sketch_as_it_was(
     )
 
 
-@pytest.mark.xfail(strict=True, reason="undo puts the edited sketch back")
 def test_undo_takes_a_finished_sketch_edit_back(win, studio, saved_sketch):
     before = _sketch(win, saved_sketch)
     _open_and_draw_a_rectangle(win, studio)

@@ -28,6 +28,11 @@ def _get_sketch_studio() -> Optional["SketchStudio"]:
     return get_sketch_studio()
 
 
+def _working_copy(sketch: Sketch) -> Sketch:
+    """What the studio edits; Finish writes it back to the project."""
+    return Sketch.from_dict(sketch.to_dict())
+
+
 class SketchModeCmd:
     """Handles commands for entering, exiting, and managing sketch mode."""
 
@@ -62,7 +67,7 @@ class SketchModeCmd:
 
             self.active_sketch_workpiece = workpiece
             self._is_editing_new_sketch = is_new_sketch
-            sketch_studio.set_sketch(sketch)
+            sketch_studio.set_sketch(_working_copy(sketch))
             self._win.open_modal_page("sketch")
 
             self._win.menubar.set_menu_model(sketch_studio.menu_model)
@@ -102,7 +107,7 @@ class SketchModeCmd:
 
             self.active_sketch_workpiece = None
             self._is_editing_new_sketch = False
-            sketch_studio.set_sketch(sketch)
+            sketch_studio.set_sketch(_working_copy(sketch))
             self._win.open_modal_page("sketch")
 
             self._win.menubar.set_menu_model(sketch_studio.menu_model)
