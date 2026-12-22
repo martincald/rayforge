@@ -654,6 +654,9 @@ class DxfImporter(Importer):
                     geo.move_to(end.x, end.y, end.z)
 
     def _get_scale_to_mm(self, doc, default: float = 1.0) -> float:
+        # Without a HEADER section ezdxf makes one, in metres.
+        if b"$INSUNITS" not in self.raw_data:
+            return default
         insunits = doc.header.get("$INSUNITS", 0)
         return units_to_mm.get(insunits, default) or default
 

@@ -56,16 +56,7 @@ ENTITIES = f"0\nSECTION\n2\nENTITIES\n{LINES}0\nENDSEC\n0\nEOF\n"
 HEADER = "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1015\n0\nENDSEC\n"
 
 
-@pytest.mark.parametrize(
-    "header",
-    [
-        HEADER,
-        pytest.param(
-            "", marks=bug("a DXF without a HEADER section counts as metres")
-        ),
-    ],
-    ids=["header", "no header"],
-)
+@pytest.mark.parametrize("header", [HEADER, ""], ids=["header", "no header"])
 async def test_a_file_without_units_is_in_mm(doc_editor, tmp_path, header):
     """A DXF may hold its ENTITIES section only; scripts and small
     converters write that."""
