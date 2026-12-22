@@ -8,6 +8,7 @@ import pytest
 from files_harness import add_shape, an_editor, names
 
 from swiftcut.core.source_asset import SourceAsset
+from swiftcut.doceditor.file_cmd import write_project
 from swiftcut.image import SVG_RENDERER
 
 resource = pytest.importorskip("resource")
@@ -70,3 +71,16 @@ async def test_a_project_is_saved_where_the_name_points(
             assert editor.file.load_project_from_path(target)
             assert names(editor.doc) == ["part"] * count
     assert (tmp_path / name).is_symlink() == (name == "link.ryp")
+
+
+def test_a_read_only_project_is_not_replaced(tmp_path):
+    """A teacher's template."""
+    path = tmp_path / "template.ryp"
+    write_project(path, "old")
+    before = path.read_bytes()
+    path.chmod(0o444)
+
+    with pytest.raises(PermissionError):
+        write_project(path, "new")
+
+    assert path.read_bytes() == before

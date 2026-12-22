@@ -9,6 +9,7 @@ One process writes these files (the app). Two processes saving the same
 file at once are not coordinated.
 """
 
+import errno
 import logging
 import os
 import shutil
@@ -127,8 +128,13 @@ def atomic_write_bytes(path: Path, content: bytes) -> None:
     """Replaces ``path`` with ``content``, without a backup.
 
     The file that was there stays as it is until the new one is written
-    and fsynced beside it. Raises whatever the filesystem raises.
+    and fsynced beside it. Raises whatever the filesystem raises, and
+    PermissionError for a read-only file, which could be replaced.
     """
+    if path.exists() and not os.access(path, os.W_OK):
+        raise PermissionError(
+            errno.EACCES, os.strerror(errno.EACCES), str(path)
+        )
     # Named apart from the file, whose name may be as long as names get.
     tmp_path = _temp_path(path.with_name(".save"))
     try:
