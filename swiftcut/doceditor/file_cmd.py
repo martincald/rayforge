@@ -842,6 +842,7 @@ class FileCmd:
         position_mm: Point | None = None,
         split_paths: bool = False,
         options: ImportOptions | None = None,
+        when_done: Callable[[], None] | None = None,
     ):
         """
         Public, synchronous method to launch a file import in the background.
@@ -862,6 +863,8 @@ class FileCmd:
                 see import_materializer). Without them, a single shape
                 (individual shapes with split_paths) and no placed
                 images, as before there were options.
+            when_done: Called on the main thread once the import has
+                ended, whatever came of it.
         """
         logger.debug(
             f"Loading file: {filename} "
@@ -1034,6 +1037,7 @@ class FileCmd:
             vectorization_spec,
             position_mm,
             key=f"import-{filename}",
+            when_done=when_done and (lambda _task: when_done()),
         )
 
     def execute_batch_import(

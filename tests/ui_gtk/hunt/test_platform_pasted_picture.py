@@ -93,18 +93,7 @@ def paste(ui_context_initializer, ui_task_mgr, monkeypatch):
     path.unlink(missing_ok=True)
 
 
-@pytest.mark.parametrize(
-    "seconds",
-    [
-        0,
-        pytest.param(
-            THINKING_S,
-            marks=pytest.mark.xfail(
-                strict=True, reason="the file is deleted after 5 s"
-            ),
-        ),
-    ],
-)
+@pytest.mark.parametrize("seconds", [0, THINKING_S])
 def test_a_pasted_picture_is_imported_when_the_dialog_is_confirmed(
     paste, seconds
 ):
@@ -116,3 +105,18 @@ def test_a_pasted_picture_is_imported_when_the_dialog_is_confirmed(
     paste.wait_until(lambda: True)
 
     assert len(paste.editor.doc.all_workpieces) == 1
+
+
+@pytest.mark.parametrize("answer", ["import", "cancel"])
+def test_the_file_of_a_pasted_picture_goes_with_the_dialog(paste, answer):
+    path = paste.dialog.file_path
+    assert path.exists()
+
+    if answer == "import":
+        paste.dialog._on_import_clicked(None)
+    else:
+        paste.dialog._on_cancel_clicked(None)
+    paste.wait_until(lambda: not path.exists())
+
+    imported = len(paste.editor.doc.all_workpieces)
+    assert imported == (1 if answer == "import" else 0)

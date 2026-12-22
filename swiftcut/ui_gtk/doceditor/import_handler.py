@@ -30,8 +30,13 @@ def _start_interactive_import(
     file_path: Path,
     mime_type: str,
     position_mm: tuple[float, float] | None = None,
+    when_done: Callable[[], None] | None = None,
 ):
-    """Creates and presents the main interactive import dialog."""
+    """
+    Creates and presents the main interactive import dialog. when_done
+    is called once the file is no longer needed: when the import has
+    ended, or the dialog closed without one.
+    """
     logger.info("Starting interactive import...")
 
     _, features = editor.file.get_importer_info(file_path, mime_type)
@@ -43,6 +48,8 @@ def _start_interactive_import(
         features=features,
     )
 
+    importing = False
+
     # Define the handler locally to capture context from its closure.
     def on_dialog_response(
         sender,
@@ -52,6 +59,8 @@ def _start_interactive_import(
         split_paths: bool = False,
         options: ImportOptions | None = None,
     ):
+        nonlocal importing
+        importing = response_id == "import"
         _on_import_dialog_response(
             sender,
             response_id,
@@ -63,10 +72,16 @@ def _start_interactive_import(
             position_mm,
             split_paths,
             options,
+            when_done,
         )
+
+    def on_closed(_dialog):
+        if when_done is not None and not importing:
+            when_done()
 
     # Use weak=False to prevent the handler from being garbage collected.
     import_dialog.response.connect(on_dialog_response, weak=False)
+    import_dialog.connect("closed", on_closed)
     import_dialog.present(win)
 
 
@@ -81,6 +96,7 @@ def _on_import_dialog_response(
     position_mm: tuple[float, float] | None = None,
     split_paths: bool = False,
     options: ImportOptions | None = None,
+    when_done: Callable[[], None] | None = None,
 ):
     """Callback for when the interactive import dialog is closed."""
     logger.info(f"Received response '{response_id}' from ImportDialog.")
@@ -88,6 +104,7 @@ def _on_import_dialog_response(
         logger.info(
             f"Executing final import for {file_path} with spec: {spec}"
         )
+        ended = {} if when_done is None else {"when_done": when_done}
         editor.file.load_file_from_path(
             file_path,
             mime_type,
@@ -95,6 +112,7 @@ def _on_import_dialog_response(
             position_mm,
             split_paths=split_paths,
             options=options,
+            **ended,
         )
         win.item_revealer.set_reveal_child(False)
 
@@ -313,6 +331,7 @@ def import_file_at_position(
     file_path: Path,
     mime_type: str,
     position_mm: tuple[float, float] | None = None,
+    when_done: Callable[[], None] | None = None,
 ):
     """
     Import a file and optionally position it at specified coordinates.
@@ -324,21 +343,26 @@ def import_file_at_position(
         mime_type: MIME type of the file
         position_mm: Optional (x, y) tuple in world coordinates (mm)
             to center the imported item
+        when_done: Called on the main thread once the file is no
+            longer needed, whether it was imported or not
     """
     # Ask backend for routing decision
     action = editor.file.analyze_import_target(file_path, mime_type)
+    ended = {} if when_done is None else {"when_done": when_done}
 
     if action == ImportAction.INTERACTIVE_CONFIG:
         _start_interactive_import(
-            win, editor, file_path, mime_type, position_mm
+            win, editor, file_path, mime_type, position_mm, **ended
         )
     elif action == ImportAction.DIRECT_LOAD:
         editor.file.load_file_from_path(
-            file_path, mime_type, None, position_mm
+            file_path, mime_type, None, position_mm, **ended
         )
         win.item_revealer.set_reveal_child(False)
     else:
         logger.warning(f"Unsupported file type: {mime_type} for {file_path}")
+        if when_done is not None:
+            when_done()
 
 
 def _on_batch_trace_response(
