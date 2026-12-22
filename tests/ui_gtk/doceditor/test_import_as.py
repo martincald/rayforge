@@ -35,6 +35,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk
 
 from swiftcut import config
+from swiftcut.core.color_preset import ColorPreset
 from swiftcut.core.recipe_manager import RecipeManager
 from swiftcut.core.source_asset import SourceAsset
 from swiftcut.core.vectorization_spec import (
@@ -1222,6 +1223,29 @@ class TestTheLayerSourceIsRemembered:
 
         assert spec.layer_source is LayerSource.COLORS
         assert _listed_layers(dialog) == ["#0000ff", "#ff0000"]
+
+
+class TestAColorRuleKeepsItsLayer:
+    def test_the_spec_names_the_colors_of_the_file_with_a_rule(
+        self, open_dialog, ui_context_initializer, tmp_path
+    ):
+        """A shape with a fill of such a color is on its layer too."""
+        rules = ui_context_initializer.color_preset_mgr
+        for color in ("#ff0000", "#123456"):
+            rules.add_preset(ColorPreset(color, "EngraveStep"))
+        try:
+            dialog, _ = open_dialog(
+                _layer_svg(tmp_path / "two.svg", 2), SvgImporter
+            )
+            _choose(dialog, "Pieces")
+
+            spec = dialog._get_current_spec()
+        finally:
+            for color in ("#ff0000", "#123456"):
+                rules.delete_preset(color)
+
+        assert spec.layer_source is LayerSource.COLORS
+        assert spec.fill_layers == ["#ff0000"]
 
 
 class TestAFileThatCannotBeRead:

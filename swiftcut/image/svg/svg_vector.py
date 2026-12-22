@@ -28,6 +28,7 @@ from ..structures import (
     VectorizationResult,
 )
 from .svg_base import SvgImporterBase
+from .svg_colors import one_color_svg
 from .svg_tree import build_svg_tree
 from .svgutil import NO_COLOR_KEY, extract_layer_manifest
 
@@ -72,6 +73,7 @@ class SvgVectorImporter(SvgImporterBase):
         ):
             use_color_layers = True
             color_attr = spec.color_attr
+            svg_str = one_color_svg(self.trimmed_data, spec).decode("utf-8")
         else:
             use_color_layers = False
             color_attr = ColorAttr.ANY
@@ -138,8 +140,9 @@ class SvgVectorImporter(SvgImporterBase):
         geometries_by_layer: dict[str | None, Geometry] = {}
         if spec.layer_source == LayerSource.COLORS:
             # Extract one merged geometry per resolved color.
+            one_color = one_color_svg(self.trimmed_data, spec)
             buckets_raw = svg_string_to_geometry_by_color(
-                svg_str, 1.0, 1.0, spec.color_attr
+                one_color.decode("utf-8"), 1.0, 1.0, spec.color_attr
             )
             for color_key, geo in buckets_raw:
                 if color_key in target_layer_ids and not geo.is_empty():

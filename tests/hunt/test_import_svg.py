@@ -201,16 +201,13 @@ async def test_a_shape_is_where_its_place_in_the_file_says(
     assert wrong(found.strokes(), [letter_f(10, 40), expected]) is None
 
 
-twice = bug("a shape with a fill and a stroke colour is on two layers")
-
-
 @pytest.mark.parametrize(
     "style",
     [
         LINE,
         'fill="#fff" stroke="none"',
-        pytest.param('fill="#fff" stroke="#000"', marks=twice),
-        pytest.param('style="fill:#0ff;stroke:#000"', marks=twice),
+        'fill="#fff" stroke="#000"',
+        'style="fill:#0ff;stroke:#000"',
     ],
 )
 @pytest.mark.parametrize("program", ["plain", "Inkscape"])

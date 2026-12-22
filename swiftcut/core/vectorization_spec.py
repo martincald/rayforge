@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
@@ -94,10 +94,29 @@ class PassthroughSpec(VectorizationSpec):
     layer_import_mode: LayerImportMode = LayerImportMode.MAP_TO_EXISTING
     layer_source: LayerSource = LayerSource.SVG_LAYERS
     color_attr: ColorAttr = ColorAttr.ANY
+    # By color, a shape goes to the layer of its stroke's color, else of
+    # its fill's: one line, one cut. With a fill of one of these colors
+    # it goes to both, for an operation each: the colors with a color
+    # rule. None is every color, as it was in older projects.
+    fill_layers: list[str] | None = field(default_factory=list)
     trim_padding: float = 0.01
     # The file's placed images come in as workpieces of their own, so
     # its vector pieces render without them.
     images_apart: bool = False
+
+    def fills_apart(self) -> frozenset[str] | None:
+        """
+        The fill colors whose layer holds a shape that has a stroke of
+        another color too; None is every color. New Layers gives each
+        color its layer; Flatten has one layer, where the shape would
+        be twice.
+        """
+        if self.layer_import_mode is LayerImportMode.NEW_LAYERS:
+            return None
+        if self.layer_import_mode is LayerImportMode.FLATTEN:
+            return frozenset()
+        colors = self.fill_layers
+        return None if colors is None else frozenset(colors)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -106,6 +125,7 @@ class PassthroughSpec(VectorizationSpec):
             "layer_import_mode": self.layer_import_mode.value,
             "layer_source": self.layer_source.value,
             "color_attr": self.color_attr.value,
+            "fill_layers": self.fill_layers,
             "trim_padding": self.trim_padding,
             "images_apart": self.images_apart,
             "ppi": self.ppi,
@@ -133,6 +153,7 @@ class PassthroughSpec(VectorizationSpec):
             layer_import_mode=mode,
             layer_source=layer_source,
             color_attr=color_attr_from_value(data.get("color_attr")),
+            fill_layers=data.get("fill_layers"),
             trim_padding=data.get("trim_padding", 0.01),
             images_apart=data.get("images_apart", False),
             ppi=data.get("ppi", 96.0),

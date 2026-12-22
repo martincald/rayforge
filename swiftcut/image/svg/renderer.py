@@ -4,11 +4,11 @@ from typing import TYPE_CHECKING, Optional
 from xml.etree import ElementTree as ET
 
 from raygeo.geo.types import Rect
-from raygeo.svg import filter_svg_by_color
 from raygeo.svg.color import ColorAttr
 
 from ...core.vectorization_spec import LayerSource, PassthroughSpec, TraceSpec
 from ..base_renderer import Renderer, RenderSpecification
+from .svg_colors import color_layer_svg, one_color_svg
 from .svg_fallback import (
     cairo_surface_to_vips,
     render_svg_to_cairo,
@@ -42,6 +42,7 @@ class SvgRenderer(Renderer):
         populates the kwargs with `viewbox` or `visible_layer_ids` as needed.
         """
         kwargs = {}
+        data = source_context.data
         target_width, target_height = target_size
 
         # A segment is required for any special SVG handling.
@@ -64,6 +65,7 @@ class SvgRenderer(Renderer):
                 ):
                     kwargs["color_key"] = segment.layer_id
                     kwargs["color_attr"] = spec.color_attr
+                    data = one_color_svg(data, spec)
                 else:
                     kwargs["visible_layer_ids"] = [segment.layer_id]
 
@@ -83,7 +85,7 @@ class SvgRenderer(Renderer):
         return RenderSpecification(
             width=target_width,
             height=target_height,
-            data=source_context.data,
+            data=data,
             kwargs=kwargs,
             # Vector renders from SVG are pre-masked by their nature;
             # applying a secondary mask based on potentially open-path
@@ -137,11 +139,11 @@ class SvgRenderer(Renderer):
         if visible_layer_ids:
             render_data = filter_svg_layers(data, visible_layer_ids)
         elif kwargs.get("color_key"):
-            render_data = filter_svg_by_color(
-                data.decode("utf-8", errors="replace"),
+            render_data = color_layer_svg(
+                data,
                 kwargs["color_key"],
                 kwargs.get("color_attr") or ColorAttr.ANY,
-            ).encode("utf-8")
+            )
 
         if not render_data:
             return None

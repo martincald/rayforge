@@ -746,6 +746,17 @@ class ImportDialog(Adw.Dialog):
         except OSError:
             return False
 
+    def _colors_with_a_rule(self) -> list[str]:
+        """The file's colors that a color rule gives an operation."""
+        if not self._manifest or not self._color_rules_exist():
+            return []
+        rules = get_context().color_preset_mgr
+        return [
+            layer.id
+            for layer in self._manifest.color_layers
+            if rules.get_preset(layer.id) is not None
+        ]
+
     def _get_layer_source(self) -> LayerSource:
         idx = self.layer_source_row.get_selected()
         return LayerSource.COLORS if idx == 1 else LayerSource.SVG_LAYERS
@@ -959,6 +970,7 @@ class ImportDialog(Adw.Dialog):
                 active_layer_ids=self._get_active_layer_ids(),
                 layer_import_mode=self._get_layer_import_mode(),
                 layer_source=self._get_layer_source(),
+                fill_layers=self._colors_with_a_rule(),
                 ppi=ppi,
             )
         else:
