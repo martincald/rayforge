@@ -72,10 +72,6 @@ async def test_a_stop_while_the_job_is_prepared_cuts_nothing(rig):
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(
-    strict=True,
-    reason="Stop during encoding still moves the head",
-)
 async def test_a_stop_while_the_job_is_encoded_moves_nothing(rig, monkeypatch):
     """
     The driver encodes the job on the task loop itself, so a Stop
@@ -104,10 +100,6 @@ async def test_a_stop_while_the_job_is_encoded_moves_nothing(rig, monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(
-    strict=True,
-    reason="the start-corner move goes out after Stop",
-)
 async def test_a_stop_while_the_start_corner_reads_the_head(rig):
     """
     The head's position is not cached right after a job, a home or a
@@ -128,7 +120,6 @@ async def test_a_stop_while_the_start_corner_reads_the_head(rig):
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(strict=True, reason="the step jog goes out after Stop")
 async def test_a_stop_while_a_step_jog_reads_the_head(rig):
     """The same, for one click of a jog arrow."""
     rig.driver._last_known_pos = None

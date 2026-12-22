@@ -953,7 +953,21 @@ class RuidaDriver(Driver):
             raise RuntimeError(
                 _("the machine is busy; wait for it to stop, or press Stop")
             )
-        blob = build_rd_bytes(ops, self._machine, doc)
+        # Every stop bumps the epoch, so a Stop from here on -- during
+        # the encoding, the pre-move, the settle below or the upload --
+        # ends it. A large job takes a while to encode: in a thread, so
+        # that a Stop gets its turn meanwhile, and with the interlock
+        # held, so that nothing else moves the head.
+        epoch = self._frame_epoch
+        self._jog_busy = True
+        try:
+            blob = await asyncio.to_thread(
+                build_rd_bytes, ops, self._machine, doc
+            )
+        finally:
+            # After a stop the flag is no longer this job's.
+            if self._frame_epoch == epoch:
+                self._jog_busy = False
 
         logger.info(
             f"Job encoded: {num_ops} ops, {len(blob)} bytes",
@@ -976,10 +990,8 @@ class RuidaDriver(Driver):
 
         self._dump_job_blob(blob)
 
-        # Every stop bumps the epoch, so a Stop from here on -- during
-        # the pre-move, the settle below or the upload -- ends it.
-        epoch = self._frame_epoch
-        if not await self._move_to_start_corner(ops):
+        stopped = self._frame_epoch != epoch
+        if stopped or not await self._move_to_start_corner(ops, epoch):
             await self._report_ops_done(on_command_done, 0, num_ops)
             self.job_finished.send(self)
             return
@@ -1243,7 +1255,7 @@ class RuidaDriver(Driver):
             extra=self._log_extra("MACHINE_EVENT"),
         )
         await self._set_travel_speed(self._jog_speed_mm_min)
-        await self._jog_move_to(*target)
+        await self._jog_move_to(*target, epoch)
 
     def can_focus_z(self) -> bool:
         return True
@@ -1314,7 +1326,7 @@ class RuidaDriver(Driver):
             extra=self._log_extra("USER_COMMAND"),
         )
 
-    async def _move_to_start_corner(self, ops: "Ops") -> bool:
+    async def _move_to_start_corner(self, ops: "Ops", epoch: int) -> bool:
         """
         Rapid the head to the corner the job about to run starts at.
 
@@ -1339,7 +1351,6 @@ class RuidaDriver(Driver):
         if not (dx_um or dy_um):
             return True
 
-        epoch = self._frame_epoch
         self._jog_busy = True
         try:
             with self._polling_suspended():
@@ -1355,7 +1366,7 @@ class RuidaDriver(Driver):
                 target_y = origin[1] + dy_um
                 self._log_start_corner_premove(target_x, target_y)
                 await self._set_travel_speed(self._jog_speed_mm_min)
-                target = await self._jog_move_to(target_x, target_y)
+                target = await self._jog_move_to(target_x, target_y, epoch)
                 await self._wait_for_frame_corner(*target, epoch=epoch)
         finally:
             self._jog_busy = False
@@ -1478,7 +1489,7 @@ class RuidaDriver(Driver):
                 for corner in corners:
                     if self._frame_epoch != epoch:
                         break
-                    target = await self._jog_move_to(*corner)
+                    target = await self._jog_move_to(*corner, epoch)
                     await self._wait_for_scale_corner(target, epoch)
         finally:
             self._jog_busy = False
@@ -1787,7 +1798,7 @@ class RuidaDriver(Driver):
                 step_target = self._hold_step_target(pos, deltas, step_um)
                 target = None
                 if step_target != pos:
-                    target = await self._jog_move_to(*step_target)
+                    target = await self._jog_move_to(*step_target, epoch)
             await asyncio.sleep(self.JOG_SETTLE_POLL_INTERVAL)
 
     def _hold_step_target(
@@ -1925,6 +1936,7 @@ class RuidaDriver(Driver):
         if not (dx_um or dy_um):
             return
 
+        epoch = self._frame_epoch
         self._jog_busy = True
         try:
             origin = await self._jog_origin()
@@ -1936,9 +1948,9 @@ class RuidaDriver(Driver):
                 return
             await self._set_travel_speed(speed)
             target = await self._jog_move_to(
-                origin[0] + dx_um, origin[1] + dy_um
+                origin[0] + dx_um, origin[1] + dy_um, epoch
             )
-            await self._wait_for_jog_settled(origin, target, speed)
+            await self._wait_for_jog_settled(origin, target, speed, epoch)
         finally:
             self._jog_busy = False
 
@@ -1956,11 +1968,18 @@ class RuidaDriver(Driver):
             self._set_known_pos(await self._client.read_position())
         return self._last_known_pos
 
-    async def _jog_move_to(self, x_um: int, y_um: int) -> tuple[int, int]:
+    async def _jog_move_to(
+        self, x_um: int, y_um: int, epoch: int
+    ) -> tuple[int, int]:
         """
         Move the head to an absolute target with the interactive D9 10
         command, clamped to the axis travel. No speed is sent; the
         caller streams it first.
+
+        Nothing is sent once a stop has ended epoch, the frame epoch
+        the caller's motion started under: the caller has waited on
+        the wire since, for a position or its speed, and a Stop
+        pressed meanwhile must be the last word.
 
         Coordinates in and out are machine space as the profile
         defines it, which a reversed axis makes negative; the
@@ -1976,6 +1995,8 @@ class RuidaDriver(Driver):
         y_lo, y_hi = self._axis_range("y")
         x_um = max(x_lo, min(x_um, x_hi))
         y_um = max(y_lo, min(y_um, y_hi))
+        if self._frame_epoch != epoch:
+            return x_um, y_um
         await self._client.rapid_move_xy(*self._to_controller(x_um, y_um))
         # Track the commanded target so back-to-back jogs do not
         # compute from a stale polled position.
@@ -1987,9 +2008,13 @@ class RuidaDriver(Driver):
         start: tuple[int, int],
         target: tuple[int, int],
         speed_mm_min: int,
+        epoch: int,
     ) -> None:
         """
         Poll until the head reaches a single-step target, or time out.
+
+        A stop ends the wait at once: the head is not going there any
+        more.
 
         The timeout is the move's own travel time plus a grace period,
         so a slow jog over a long step is not cut short. The start has
@@ -2003,6 +2028,8 @@ class RuidaDriver(Driver):
         timeout = distance_um / speed_um_s + self.JOG_SETTLE_GRACE
         deadline = asyncio.get_event_loop().time() + timeout
         while asyncio.get_event_loop().time() < deadline:
+            if self._frame_epoch != epoch:
+                return
             pos = self._from_controller(await self._client.read_position())
             if pos is not None:
                 self._last_known_pos = pos
