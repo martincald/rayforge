@@ -186,8 +186,8 @@ class LaserStep(Step):
         """Power floor, normalized 0-1.
 
         RDWorks-style controllers apply it below their start speed.
-        Follows Max Power until it is set explicitly, and never rises
-        above it.
+        Follows Max Power until it is set apart from it, and never
+        rises above it. See set_power.
         """
         if self._min_power is None:
             return self.power
@@ -201,6 +201,11 @@ class LaserStep(Step):
         if not (0.0 <= power <= 1.0):
             raise ValueError("Power must be between 0.0 and 1.0")
         if self.power != power:
+            # A saved step and a shipped recipe state a Min Power equal
+            # to the power. Nobody has picked that one, and no step
+            # setting shows it: it goes on following.
+            if self._min_power == self.power:
+                self._min_power = None
             self.power = power
             self.updated.send(self)
 

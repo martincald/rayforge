@@ -53,11 +53,6 @@ def test_a_new_step_keeps_the_two_powers_equal(machine, context_initializer):
     assert _powers(doc, machine) == {(90, 90)}
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="a saved step carries its Min Power as if it had been picked, "
-    "so it no longer follows Power",
-)
 def test_a_power_raised_after_reopening_the_project_is_all_the_power(
     machine, context_initializer
 ):
@@ -70,11 +65,6 @@ def test_a_power_raised_after_reopening_the_project_is_all_the_power(
     assert _powers(opened, machine) == {(90, 90)}
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="a shipped recipe sets Min Power to its own power, and the "
-    "step settings neither show it nor let it follow Power again",
-)
 def test_a_power_raised_after_a_shipped_recipe_is_all_the_power(
     machine, doc_editor, tmp_path, monkeypatch
 ):
@@ -87,3 +77,13 @@ def test_a_power_raised_after_a_shipped_recipe_is_all_the_power(
     assert _powers(doc, machine) == {(65, 65)}
     step.set_power(0.9)
     assert _powers(doc, machine) == {(90, 90)}
+
+
+def test_a_min_power_that_was_picked_stays(machine, context_initializer):
+    doc, step = _doc(context_initializer)
+    step.set_power(0.65)
+    step.set_min_power(0.4)
+    opened = Doc.from_dict(doc.to_dict())
+    (step,) = opened.active_layer.workflow.steps
+    step.set_power(0.9)
+    assert _powers(opened, machine) == {(40, 90)}
