@@ -42,6 +42,13 @@ _REF_DA_01_0620 = b"\xda\x01\x06\x20" + encode35(73) + encode35(73)
 
 _LASER_DEVICE_CMDS = {1: b"\xca\x01\x10", 2: b"\xca\x01\x11"}
 
+# Cuts the controller has no command for, sent as short straight ones.
+_CURVES = (
+    CommandType.ARC_TO,
+    CommandType.BEZIER_TO,
+    CommandType.QUADRATIC_BEZIER_TO,
+)
+
 # Immediate power opcode per laser, used for scanline modulation.
 _IMD_POWER_CMDS = {1: 0xC7, 2: 0xC0, 3: 0xC2, 4: 0xC3}
 
@@ -299,8 +306,8 @@ class RuidaEncoder(OpsEncoder):
         elif ct == CommandType.LINE_TO:
             self._handle_line_to(ops, idx, binary, text)
             self.current_pos = ops.endpoint(idx)
-        elif ct == CommandType.ARC_TO:
-            self._handle_arc_to(ops, idx, binary, text)
+        elif ct in _CURVES:
+            self._handle_curve_to(ops, idx, binary, text)
             self.current_pos = ops.endpoint(idx)
         elif ct == CommandType.SCAN_LINE:
             self._handle_scan_line(ops, idx, binary, text)
@@ -678,19 +685,28 @@ class RuidaEncoder(OpsEncoder):
             )
         self._last_pos_um = (x_um, y_um)
 
-    def _handle_arc_to(
+    def _handle_curve_to(
         self,
         ops: Ops,
         idx: int,
         binary: list[bytes],
         text: list[str],
     ) -> None:
-        """Handle ArcToCommand - linearize arc to series of cuts."""
+        """
+        Handle arcs and Bezier curves - linearize to series of cuts.
+
+        The controller has no curve command. The labels of a material
+        test grid are the Beziers.
+        """
         end = ops.endpoint(idx)
-        _i_val, _j_val, cw = ops.arc_params(idx)
-        text.append(
-            f"; ARC to ({end[0]:.3f}, {end[1]:.3f}) {'CW' if cw else 'CCW'}"
-        )
+        if ops.command_type(idx) == CommandType.ARC_TO:
+            _i_val, _j_val, cw = ops.arc_params(idx)
+            text.append(
+                f"; ARC to ({end[0]:.3f}, {end[1]:.3f}) "
+                f"{'CW' if cw else 'CCW'}"
+            )
+        else:
+            text.append(f"; CURVE to ({end[0]:.3f}, {end[1]:.3f})")
 
         sub_ops = ops.linearize(idx, self.current_pos)
         for j in range(sub_ops.len()):
@@ -762,10 +778,10 @@ class RuidaEncoder(OpsEncoder):
         return box
 
     @staticmethod
-    def _arc_points(
+    def _curve_points(
         ops: Ops, idx: int, start: Point3D
     ) -> list[tuple[float, float]]:
-        """Every point _handle_arc_to cuts an arc through."""
+        """Every point _handle_curve_to cuts a curve through."""
         sub_ops = ops.linearize(idx, start)
         return [
             (sub_ops.endpoint(j)[0], sub_ops.endpoint(j)[1])
@@ -839,8 +855,8 @@ class RuidaEncoder(OpsEncoder):
 
         cutting = (
             CommandType.LINE_TO,
-            CommandType.ARC_TO,
             CommandType.SCAN_LINE,
+            *_CURVES,
         )
         motion = cutting + (CommandType.MOVE_TO,)
         settings = (
@@ -858,7 +874,7 @@ class RuidaEncoder(OpsEncoder):
         cur_power: float | None = None
         cur_air: bool = False
         pos: tuple[float, float] | None = None
-        # Where the body's current_pos is, which an arc is linearized
+        # Where the body's current_pos is, which a curve is linearized
         # from: the same start gives the same segments.
         start = (0.0, 0.0, 0.0)
         job_box: list[float] | None = None
@@ -914,8 +930,8 @@ class RuidaEncoder(OpsEncoder):
             elif ct in motion:
                 end = ops.endpoint(i)
                 points = [(end[0], end[1])]
-                if ct == CommandType.ARC_TO:
-                    points += self._arc_points(ops, i, start)
+                if ct in _CURVES:
+                    points += self._curve_points(ops, i, start)
                 if pos is not None:
                     points.insert(0, pos)
                 if ct == CommandType.SCAN_LINE:

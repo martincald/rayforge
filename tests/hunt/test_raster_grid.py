@@ -88,11 +88,6 @@ def _distance_to_burns(point, burns):
     return np.hypot(*(nearest - point).T).min()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="the encoder skips Bezier commands, so the round parts of the "
-    "labels are not engraved and the next line starts at the wrong place",
-)
 def test_the_labels_of_a_grid_are_engraved_whole(machine, context_initializer):
     """The job's own label curves, against what the laser burns."""
     doc = empty_doc()
