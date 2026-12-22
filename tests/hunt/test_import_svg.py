@@ -24,9 +24,6 @@ def bug(reason):
     return pytest.mark.xfail(strict=True, raises=AssertionError, reason=reason)
 
 
-quarter_mm = bug("the unit Q is read as px")
-
-
 @pytest.mark.parametrize(
     ("attributes", "scale"),
     [
@@ -48,11 +45,7 @@ quarter_mm = bug("the unit Q is read as px")
         ('width="120mm" viewBox="0 0 120 80"', 1),
         ('height="80mm" viewBox="0 0 120 80"', 1),
         ('width="240mm" height="80mm" viewBox="0 0 120 80"', 1),
-        pytest.param(
-            'width="480Q" height="320Q" viewBox="0 0 120 80"',
-            1,
-            marks=quarter_mm,
-        ),
+        ('width="480Q" height="320Q" viewBox="0 0 120 80"', 1),
     ],
 )
 async def test_the_drawing_is_cut_at_its_size(

@@ -21,7 +21,7 @@ _LENGTH = re.compile(
     r"\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*([a-z]*|%)\s*",
     re.IGNORECASE,
 )
-_PER_INCH = {"in": 1, "cm": 2.54, "mm": 25.4, "pt": 72, "pc": 6}
+_PER_INCH = {"in": 1, "cm": 2.54, "mm": 25.4, "q": 101.6, "pt": 72, "pc": 6}
 
 # Programs round a page's width and height and its viewBox: within this
 # share of each other their proportions are the same.
@@ -58,7 +58,7 @@ def plain_svg(data: bytes, ppi: float) -> bytes:
     writer = _PlainWriter()
     writer.write_page(root)
     writer.write(root, _drawing_area(root, ppi))
-    writer.write_proportions(root)
+    writer.write_proportions(root, ppi)
     if not writer.changed:
         return data
     return ET.tostring(root, encoding="utf-8")
@@ -103,10 +103,21 @@ class _PlainWriter:
 
     def write_page(self, root: ET.Element) -> None:
         """
-        The root's viewBox without the commas raygeo cannot read. A
-        width or height in percent is of the window a browser shows the
-        file in: with a viewBox, which has the size, it is left out.
+        The root's width, height and viewBox as raygeo reads them:
+        without the unit Q (a quarter of a mm), a unit in capitals, an
+        exponent or commas. A width or height in percent is of the
+        window a browser shows the file in: with a viewBox, which has
+        the size, it is left out.
         """
+        for name in ("width", "height"):
+            match = _LENGTH.fullmatch(root.get(name, ""))
+            if match is None:
+                continue
+            number, unit = match.groups()
+            if unit in ("Q", "q"):
+                self._set(root, name, f"{float(number) / 4!r}mm")
+            elif unit != unit.lower() or "e" in number.lower():
+                self._set(root, name, f"{float(number)!r}{unit.lower()}")
         box = _viewbox(root)
         if box is None or box[2] <= 0 or box[3] <= 0:
             return
@@ -132,7 +143,7 @@ class _PlainWriter:
                 side = float(match.group(1)) * ratio
                 self._set(root, name, f"{side!r}{match.group(2)}")
 
-    def write_proportions(self, root: ET.Element) -> None:
+    def write_proportions(self, root: ET.Element, ppi: float) -> None:
         """
         The viewBox in the proportions of the page, which the importer
         scales by its width: larger, with the drawing where
@@ -140,8 +151,8 @@ class _PlainWriter:
         or with the drawing stretched, for "none".
         """
         box = _viewbox(root)
-        width = _user_units(root.get("width"))
-        height = _user_units(root.get("height"))
+        width = _user_units(root.get("width"), ppi=ppi)
+        height = _user_units(root.get("height"), ppi=ppi)
         if box is None or not width or not height or min(box[2:]) <= 0:
             return
         x, y, across, down = box

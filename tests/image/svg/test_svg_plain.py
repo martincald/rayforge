@@ -146,3 +146,24 @@ def test_rounded_proportions_are_the_same():
     ):
         data = _svg('<path d="M0 0h9v9z"/>', attributes)
         assert plain_svg(data, 96) is data
+
+
+def test_a_page_in_units_and_numbers_raygeo_does_not_read():
+    for width in ("120MM", "1.2E2mm", "480q", "4.8e2Q"):
+        data = _svg(
+            '<rect width="40Q" height="10MM"/>',
+            f'width="{width}" height="8cm" viewBox="0 0 120 80"',
+        )
+
+        size = SvgImporter(data).scan().natural_size_mm
+
+        assert size == pytest.approx((120, 80)), width
+        # Ten mm of 96 units an inch, in a drawing with a mm a unit.
+        assert _paths(data) == [[0, 0, 37.795276, 37.795276]]
+
+
+def test_a_page_in_px_by_mm_has_the_units_per_inch_for_both():
+    """144 px at 72 an inch and 50.8 mm: a square, as its viewBox."""
+    data = _svg("", 'width="144" height="50.8mm" viewBox="0 0 9 9"')
+
+    assert plain_svg(data, 72) is data
