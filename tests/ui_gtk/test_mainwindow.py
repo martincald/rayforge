@@ -201,6 +201,7 @@ def test_the_canvas_toggles_stay_off_the_top_ruler(app_and_window):
     assert win._surface_vis_overlay.get_margin_top() >= ruler
 
 
+@pytest.mark.ui
 def test_scale_buttons_take_the_frame_slot(app_and_window):
     _app, win = app_and_window
 

@@ -245,7 +245,12 @@ class AxisRenderer:
         # Draw Axes and Labels
         if self.show_axis:
             self._draw_axis_and_labels(
-                ctx, view_transform, adaptive_grid_size_mm, origin_offset_mm
+                ctx,
+                view_transform,
+                adaptive_grid_size_mm,
+                origin_offset_mm,
+                (visible_min_x, visible_max_x, visible_min_y, visible_max_y),
+                (widget_w, widget_h),
             )
 
         ctx.restore()
@@ -315,8 +320,17 @@ class AxisRenderer:
         view_transform: Matrix,
         grid_size_mm: float,
         origin_offset_mm: "Point3D",
+        visible_mm: tuple[float, float, float, float],
+        size_px: tuple[float, float],
     ):
-        """Internal helper to draw the main XY axes and text labels."""
+        """
+        Internal helper to draw the main XY axes and text labels.
+
+        The labels stand at the bed's edge. Zoomed in, that edge is out
+        of view, and they stay at the canvas's own edge instead.
+        """
+        visible_min_x, visible_max_x, visible_min_y, visible_max_y = visible_mm
+        width_px, height_px = size_px
         # Calculate precision needed to display fractional grid sizes,
         # expressed in the user's preferred length unit.
         grid_step_units = grid_size_mm / self.grid_unit_factor
@@ -394,14 +408,19 @@ class AxisRenderer:
 
         # --- Draw Labels ---
         corner_x_label_value = None
+        digit_h = ctx.text_extents("8").height
+        axis_y_px = x_start_px[1]
+        x_label_y = axis_y_px + (-4 if self.y_axis_down else digit_h + 4)
+        pinned_y = min(max(x_label_y, digit_h), height_px)
+        x_labels_pinned = pinned_y != x_label_y
         world_x_for_y_labels = (
             workarea_right if self.x_axis_right else workarea_left
         )
 
         # Draw X Labels
         # Constrained to workarea width
-        min_delta_x = workarea_left - wcs_world_x
-        max_delta_x = workarea_right - wcs_world_x
+        min_delta_x = max(workarea_left, visible_min_x) - wcs_world_x
+        max_delta_x = min(workarea_right, visible_max_x) - wcs_world_x
         k_start_x = math.ceil(min_delta_x / grid_size_mm)
         k_end_x = math.floor(max_delta_x / grid_size_mm)
 
@@ -430,16 +449,13 @@ class AxisRenderer:
             label = f"{round(label_val, precision):g}"
             label_pos_px = view_transform.transform_point((world_x, x_axis_y))
             extents = ctx.text_extents(label)
-            y_offset = -4 if self.y_axis_down else extents.height + 4
 
-            ctx.move_to(
-                label_pos_px[0] - extents.width / 2, label_pos_px[1] + y_offset
-            )
+            ctx.move_to(label_pos_px[0] - extents.width / 2, pinned_y)
             ctx.show_text(label)
 
         # Draw Y Labels
-        min_delta_y = workarea_top - wcs_world_y
-        max_delta_y = workarea_bottom - wcs_world_y
+        min_delta_y = max(workarea_top, visible_min_y) - wcs_world_y
+        max_delta_y = min(workarea_bottom, visible_max_y) - wcs_world_y
 
         k_start_y = math.ceil(min_delta_y / grid_size_mm)
         k_end_y = math.floor(max_delta_y / grid_size_mm)
@@ -480,10 +496,12 @@ class AxisRenderer:
             )
 
             x_offset = 4 if self.x_axis_right else -extents.width - 4
-            ctx.move_to(
-                label_pos_px[0] + x_offset,
-                label_pos_px[1] + extents.height / 2,
-            )
+            label_y = label_pos_px[1] + extents.height / 2
+            # The pinned row of X labels keeps its line to itself.
+            if x_labels_pinned and abs(label_y - pinned_y) < 1.5 * digit_h:
+                continue
+            label_x = max(label_pos_px[0] + x_offset, 0)
+            ctx.move_to(min(label_x, width_px - extents.width), label_y)
             ctx.show_text(label)
 
     def get_x_axis_height(self) -> int:
