@@ -526,10 +526,13 @@ class IntentBuilder:
         """
         part, payload = step.build_compute_payload(self._machine, wp)
         step.populate_payload(payload, self._machine)
-        payload.transformers = self._build_transformer_specs(
-            step.per_workpiece_transformers_dicts,
-            workpiece=wp,
-        )
+        payload.transformers = [
+            *payload.transformers,
+            *self._build_transformer_specs(
+                step.per_workpiece_transformers_dicts,
+                workpiece=wp,
+            ),
+        ]
 
         if step.uses_global_state and step.layer:
             workflow = step.layer.workflow

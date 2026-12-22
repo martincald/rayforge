@@ -18,6 +18,7 @@ from raygeo.ops.assembly import Assembler
 from raygeo.ops.assembly.raster import RasterSpec
 from raygeo.ops.part import Part
 from raygeo.ops.part.image_source import WholeImageSource
+from raygeo.ops.transform.clip import CropSpec
 
 from swiftcut.core.capability import MachineCapability
 from swiftcut.core.path_fills import PathFills, paths_of
@@ -275,11 +276,16 @@ class EngraveStep(LaserStep):
             else spot_x / 2.0
         )
         scan_mode = kwargs["scan_mode"]
+        crop = []
         if depth_mode is DepthMode.POWER_MODULATION:
             # raygeo 1.38 turns the samples of every other segmented
             # row around, but not the row: it was burnt mirrored. The
             # other modes burn a run at one power, so it does not show.
             scan_mode = ScanMode.FULL_SWEEP.name.lower()
+            # The sweep crosses the white margins too, which would move
+            # the corner the job is placed by.
+            if self.scan_mode == ScanMode.SEGMENTED.name:
+                crop = _crop_to_ink(part, alpha)
         x_off, y_off, _w, _h = workpiece.bbox
         alpha_arr = (
             (alpha * 255).astype(np.uint8).tobytes()
@@ -305,7 +311,9 @@ class EngraveStep(LaserStep):
             dot_width_correction_mm=dot_width,
             alpha=alpha_arr,
         )
-        return part, ComputePayload(assembler=Assembler(spec))
+        return part, ComputePayload(
+            assembler=Assembler(spec), transformers=crop
+        )
 
     def assembler_token_params(
         self,
@@ -688,6 +696,28 @@ def _reduce_to_power_levels(
         table[:255] = np.minimum(table[:255], 254)
     image = np.frombuffer(cast("bytes", source.read_all()), np.uint8)
     return WholeImageSource(table[image.reshape(source.height, source.width)])
+
+
+def _crop_to_ink(part: Part, alpha: np.ndarray | None) -> list[CropSpec]:
+    """Cuts the rows to the box around all that is burnt, one pixel
+    wider so that the rows on its edge are inside."""
+    source, density = part.image_source, part.pixels_per_mm
+    if source is None or density is None:
+        return []
+    image = np.frombuffer(cast("bytes", source.read_all()), np.uint8)
+    ink = image.reshape(source.height, source.width) < 255
+    if alpha is not None:
+        ink &= alpha > 0
+    columns = np.flatnonzero(ink.any(axis=0))
+    rows = np.flatnonzero(ink.any(axis=1))
+    if not columns.size:
+        return []
+    left = (columns[0] - 1) / density[0]
+    right = (columns[-1] + 2) / density[0]
+    top = part.size_mm[1] - (rows[0] - 1) / density[1]
+    bottom = part.size_mm[1] - (rows[-1] + 2) / density[1]
+    box = [(left, bottom), (right, bottom), (right, top), (left, top)]
+    return [CropSpec(0.0, 0.0, [box])]
 
 
 def _holds_only_lines(workpiece: WorkPiece) -> bool:
