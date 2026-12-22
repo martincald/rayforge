@@ -15,6 +15,7 @@ from edits_harness import (
     names,
     place,
 )
+from raster_harness import send
 from raygeo.geo import Matrix
 
 from swiftcut.core.asset_registry import asset_type_registry
@@ -155,6 +156,30 @@ def test_a_new_name_leaves_a_sketch_at_its_size(bench):
     assert editor.doc.get_asset_by_uid(sketch.uid).name == "Lid"
     assert shape.size == pytest.approx((200, 100))
     assert job_bytes(editor.doc, machine) == before
+
+
+def test_a_fill_taken_out_of_a_sketch_is_not_engraved(doc_editor):
+    """The lines are the same, so the part keeps its size, not its fill."""
+    from sketcher.core.sketch import Fill
+
+    doc = doc_editor.doc
+    machine = lab_machine(doc_editor.context)
+    doc.active_layer.workflow.set_steps([])
+    step = add_step(doc_editor.context, doc.active_layer, "EngraveStep")
+    step.engrave_mode = "OUTLINE"
+    sketch = _sketch()
+    loop = [(line.id, True) for line in sketch.registry.entities]
+    sketch.fills.append(Fill("fill", loop, color=(0, 0, 0, 1)))
+    doc.add_asset(sketch)
+    doc_editor.edit.add_geometry_provider_instance(sketch.uid, (300, 300))
+    filled = sum(burn.length for burn in send(doc, machine)[1])
+
+    doc_editor.history_manager.execute(
+        UpdateAssetCommand(doc, sketch.uid, sketch.to_dict() | {"fills": []})
+    )
+
+    lines = sum(burn.length for burn in send(doc, machine)[1])
+    assert lines < filled / 10
 
 
 def test_undo_of_duplicating_stock_removes_its_material_entry(bench):

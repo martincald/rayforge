@@ -107,8 +107,10 @@ class UpdateAssetCommand(Command):
             if before is not None:
                 drawn, _ = before.get_geometry(params=params)
                 if drawn.to_dict() == geometry.to_dict():
-                    # Only another name: it keeps the size it was given
-                    # on the canvas.
+                    # Another name, or other fills: it keeps the size it
+                    # was given on the canvas.
+                    workpiece.clear_render_cache()
+                    workpiece.updated.send(workpiece)
                     continue
 
             if geometry.is_empty():
