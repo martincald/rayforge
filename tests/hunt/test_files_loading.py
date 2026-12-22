@@ -12,7 +12,6 @@ from files_harness import (
 )
 
 
-@pytest.mark.xfail(strict=True, reason="the document is swapped first")
 @pytest.mark.asyncio
 async def test_a_project_that_fails_to_open_does_not_take_the_open_ones_place(
     context_initializer, task_mgr, tmp_path

@@ -1590,7 +1590,14 @@ class FileCmd:
 
             new_doc, stamp = build()
 
-            self._editor.set_doc(new_doc)
+            old_doc, was_saved = self._editor.doc, self._editor.is_saved
+            try:
+                self._editor.set_doc(new_doc)
+            except Exception:
+                self._editor.set_doc(old_doc)
+                if was_saved:
+                    self._editor.mark_as_saved()
+                raise
             self._editor.set_file_path(None if untitled else file_path)
             if not untitled:
                 # The file as read: a save elsewhere since is not it.
