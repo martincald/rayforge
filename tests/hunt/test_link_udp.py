@@ -94,3 +94,31 @@ async def test_a_stop_during_the_upload_is_the_last_word(driver, device):
     after = device.received[device.received.index(STOP) + 1 :]
 
     assert [c for c in after if device.is_chunk(c)] == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason="Ethernet: a Stop waits its turn behind a lost chunk reply",
+)
+async def test_a_stop_does_not_wait_for_a_lost_reply(
+    driver, device, monkeypatch
+):
+    """
+    The chunk is not repeated after the Stop (LNK-17), but D8 01 goes out
+    only once the reply has been waited for: 4 s as shipped. Whether the
+    controller takes it before the chunk is answered is not known here.
+    """
+    monkeypatch.setattr(ruida_client, "JOB_ACK_TIMEOUT", 2.0)
+    device.deaf_to_chunks = 1
+    run = asyncio.create_task(driver.run(encoded(), Doc(), square_job()))
+    await until(lambda: any(map(device.is_chunk, device.received)))
+    loop = asyncio.get_running_loop()
+    pressed = loop.time()
+    stop = asyncio.create_task(driver.cancel())
+    await until(lambda: STOP in device.received, timeout=20)
+    waited = loop.time() - pressed
+    await asyncio.gather(stop, run)
+
+    assert waited < 1.0, f"D8 01 went out {waited:.1f} s after the press"
