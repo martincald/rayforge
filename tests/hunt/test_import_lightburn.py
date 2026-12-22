@@ -53,7 +53,6 @@ async def test_shapes_and_groups_are_where_they_were(doc_editor, tmp_path):
     assert wrong(found.strokes(), [letter_f(10, 10), quarter]) is None
 
 
-@bug("the first layer goes to the open document's layer, without its step")
 async def test_every_layer_keeps_its_settings(doc_editor, tmp_path):
     """20 % at 10 mm/s and 15 % at 200 mm/s."""
     path = write_lightburn(
@@ -232,7 +231,6 @@ async def test_a_picture_has_the_power_of_its_layer(doc_editor, tmp_path):
     assert max(b.power for b in burns) == pytest.approx(0.4, abs=0.01)
 
 
-@bug("the first layer goes to the open document's layer, without its step")
 async def test_a_project_with_only_a_picture_engraves_it(doc_editor, tmp_path):
     path = write_lightburn(
         tmp_path / "f.lbrn2",

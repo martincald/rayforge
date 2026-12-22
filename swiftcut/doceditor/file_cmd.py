@@ -650,7 +650,16 @@ class FileCmd:
             items, vectorization_spec, prepared.options
         )
         doc = self._editor.doc
-        pairs = self._resolve_destinations(items, mode, own_layers=operations)
+        own_layers = {
+            item.uid
+            for item in items
+            if isinstance(item, Layer)
+            and item.workflow is not None
+            and item.workflow.has_steps()
+        }
+        pairs = self._resolve_destinations(
+            items, mode, own_layers=own_layers.union(operations)
+        )
         pairs = materialize(pairs, source, prepared, doc)
         order = dict(operations)
         if prepared.interior_layer is not None:
