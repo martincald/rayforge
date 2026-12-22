@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 from ..core.asset import IAsset
 from ..core.asset_registry import asset_type_registry
 from ..core.stock_asset import StockAsset
-from ..core.undo import ChangePropertyCommand, Command, ListItemCommand
+from ..core.undo import ChangePropertyCommand, Command, RemoveItemsCommand
 
 if TYPE_CHECKING:
     from ..core.doc import Doc
@@ -15,6 +15,23 @@ if TYPE_CHECKING:
     from .editor import DocEditor
 
 logger = logging.getLogger(__name__)
+
+
+class _RemoveAssetCommand(Command):
+    """Removes an asset; undo puts it back at its place in the list."""
+
+    def __init__(self, doc: Doc, asset: IAsset):
+        super().__init__(_("Remove asset definition"))
+        self.doc = doc
+        self.asset = asset
+        self._index: int | None = None
+
+    def execute(self) -> None:
+        self._index = self.doc.asset_order.index(self.asset.uid)
+        self.doc.remove_asset(self.asset)
+
+    def undo(self) -> None:
+        self.doc.add_asset(self.asset, self._index)
 
 
 class UpdateAssetCommand(Command):
@@ -184,29 +201,14 @@ class AssetCmd:
         tx_name = _("Delete Asset '{name}'").format(name=asset_to_delete.name)
         with history.transaction(tx_name) as t:
             # First, remove the dependent DocItems from the document tree.
-            for item in dependent_items:
-                if not item.parent:
-                    continue
-                t.execute(
-                    ListItemCommand(
-                        owner_obj=item.parent,
-                        item=item,
-                        undo_command="add_child",
-                        redo_command="remove_child",
-                        name=_("Remove dependent item"),
-                    )
-                )
-
-            # Finally, remove the asset definition itself.
             t.execute(
-                ListItemCommand(
-                    owner_obj=self.doc,
-                    item=asset_to_delete,
-                    undo_command="add_asset",
-                    redo_command="remove_asset",
-                    name=_("Remove asset definition"),
+                RemoveItemsCommand(
+                    dependent_items, name=_("Remove dependent item")
                 )
             )
+
+            # Finally, remove the asset definition itself.
+            t.execute(_RemoveAssetCommand(self.doc, asset_to_delete))
 
     def toggle_asset_visibility(self, asset: IAsset):
         """

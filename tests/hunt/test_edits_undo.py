@@ -59,7 +59,6 @@ def _sketch(name="sketch"):
     return sketch
 
 
-@pytest.mark.xfail(strict=True, reason="undo adds the items at the end")
 def test_undo_of_move_to_layer_restores_the_cutting_order(bench):
     editor, machine, layer, other = bench
     before = job_bytes(editor.doc, machine)
@@ -71,7 +70,6 @@ def test_undo_of_move_to_layer_restores_the_cutting_order(bench):
     assert job_bytes(editor.doc, machine) == before
 
 
-@pytest.mark.xfail(strict=True, reason="undo adds the items at the end")
 @pytest.mark.asyncio
 async def test_undo_of_combine_restores_the_cutting_order(bench):
     editor, machine, layer, _other = bench
@@ -86,7 +84,6 @@ async def test_undo_of_combine_restores_the_cutting_order(bench):
     assert job_bytes(editor.doc, machine) == before
 
 
-@pytest.mark.xfail(strict=True, reason="undo adds the items at the end")
 def test_undo_of_an_asset_delete_restores_the_order(bench):
     editor, machine, layer, _other = bench
     first, second = _sketch("first"), _sketch("second")
@@ -94,12 +91,14 @@ def test_undo_of_an_asset_delete_restores_the_order(bench):
         editor.doc.add_asset(sketch)
         editor.edit.add_geometry_provider_instance(sketch.uid, (x, 300))
     order = names(layer.get_content_items())
+    assets = names(editor.doc.get_all_assets())
     before = job_bytes(editor.doc, machine)
     editor.asset.delete_asset(first)
 
     editor.history_manager.undo()
 
     assert names(layer.get_content_items()) == order
+    assert names(editor.doc.get_all_assets()) == assets
     assert job_bytes(editor.doc, machine) == before
 
 

@@ -1,6 +1,5 @@
 import asyncio
 import logging
-from collections import defaultdict
 from collections.abc import Callable
 from gettext import gettext as _
 from typing import TYPE_CHECKING
@@ -16,6 +15,7 @@ from ..core.item_group import (
     UpdateItemGroupCommand,
 )
 from ..core.layer import Layer
+from ..core.undo import RemoveItemsCommand
 from ..core.undo.command import Command
 from ..core.workpiece import WorkPiece
 from .split_cmd import PathSplitStrategy
@@ -46,11 +46,7 @@ class _CreateGroupCommand(Command):
         self.items_to_group = list(items_to_group)
         self.pipeline = pipeline
         self.new_group: Group | None = None
-        self._original_parents: dict[str, DocItem] = {
-            item.uid: item.parent
-            for item in self.items_to_group
-            if item.parent
-        }
+        self._removal = RemoveItemsCommand(self.items_to_group)
         self._original_matrices: dict[str, Matrix] = {
             item.uid: item.matrix.copy() for item in self.items_to_group
         }
@@ -71,20 +67,13 @@ class _CreateGroupCommand(Command):
             self.layer.add_child(self.new_group)
 
             # --- Bulk Reparenting to Prevent Signal Storm ---
-            # 1. Group items by their original parent.
-            items_by_parent = defaultdict(list)
-            for item in self.items_to_group:
-                if item.parent:
-                    items_by_parent[item.parent].append(item)
+            # 1. Remove items from old parents in batches.
+            self._removal.execute()
 
-            # 2. Remove items from old parents in batches.
-            for parent, items in items_by_parent.items():
-                parent.remove_children(items)
-
-            # 3. Add all items to the new group in one batch.
+            # 2. Add all items to the new group in one batch.
             self.new_group.add_children(self.items_to_group)
 
-            # 4. Set final local matrices *after* reparenting is complete.
+            # 3. Set final local matrices *after* reparenting is complete.
             for item in self.items_to_group:
                 item.matrix = result.child_matrices[item.uid]
 
@@ -98,22 +87,14 @@ class _CreateGroupCommand(Command):
             # 1. Remove all children from the group in one batch.
             self.new_group.remove_children(self.items_to_group)
 
-            # 2. Group items by their original parent for re-adding.
-            items_by_original_parent = defaultdict(list)
-            for item in self.items_to_group:
-                original_parent = self._original_parents.get(item.uid)
-                if original_parent:
-                    items_by_original_parent[original_parent].append(item)
+            # 2. Remove the now-empty group.
+            self.layer.remove_child(self.new_group)
 
-            # 3. Re-add items to their original parents in batches and
-            # restore their original matrices.
-            for parent, items in items_by_original_parent.items():
-                parent.add_children(items)
+            # 3. Put the items back in their places, which is their turn
+            # in the cutting order, and restore their matrices.
+            self._removal.undo()
             for item in self.items_to_group:
                 item.matrix = self._original_matrices[item.uid]
-
-            # 5. Finally, remove the now-empty group.
-            self.layer.remove_child(self.new_group)
 
 
 class _UngroupCommand(Command):
