@@ -87,3 +87,17 @@ def test_a_min_power_that_was_picked_stays(machine, context_initializer):
     (step,) = opened.active_layer.workflow.steps
     step.set_power(0.9)
     assert _powers(opened, machine) == {(40, 90)}
+
+
+@pytest.mark.parametrize("way", ["down", "up"])
+def test_a_picked_min_power_stays_when_power_passes_it(
+    machine, context_initializer, way
+):
+    """Power goes through the value of Min Power and back, as a slider or
+    an Undo does."""
+    doc, step = _doc(context_initializer)
+    step.set_power(0.8)
+    step.set_min_power(0.2)
+    for power in (0.2, 0.8) if way == "down" else (0.1, 0.2, 0.8):
+        step.set_power(power)
+    assert _powers(doc, machine) == {(20, 80)}

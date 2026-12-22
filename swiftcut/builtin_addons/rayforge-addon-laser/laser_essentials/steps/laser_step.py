@@ -34,6 +34,7 @@ class LaserStep(Step):
         # None means "follow Max Power", so a subclass that sets its own
         # default power does not end up with a floor above its ceiling.
         self._min_power: float | None = None
+        self._min_power_was_apart = False
         self.max_power: int = 1000
         self.air_assist: bool = False
         self.tab_power: float = 0.0
@@ -196,6 +197,7 @@ class LaserStep(Step):
     @min_power.setter
     def min_power(self, power: float | None) -> None:
         self._min_power = None if power is None else float(power)
+        self._min_power_was_apart = False
 
     def set_power(self, power: float):
         if not (0.0 <= power <= 1.0):
@@ -203,8 +205,11 @@ class LaserStep(Step):
         if self.power != power:
             # A saved step and a shipped recipe state a Min Power equal
             # to the power. Nobody has picked that one, and no step
-            # setting shows it: it goes on following.
-            if self._min_power == self.power:
+            # setting shows it: it goes on following. One that Power
+            # only passes on its way was picked, and stays.
+            if self._min_power != self.power:
+                self._min_power_was_apart = True
+            elif not self._min_power_was_apart:
                 self._min_power = None
             self.power = power
             self.updated.send(self)
