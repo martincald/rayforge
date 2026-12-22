@@ -70,7 +70,6 @@ def test_a_formula_is_given_up_when_it_never_ends():
         pytest.fail("still working on 9**9**9 after 4 s")
 
 
-@pytest.mark.xfail(strict=True, reason="the SVG reader runs out of stack")
 def test_a_deeply_nested_drawing_does_not_end_the_program():
     """In a process of its own: today it dies of a segmentation fault,
     and with it whatever the student had not saved."""

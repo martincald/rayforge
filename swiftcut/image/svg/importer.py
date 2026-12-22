@@ -22,6 +22,7 @@ from ..structures import (
     ParsingResult,
     VectorizationResult,
 )
+from .svg_depth import SvgDepthError, check_depth
 from .svg_plain import plain_svg
 from .svg_trace import SvgTraceImporter
 from .svg_tree import build_svg_tree
@@ -68,6 +69,11 @@ class SvgImporter(Importer):
         super().__init__(strip_doctype(utf8_svg(data)), source_file)
         if error:
             self.add_error(error)
+        try:
+            check_depth(self.raw_data)
+        except SvgDepthError as e:
+            self.raw_data = b""
+            self.add_error(str(e))
 
     def build_tree(self, ppi: float | None = None) -> ImportTree | None:
         ppi = units_per_inch(self.raw_data, ppi)

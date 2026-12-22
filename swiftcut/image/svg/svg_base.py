@@ -22,6 +22,7 @@ from ..structures import (
     ParsingResult,
 )
 from .renderer import SVG_RENDERER
+from .svg_depth import check_depth
 from .svg_plain import plain_svg
 from .svg_tree import visible_svg
 from .svgutil import (
@@ -50,6 +51,7 @@ class SvgImporterBase(Importer):
     def __init__(self, data: bytes, source_file: Path | None = None):
         super().__init__(strip_doctype(utf8_svg(data)), source_file)
         self.trimmed_data: bytes | None = None
+        check_depth(self.raw_data)
         self._ppi_cache: dict[float | None, float] = {}
         self._plain_cache: dict[float, bytes] = {}
 

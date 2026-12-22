@@ -43,6 +43,7 @@ from ..import_tree import (
     LayerNode,
     PathNode,
 )
+from .svg_depth import check_depth
 from .svgutil import (
     SVG_NS,
     get_natural_size,
@@ -116,6 +117,7 @@ def build_svg_tree(
     """
     data = strip_doctype(utf8_svg(data))
     ppi = units_per_inch(data, ppi)
+    check_depth(data)
     data = visible_svg(data)
     root = ET.fromstring(data)
     builder = _SvgTreeBuilder(root, source_file)
