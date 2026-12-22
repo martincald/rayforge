@@ -290,6 +290,29 @@ class EngraveStep(LaserStep):
     ) -> dict | None:
         return self.get_assembler_kwargs(machine, workpiece)
 
+    def get_cache_params(self) -> dict[str, Any]:
+        """Adds the settings that shape the image before assembly.
+
+        They are baked into the image source, not passed to the
+        assembler, so its kwargs do not hold them.
+        """
+        params = super().get_cache_params()
+        params.update(
+            {
+                "invert": self.invert,
+                "auto_levels": self.auto_levels,
+                "black_point": self.black_point,
+                "white_point": self.white_point,
+                "threshold": self.threshold,
+                "dither_algorithm": (
+                    self.dither_algorithm.value
+                    if self.dither_algorithm
+                    else None
+                ),
+            }
+        )
+        return params
+
     def to_dict(self) -> dict:
         result = super().to_dict()
         result["scan_angle"] = self.scan_angle

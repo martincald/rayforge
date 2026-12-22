@@ -170,11 +170,6 @@ def _turn_on(step, transformer: str) -> None:
         "dither_algorithm",
     ],
 )
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="six engrave settings are not in the cache token",
-)
 async def test_an_engraving_tone_setting_reaches_the_job(
     bench, key, value, given
 ):
