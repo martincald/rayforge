@@ -190,6 +190,9 @@ PANEL_MAX_WIDTH = scaled(COMPACT.panel_max_width)
 #: canvas, they scroll inside themselves instead of covering it.
 OVERLAY_PANEL_WIDTH = scaled(COMPACT.overlay_panel_width)
 OVERLAY_PANEL_HEIGHT_FRACTION = 0.6
+#: The room the Preview box takes at the bottom of the canvas, with its
+#: margins. The panels end above it.
+PREVIEW_ROW = CONTROL_SIZE + 2 * (SPACE_TIGHT + SPACE_CONTROL)
 
 
 # --- Dock furniture --------------------------------------------------

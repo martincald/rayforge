@@ -44,6 +44,7 @@ from swiftcut.shared.tasker import task_mgr
 from swiftcut.ui_gtk.canvas2d.elements.testcut_marker import (
     square_from_corner,
 )
+from swiftcut.ui_gtk.layout import OVERLAY_PANEL_WIDTH
 from swiftcut.ui_gtk.mainwindow import MainWindow
 
 logger = logging.getLogger(__name__)
@@ -199,6 +200,53 @@ def test_the_canvas_toggles_stay_off_the_top_ruler(app_and_window):
     ruler = win.surface._axis_renderer.get_x_axis_height()
 
     assert win._surface_vis_overlay.get_margin_top() >= ruler
+
+
+def _toggles_and_pane_agree(win) -> bool:
+    """The button, the pane and the room left for it say the same."""
+    shown = win._right_pane.get_visible()
+    beside = win._surface_vis_overlay.get_margin_end() > OVERLAY_PANEL_WIDTH
+    button = win._surface_vis_overlay.side_panel_button
+    return shown == beside == button.get_active()
+
+
+@pytest.mark.ui
+def test_the_side_panel_has_a_button_on_the_canvas(app_and_window):
+    _app, win = app_and_window
+    config = get_context().config
+    preference = config.right_panel_visible
+    button = win._surface_vis_overlay.side_panel_button
+    assert _toggles_and_pane_agree(win)
+
+    # Collapsed by a small window, the button brings the panel back,
+    # and what is done there is not the preference for a big one.
+    win._on_narrow_changed(None, True)
+    assert not win._right_pane.get_visible()
+    assert _toggles_and_pane_agree(win)
+    for _press in range(2):
+        shown = win._right_pane.get_visible()
+        button.activate_action("win.toggle_right_panel", None)
+        assert win._right_pane.get_visible() is not shown
+        assert _toggles_and_pane_agree(win)
+        assert config.right_panel_visible is preference
+
+    win._on_narrow_changed(None, False)
+    assert win._right_pane.get_visible() is preference
+    assert _toggles_and_pane_agree(win)
+
+
+@pytest.mark.ui
+def test_a_hidden_side_panel_stays_hidden_at_launch(
+    ui_context_initializer, request
+):
+    get_context().config.set_right_panel_visible(False)
+    try:
+        _app, win = request.getfixturevalue("app_and_window")
+
+        assert not win._right_pane.get_visible()
+        assert _toggles_and_pane_agree(win)
+    finally:
+        get_context().config.set_right_panel_visible(True)
 
 
 @pytest.mark.ui

@@ -428,6 +428,25 @@ class TestRevealWorldBox:
         assert not s.reveal_world_box(50, 40, 130, 90)
         assert s.zoom_level == 1.0
 
+    def test_a_shape_that_overflows_a_zoomed_view_is_fitted(
+        self, world_surface_factory, finish_animation
+    ):
+        s = world_surface_factory()
+        box = (90.0, 65.0, 110.0, 85.0)
+        s.set_zoom(20.0)
+        s.set_pan(95.0, -68.0)
+        left, top, right, bottom = self._on_screen(s, *box)
+        assert left < 0 or top < 0 or right > 800 or bottom > 600
+
+        assert s.reveal_world_box(*box)
+        finish_animation(s)
+
+        left, top, right, bottom = self._on_screen(s, *box)
+        assert left >= 0
+        assert top >= 0
+        assert right <= self.WIDTH
+        assert bottom <= self.HEIGHT
+
     def test_a_big_shape_out_of_view_brings_the_bed_back(
         self, world_surface_factory, finish_animation
     ):

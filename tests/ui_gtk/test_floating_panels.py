@@ -202,6 +202,22 @@ def test_the_properties_panel_scrolls_its_rows_inside_its_card(
 
 
 @pytest.mark.ui
+def test_the_row_left_for_the_preview_box_fits_it():
+    from gi.repository import Gtk
+
+    from swiftcut.ui_gtk.shared.time_estimate_overlay import (
+        TimeEstimateOverlay,
+    )
+
+    box = TimeEstimateOverlay()
+    box.set_estimated_time(90)
+    box.preview_bar.controls.set_visible(True)
+
+    _minimum, natural, *_ = box.measure(Gtk.Orientation.VERTICAL, -1)
+    # GTK counts a widget's margins into its measure.
+    assert natural <= layout.PREVIEW_ROW
+
+
 def test_the_sidebar_takes_the_canvas_and_caps_each_panel(monkeypatch):
     from gi.repository import Gdk, GLib
 
@@ -227,7 +243,9 @@ def test_the_sidebar_takes_the_canvas_and_caps_each_panel(monkeypatch):
 
     assert placed is True
     assert (allocation.x, allocation.y) == (0, 0)
-    assert (allocation.width, allocation.height) == (1100, 800)
+    assert allocation.width == 1100
+    # Down to the Preview box, which it would otherwise lie over.
+    assert allocation.height == 800 - layout.PREVIEW_ROW
     # The panels are resized after layout, not inside it.
     window.workflowview.set_max_height.assert_not_called()
     assert len(scheduled) == 1

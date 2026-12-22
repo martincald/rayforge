@@ -74,6 +74,7 @@ from .haptics import haptics
 from .layout import (
     OVERLAY_PANEL_HEIGHT_FRACTION,
     OVERLAY_PANEL_WIDTH,
+    PREVIEW_ROW,
     SPACE_CONTROL,
     SPACE_GROUP,
     stylesheet,
@@ -426,11 +427,8 @@ class MainWindow(Adw.ApplicationWindow):
         self._surface_vis_overlay = VisibilityOverlay(
             show_workpiece=True,
             show_tabs=True,
+            show_side_panel=True,
             shortcuts=SHORTCUTS,
-        )
-        # Clear of the right pane: its width and its margins.
-        self._surface_vis_overlay.set_margin_end(
-            OVERLAY_PANEL_WIDTH + 2 * SPACE_GROUP
         )
         # Level with the workflow card, and off the top ruler's numbers.
         self._surface_vis_overlay.set_margin_top(2 * SPACE_CONTROL)
@@ -480,7 +478,12 @@ class MainWindow(Adw.ApplicationWindow):
         self._right_pane.set_halign(Gtk.Align.END)
         self._right_pane.set_valign(Gtk.Align.START)
         self._right_pane.set_propagate_natural_height(True)
+        self._right_pane.set_visible(get_context().config.right_panel_visible)
         self._canvas_overlay.add_overlay(self._right_pane)
+        self._right_pane.connect(
+            "notify::visible", self._keep_toggles_clear_of_right_pane
+        )
+        self._keep_toggles_clear_of_right_pane()
         # The last height cap given to the floating panels.
         self._panel_height_cap: int | None = None
         self._canvas_overlay.connect(
@@ -529,12 +532,12 @@ class MainWindow(Adw.ApplicationWindow):
         right_pane_box.append(self.item_revealer)
 
         # Below this width the sidebar would cover most of the canvas,
-        # so it collapses. The overlay it kept clear of moves back to
-        # the edge, and the View menu can still bring the sidebar back.
+        # so it collapses. The panel button in the canvas's toggles, and
+        # the View menu, can still bring it back.
+        self._narrow = False
         narrow = Adw.Breakpoint.new(
             Adw.BreakpointCondition.parse(f"max-width: {_NARROW_WIDTH}px")
         )
-        narrow.add_setter(self._surface_vis_overlay, "margin-end", SPACE_GROUP)
         narrow.connect("apply", self._on_narrow_changed, True)
         narrow.connect("unapply", self._on_narrow_changed, False)
         self._canvas_bin.add_breakpoint(narrow)
@@ -838,8 +841,8 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_items_imported(self, sender, *, items, individual: bool):
         """
         Shapes imported individually are selected (a hidden layer's
-        shapes cannot be). An import that lands outside the view, or as
-        a speck on the bed, is brought into view.
+        shapes cannot be). An import that does not fit the view as it
+        stands, or is a speck on the bed, is brought into view.
         """
         if individual:
             self.surface.select_items(items)
@@ -2088,11 +2091,19 @@ class MainWindow(Adw.ApplicationWindow):
         Only the view changes: widening again shows the sidebar if,
         and only if, the user had it shown.
         """
+        self._narrow = narrow
         visible = not narrow and get_context().config.right_panel_visible
         self._right_pane.set_visible(visible)
         action = self.lookup_action("toggle_right_panel")
         if isinstance(action, Gio.SimpleAction):
             action.set_state(GLib.Variant.new_boolean(visible))
+
+    def _keep_toggles_clear_of_right_pane(self, *_args):
+        """The canvas toggles stand beside the right pane, or at the edge."""
+        beside = OVERLAY_PANEL_WIDTH + SPACE_GROUP
+        self._surface_vis_overlay.set_margin_end(
+            SPACE_GROUP + (beside if self._right_pane.get_visible() else 0)
+        )
 
     def _on_canvas_overlay_child_position(
         self, overlay: Gtk.Overlay, child: Gtk.Widget, allocation
@@ -2100,8 +2111,9 @@ class MainWindow(Adw.ApplicationWindow):
         """
         Cap each floating panel at a share of the canvas height.
 
-        The sidebar gets the whole canvas, and its own alignment places
-        it at the top right at its natural size inside that. Each panel
+        The sidebar gets the canvas down to the Preview box's row, and
+        its own alignment places it at the top right at its natural size
+        inside that. Each panel
         in it is capped at the share and scrolls inside its own card
         past it; the sidebar scrolls only when the two capped panels
         together still overrun the canvas. Every other overlay keeps
@@ -2112,7 +2124,9 @@ class MainWindow(Adw.ApplicationWindow):
         allocation.x = 0
         allocation.y = 0
         allocation.width = overlay.get_width()
-        allocation.height = overlay.get_height()
+        allocation.height = max(
+            overlay.get_height() - PREVIEW_ROW, overlay.get_height() // 2
+        )
         cap = round(overlay.get_height() * OVERLAY_PANEL_HEIGHT_FRACTION)
         if cap != self._panel_height_cap:
             self._panel_height_cap = cap
@@ -2128,10 +2142,15 @@ class MainWindow(Adw.ApplicationWindow):
     def on_toggle_right_panel_state_change(
         self, action: Gio.SimpleAction, value: GLib.Variant
     ):
+        """
+        Shows or hides the sidebar. On a narrow window, which hides it
+        by itself, that is for now and not the user's preference.
+        """
         is_visible = value.get_boolean()
         action.set_state(value)
         self._right_pane.set_visible(is_visible)
-        get_context().config.set_right_panel_visible(is_visible)
+        if not self._narrow:
+            get_context().config.set_right_panel_visible(is_visible)
 
     def _on_dialog_notification(self, sender, message: str = ""):
         """Shows a toast when requested by a child dialog."""

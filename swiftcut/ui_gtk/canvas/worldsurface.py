@@ -450,7 +450,7 @@ class WorldSurface(Canvas):
         """
         Eases the view to a box of the world that is hard to find as the
         view stands now (its size, pan and zoom as of this call, so a
-        window just resized to or from full screen counts): its centre
+        window just resized to or from full screen counts): some of it
         out of view, or the whole of it a speck. A box too big to zoom
         in on brings the whole bed back. ``covered_right`` is the width
         in px that panels cover. Returns True if the view had to move.
@@ -459,11 +459,15 @@ class WorldSurface(Canvas):
         if width <= 0 or height <= 0:
             return False
         middle = ((x0 + x1) / 2, (y0 + y1) / 2)
-        px, py = self.view_transform.transform_point(middle)
-        scale_x, scale_y = map(abs, self.view_transform.get_scale())
-        longest_px = max((x1 - x0) * scale_x, (y1 - y0) * scale_y)
-        in_view = 0 <= px <= self.get_width() and 0 <= py <= height
-        if in_view and longest_px >= _SPECK_PX:
+        left, bottom = self.view_transform.transform_point((x0, y0))
+        right, top = self.view_transform.transform_point((x1, y1))
+        in_view = (
+            left >= 0
+            and right <= self.get_width()
+            and top >= 0
+            and bottom <= height
+        )
+        if in_view and max(right - left, bottom - top) >= _SPECK_PX:
             return False
 
         self._update_zoom_bounds()
