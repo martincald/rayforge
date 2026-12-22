@@ -26,8 +26,9 @@ representation of the inputs that affect a node's output:
   epoch tells two documents with the same uids apart.
   For step scopes declaring a position-sensitive transformer (see
   :meth:`Step.is_position_sensitive`),
-  ``transform_revision`` of the workpiece is folded into the token;
-  otherwise it is omitted so pure moves do not invalidate workpiece
+  ``transform_revision`` and the world transform of the workpiece (a
+  move of its group changes only the latter) are folded into the token;
+  otherwise they are omitted so pure moves do not invalidate workpiece
   compute results.
 
 * **Aggregate tokens** hash
@@ -391,6 +392,7 @@ class IntentBuilder:
         }
         if pos_sensitive:
             payload["xf_rev"] = wp.transform_revision
+            payload["world"] = wp.get_world_transform().to_list()
             payload["stock_rev"] = self._stock_revision()
         if step.uses_global_state and step.layer and step.layer.workflow:
             chain = [

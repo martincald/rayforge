@@ -298,11 +298,6 @@ async def test_the_layers_are_cut_in_the_order_they_are_listed(bench):
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="a group's move is not in the crop's cache token",
-)
 async def test_a_moved_group_is_cropped_where_it_is_now(bench):
     """
     A part in a group half over the bed's edge, Crop to Stock on:
