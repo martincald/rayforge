@@ -15,6 +15,7 @@ import math
 import re
 from xml.etree import ElementTree as ET
 
+from ...shared.util.localized import get_system_language
 from .svg_tree import (
     XLINK_HREF,
     _has_stroke,
@@ -80,11 +81,14 @@ _DOWN = ("y", "height", "cy", "ry", "y1", "y2")
 
 def plain_svg(data: bytes, ppi: float) -> bytes:
     """
-    The SVG with a viewBox raygeo reads, and every length of its shapes,
-    images and <use> in user units. An inch is 96 of these, as in a
-    browser, so that the drawing is the same at any ppi, the units per
-    inch of the page (units_per_inch). Data that is not an SVG, or an
-    SVG with nothing to rewrite, comes back unchanged.
+    The SVG as raygeo and librsvg both read it: a page in the
+    proportions of its viewBox; the lengths of shapes, images and <use>
+    in user units; what CSS, a nested <svg>, a symbol's viewBox and a
+    <switch> do in plain transforms and containers; an id for each
+    layer. An inch is 96 user units, as in a browser, so that the
+    drawing is the same at any ppi, the units per inch of the page
+    (units_per_inch). Data that is not an SVG, or an SVG with nothing
+    to rewrite, comes back unchanged.
     """
     try:
         root = ET.fromstring(data)
@@ -344,6 +348,8 @@ class _PlainWriter:
         self.changed = True
 
     def write(self, parent: ET.Element, area: _Area) -> None:
+        if _local(parent) == "switch":
+            self._write_switch(parent)
         for child in parent:
             if _is_paper(child):
                 continue
@@ -365,6 +371,20 @@ class _PlainWriter:
         for symbol in self.placed_symbols:
             symbol.attrib.pop("viewBox", None)
             symbol.set("overflow", "visible")
+
+    def _write_switch(self, switch: ET.Element) -> None:
+        """
+        A <switch> as a plain container, with all it holds hidden but
+        what it draws: the first child whose conditions hold.
+        """
+        drawn = next((c for c in switch if _is_drawn_by_switch(c)), None)
+        for child in switch:
+            if child is not drawn:
+                style = f"{child.get('style', '')};display:none"
+                child.set("style", style)
+            child.attrib.pop("systemLanguage", None)
+        switch.tag = switch.tag[: -len("switch")] + "a"
+        self.changed = True
 
     def _write_transform(self, element: ET.Element, area: _Area) -> None:
         """
@@ -451,6 +471,27 @@ class _PlainWriter:
             value = _user_units(text, whole)
             if value is not None:
                 self._set(element, name, repr(value))
+
+
+def _is_drawn_by_switch(element: ET.Element) -> bool:
+    """
+    Whether the conditions of a child of a <switch> hold. Those of a
+    foreignObject never do: it is a web page, or what Illustrator
+    keeps for itself.
+    """
+    if (
+        _local(element) == "foreignObject"
+        or element.get("requiredExtensions") is not None
+    ):
+        return False
+    languages = element.get("systemLanguage")
+    if languages is None:
+        return True
+    own = get_system_language().split("_")[0]
+    return any(
+        language.strip().lower().split("-")[0] == own
+        for language in languages.split(",")
+    )
 
 
 def _is_number(text: str) -> bool:

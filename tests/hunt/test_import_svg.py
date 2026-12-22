@@ -106,7 +106,6 @@ L_SHAPE = ((0, 0), (20, 0), (20, 30), (10, 30), (10, 10), (0, 10))
 L_PATH = f'<path d="M0 0H20V30H10V10H0Z" {LINE}/>'
 
 origin = bug("transform-origin is not read")
-switched = bug("every branch of a <switch> is imported")
 
 
 def placed(x, y, scale=1.0):
@@ -159,12 +158,13 @@ def placed(x, y, scale=1.0):
             placed(30, 20, 2),
             marks=origin,
         ),
-        pytest.param(
-            '<switch><g systemLanguage="xx"><rect x="90" y="40" width="9" '
-            f'height="9" {LINE}/></g><g transform="translate(50 20)">'
-            f"{L_PATH}</g></switch>",
+        (
+            (
+                '<switch><g systemLanguage="xx"><rect x="90" y="40" width="9" '
+                f'height="9" {LINE}/></g><g transform="translate(50 20)">'
+                f"{L_PATH}</g></switch>"
+            ),
             placed(50, 20),
-            marks=switched,
         ),
     ],
 )

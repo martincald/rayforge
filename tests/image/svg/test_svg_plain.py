@@ -358,3 +358,33 @@ def test_a_transform_in_css_and_its_origin(attributes, expected):
     assert _paths(data) == [expected]
     if "rotate3d" not in attributes:
         assert _drawn(data) == _on_the_page([expected])
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [("de_DE.UTF-8", 20), ("en_US.UTF-8", 40), ("fr_FR.UTF-8", 60)],
+)
+def test_a_switch_draws_one_child(monkeypatch, language, expected):
+    """The one in the student's language, else the one without."""
+    monkeypatch.setenv("LC_ALL", language)
+    data = _svg(
+        '<switch><foreignObject width="9" height="9"><p>web</p>'
+        '</foreignObject><g requiredExtensions="x">'
+        '<path d="M0 0h9v9"/></g>'
+        '<rect systemLanguage="nl, de-AT" x="20" width="9" height="9"/>'
+        '<g systemLanguage="en"><rect x="40" width="9" height="9"/></g>'
+        '<rect x="60" width="9" height="9" style="display:inline"/>'
+        '<rect x="80" width="9" height="9" style="display:inline"/>'
+        "</switch>"
+    )
+
+    assert _paths(data) == [[expected, 0, expected + 9, 9]]
+    assert _drawn(data) == _on_the_page(_paths(data))
+
+
+def test_what_a_switch_does_not_draw_can_be_used():
+    data = _svg(
+        f'<switch><g/><g id="part">{BOX}</g></switch><use href="#part" x="9"/>'
+    )
+
+    assert _paths(data) == [[9, 0, 19, 10]]
