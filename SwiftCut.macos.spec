@@ -83,7 +83,7 @@ a = Analysis(
     # Only PyInstaller's own pip install brings setuptools in (cffi's
     # compile-time shim and pyi_rth_setuptools import it); left in, every
     # frozen process imports it at startup.
-    excludes=['setuptools', 'ruida_pa'],  # test-only
+    excludes=['setuptools', 'ruida_pa', 'hypothesis'],  # test-only
     noarchive=False,
     optimize=0,
 )

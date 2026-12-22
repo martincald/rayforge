@@ -59,3 +59,4 @@ graphify-out/
 .serena/
 .claude/settings.local.json
 .claude/.headroom_wrap_*
+.hypothesis/
