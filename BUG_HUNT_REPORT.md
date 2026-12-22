@@ -20,18 +20,27 @@
    | LightBurn layers with Output off are cut; a LightBurn cut's Min Power is dropped | IMP-05, IMP-52 |
    | A material test grid of 12 x 12 or more is a job the controller cannot read | ENC-02 |
 
-3. **New with my fixes, small, and left:** a speck finer than the laser's dot
-   can shift where an engraving starts by a few mm (RAS-12); two SVG cases
-   that need CSS drawing programs do not write (IMP-57, IMP-58); a save drops
-   Finder tags (FIL-20); a second window can still open when the lock file is
-   made unreadable while SwiftCut runs (PLT-18).
+3. **New with my fixes, and left in: neither fixed nor reverted.**
+   - A speck finer than the laser's dot can shift where an engraving starts
+     by a few mm (RAS-12, S3).
+   - Two S1 cases in SVG files with CSS I would expect from web pages, not
+     from drawing programs: a layer of invisible clones is cut (IMP-57), a
+     stretched circle loses its color rule (IMP-58).
+   - Small ones around saving and the second window: FIL-19, FIL-20, PLT-18,
+     PLT-19.
+
+   The two S1 cases were found after the code was frozen for the final proof;
+   I left the others because they are rare and do little harm. Reverting the
+   fixes would bring back bugs that are far easier to hit: mirrored
+   photo rows (RAS-01), clones left out or cut unseen (IMP-48, IMP-49) and
+   ovals cut as circles (IMP-50).
 4. **Never tried:** a real laser, a Mac, Windows. The most important fix for
    the lab, sketch dimensions on the Mac (PLT-01), needs a new Mac build to
    be proven.
 5. **The last fixes were read by a weaker second pair of eyes.** GPT 6.3 astra
    read the complete diff up to `84e2c5ef1`. It then hit its usage limit half
    way through its read of the fixes that followed (back at 6:23). What it
-   had found by then is fixed. A Claude Opus 5.6 agent that wrote none of the
+   had found by then is fixed, but for RAS-12. A Claude Opus 5.6 agent that wrote none of the
    code read the rest.
 
 ## Safe to merge?
@@ -86,7 +95,8 @@ The first five spoil parts in a normal lesson.
 | **Switch Optimize off for plates with holes.** | JOB-12: holes are cut after the outline. Tried on 0.4.0: with Optimize off they come first |
 | **After changing the layer order, an engraving setting, or Undo: save, quit, open again, then Start.** | JOB-04, JOB-05, THR-01, UIS-04: Start can send the job from before the change |
 | **Check power, speed and operation of every layer after a LightBurn import**, and count the shapes after a DXF import. | IMP-01, IMP-02, IMP-05, IMP-06, IMP-07 |
-| **After opening a saved project, look at Min Power before raising Power.** | RAS-02, RAS-10 |
+| **In a PDF or AI, leave a small gap between outlines, or save the drawing as SVG.** | IMP-56: of two outlines that touch at a corner, one may not be cut. Tried on 0.4.0: 80 of 160 mm as PDF, all of it as SVG or with a gap of 0.5 mm |
+| **After opening a saved project, or Undo of a recipe, look at Min Power** before Start and before raising Power. | RAS-02, RAS-10, RAS-11 |
 | **While a job runs, touch only Stop. After Move To or Home, wait until the head stands still before Start.** | LNK-02, LNK-03, LNK-04, LNK-24 |
 | **Stop pressed before the head moves does not cancel the job.** Watch the machine; press Stop again, or the machine's own stop. | LNK-01 |
 | **If the USB cable came loose, do not press Start until the machine itself is still.** | LNK-05, LNK-08 |
@@ -771,25 +781,43 @@ one called the head spot size clean while JOB-17 was there.
 ## Proof
 
 On `ec8bf994c`, the last commit that changes SwiftCut's code; what came after
-is tests and this report.
+is tests, `STATUS.md` and this report. The full suite ran once more on
+`79739b14f`, which has all the tests.
 
 | Check | Result |
 |---|---|
-| Full suite, as `pixi run test` runs it | 8661 passed, 0 failed, 12 skipped, 99 expected failures |
+| Full suite, as `pixi run test` runs it | 8661 passed, 0 failed, 12 skipped, 105 expected failures (99 on `ec8bf994c`) |
 | Every UI test file | 184 of 184: the 144 marked files of `tests/ui_gtk` and 20 of the add-ons, one display each, and the 20 files of `tests/ui_gtk` without the "ui" mark, which neither `pixi run test` nor `pixi run uitest` runs (460 tests) |
 | Four job hashes against `many-shapes-baseline.json` | All the same: 100, 300, 1000 and 3000 shapes |
 | 21 documents against 0.4.0 | 8 the same, 13 different: the table above, each with its reason |
-| Monkey, 4 GB cap, saved seeds | 30,000 reached: 33,395 steps over all 26 saved seeds, no run killed for memory, no crash. Highest peak 3837 MB. Two seeds stopped early, and both do exactly the same on the code of 0.4.0: 101 at step 827 (a burst of duplicates makes 305 large pieces and passes the monkey's own 3.5 GB line; with that line moved it finishes under 4 GB) and 65 at step 964 (emptying a project of 3000 shapes freezes the window for over 30 s; known, see `SMOOTH_AND_LEAN_REPORT.md`). The errors it logged are refused hostile files and Home without a machine |
+| Monkey, 4 GB cap, saved seeds | 33,395 steps over all 26 saved seeds. No crash, no run killed for memory, highest peak 3837 MB. 24 seeds ran to the end; two stopped early, see below |
 | Review of the complete diff `783677c3a..84e2c5ef1` | GPT 6.3 astra (Codex, effort high), in two halves. Verdict of both: hold the merge. 23 findings: 12 fixed (of two of them a rest is listed), 11 listed |
 | Read of the fixes after it | GPT 6.3 astra up to `9e31be801`, cut off by its usage limit before it could write its answer. Its scripts and notes showed four regressions: three fixed, one listed (RAS-12) |
-| Read of all fixes up to `ec8bf994c` | Claude Opus 5.6, an agent that wrote none of them. Two rare regressions (IMP-57, IMP-58) and two older bugs (IMP-56, and a wider case of RAS-11), all listed |
+| Read of the last fixes, `150635f2b..ec8bf994c` | Claude Opus 5.6, an agent that wrote none of them. Two rare regressions (IMP-57, IMP-58) and two older bugs (IMP-56, and a wider case of RAS-11), all listed. Between `84e2c5ef1` and `150635f2b` only a test file changed, so all code was read by one of the two. Not reached: the sketch window on a real screen, and the second-window check with real processes |
+
+**What the monkey met.** The two early stops and the freezes are the same on
+the code of 0.4.0, where I ran the three seeds again:
+
+- Seed 101 stopped at step 827: a burst of duplicates makes 305 large pieces
+  and passes the monkey's own line of 3.5 GB. With the line at 3.95 GB it ran
+  to the end on this branch, under the 4 GB cap.
+- Seed 65 stopped at step 964: emptying a project of 3000 shapes froze the
+  window for over 30 s, in the asset browser. Known, see
+  `SMOOTH_AND_LEAN_REPORT.md`. The same seed froze for about 10 s at step 596.
+- Seed 64 froze for about 10 s at step 1921, when 18,000 shapes were pasted,
+  and went on.
+- In the log: hostile files that were refused, Home without a machine, GTK
+  size warnings, and `InvalidStateError` in the background loop. The last is an
+  import that was cancelled and answered late (`run_on_main_thread` in
+  `shared/tasker/manager.py`); the answer is dropped, nothing else happens.
+  0.4.0 does the same.
 
 **The trial merge with `ui/smoother` (`390b54854`)**, on the same commit:
 
 | Check | Result |
 |---|---|
 | Conflicts | `STATUS.md` only |
-| Full suite | 8669 passed, 0 failed, 12 skipped, 99 expected failures. A first run had one failure, LNK-25, which 800 repeats under load did not show again |
+| Full suite | 8669 passed, 0 failed, 12 skipped, 99 expected failures; the six expected failures added since fail there too, as they should. A first run had one failure, LNK-25, which 800 repeats under load did not show again |
 | Every UI test file | 187 of 187 (167 with the "ui" mark, 20 without) |
 | Undo within a second of a resize | 6 of 6 pass; on `ui/smoother` alone 6 of 6 fail |
 

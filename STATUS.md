@@ -1,8 +1,15 @@
 # Status (2026-12-22)
 
-**Bug hunt on `bughunt/0.4.x`: not finished** (usage limit). Fixes are
-committed, the final proof was not run and some regressions are open: see
-the top of `BUG_HUNT_REPORT.md`. Do not merge yet.
+**Bug hunt (branch `bughunt/0.4.x`): done, not pushed**, see
+`BUG_HUNT_REPORT.md` (2026-12-22). 118 faults fixed, 84 listed, 27 of them
+S1. Safe to merge; not to ship before three owner checks: cut a letter F on
+scrap to see which way up a job is (JOB-01), approve the changed job content,
+and try sketch dimensions on a new Mac build (0.4.0 never applies them).
+Proof on `ec8bf994c`: suite 8661 passed, 0 failed; every UI file; the four
+job hashes the same; monkey 33,395 steps under 4 GB. A trial merge with
+`ui/smoother` (`390b54854`) conflicts only in this file; the full suite and
+every UI file pass on it. Merge the bug hunt first, since `ui/smoother` alone
+has the undo fault. The report has a list of what to tell the lab if 0.4.0 is used as it is.
 
 ## Before the hunt (2026-12-19)
 
