@@ -26,6 +26,7 @@ Same seed, same edits; when the kill lands differs a little.
 """
 
 import argparse
+import contextlib
 import hashlib
 import importlib.machinery
 import importlib.util
@@ -306,7 +307,11 @@ def launch(args, out, config, session, quit_after=None):
 def states(out, session):
     path = out / "states.jsonl"
     lines = path.read_text().splitlines() if path.exists() else []
-    entries = [json.loads(line) for line in lines if line.endswith("}")]
+    entries = []
+    for line in lines:
+        # A kill can leave half a line, with the next session's behind it.
+        with contextlib.suppress(json.JSONDecodeError):
+            entries.append(json.loads(line))
     return [e for e in entries if e["session"] == session]
 
 
