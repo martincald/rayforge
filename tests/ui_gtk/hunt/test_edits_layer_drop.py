@@ -28,20 +28,15 @@ def card(ui_context_initializer, ui_task_mgr):
     editor.cleanup()
 
 
-shifted = pytest.mark.xfail(
-    strict=True, reason="the gap is not counted without the dragged rows"
-)
-
-
 @pytest.mark.parametrize(
     ("dragged", "gap", "expected"),
     [
         ("D", 1, "ADBC"),
         ("A", 4, "BCDA"),
-        pytest.param("A", 2, "BACD", marks=shifted),
-        pytest.param("A", 1, "ABCD", marks=shifted),
-        pytest.param("AB", 4, "CDAB", marks=shifted),
-        pytest.param("AB", 3, "CABD", marks=shifted),
+        ("A", 2, "BACD"),
+        ("A", 1, "ABCD"),
+        ("AB", 4, "CDAB"),
+        ("AB", 3, "CABD"),
         ("CD", 0, "CDAB"),
     ],
 )
