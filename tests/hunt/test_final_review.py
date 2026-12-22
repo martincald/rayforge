@@ -1,7 +1,7 @@
-"""What the final review of the bug hunt found that is as old as 0.4.0.
+"""What the final reviews of the bug hunt found and left as it is.
 
-GPT 6.3 astra read the whole diff and wrote these; none of them is new
-with a fix, but for the last. They are left as they are, marked xfail.
+GPT 6.3 astra read the whole diff, and Claude Opus 5.6 the last fixes.
+older() marks what 0.4.0 does as well, newer() what came with a fix.
 """
 
 import asyncio
@@ -18,13 +18,15 @@ from edits_harness import burnt_length, job_bytes
 from encoder_production import job_ops
 from import_files import (
     PT,
+    SVG_NS,
     lightburn_cut,
     lightburn_f,
+    svg_f,
     write_lightburn,
     write_pdf,
     write_svg,
 )
-from import_harness import box, import_file, wrong
+from import_harness import box, import_file, length, letter_f, wrong
 from job_corpus import _circle, _place, _vector
 from link_fakes import (
     HOME_XY,
@@ -46,6 +48,7 @@ from pipeline_harness import (
 from raster_harness import add_picture, send
 from raster_harness import add_step as raster_step
 from raygeo.ops import Ops
+from test_import_pdf import path_of
 from test_raster_min_power import SHIPPED_RECIPES, _doc, _powers
 from test_threads_edit_during_build import _start
 
@@ -57,11 +60,15 @@ from swiftcut.core.vectorization_spec import TraceSpec
 from swiftcut.doceditor.asset_cmd import UpdateAssetCommand
 from swiftcut.doceditor.step_cmd import StepCmd
 from swiftcut.image.png.importer import PngImporter
+from swiftcut.image.svg.importer import SvgImporter
 from swiftcut.pipeline import intent_controller
 
 
 def older(reason):
     return pytest.mark.xfail(strict=True, raises=AssertionError, reason=reason)
+
+
+newer = older
 
 
 @older("a job being worked out by F5 is sent without the edit after it")
@@ -350,11 +357,77 @@ def test_cancel_of_a_new_sketch_leaves_redo_as_it_was(monkeypatch):
     assert layer.name == "renamed"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="a speck finer than the laser's dot counts, but is not burnt",
-)
+@older("Undo sets Power last, so Min Power stays at the recipe's Power")
+def test_undo_of_a_recipe_brings_back_a_power_without_a_min(
+    doc_editor, tmp_path
+):
+    """The same for a step whose Min Power nobody picked."""
+    machine = lab_machine(doc_editor.context, "ilab-614")
+    recipes = RecipeManager(tmp_path / "recipes")
+    recipes.sync_builtins(SHIPPED_RECIPES)
+    doc, step = _doc(doc_editor.context)
+    step.set_power(0.8)
+    assert _powers(doc, machine) == {(80, 80)}
+    history = doc_editor.history_manager
+    with history.transaction("recipe") as t:
+        StepCmd(doc_editor).apply_recipe(step, recipes.recipes["mdf-6-cut"], t)
+
+    history.undo()
+
+    assert _powers(doc, machine) == {(80, 80)}
+
+
+@older("of two outlines that touch at a corner, one is not cut")
+@pytest.mark.asyncio
+async def test_two_triangles_side_by_side_in_a_pdf_are_both_cut(
+    doc_editor, tmp_path
+):
+    """They share the corner at 40 mm; half a millimetre apart, both are."""
+
+    def triangle(x):
+        points = (x, 10), (x + 15, 30), (x + 30, 10)
+        return path_of(points, "h ")
+
+    path = write_pdf(tmp_path / "f.pdf", f"{triangle(10)}{triangle(40)}S")
+
+    found = await import_file(doc_editor, path)
+
+    assert length(found.strokes()) == pytest.approx(160, abs=0.5)
+
+
+@newer("a rule SwiftCut cannot read keeps all clones, those of nothing too")
+@pytest.mark.asyncio
+async def test_a_rule_for_links_shows_no_hidden_clone(doc_editor, tmp_path):
+    """0.4.0 left out a layer of clones, so this one was not cut."""
+    body = (
+        "<style>a:hover{fill:red}</style>"
+        '<defs><rect id="s" width="20" height="10" fill="none"/></defs>'
+        f'<g id="Cut">{svg_f(10, 10)}</g>'
+        '<g id="Slots"><use href="#s" x="60" y="20"/></g>'
+    )
+    path = write_svg(tmp_path / "f.svg", body)
+
+    found = await import_file(doc_editor, path)
+
+    assert wrong(found.strokes(), [letter_f(0, 0)]) is None
+
+
+@newer("raygeo reads no color that is marked !important")
+def test_a_stretched_circle_keeps_its_color_beside_important_rules():
+    body = (
+        "<style>path{stroke:#0000ff!important}</style>"
+        '<circle cx="20" cy="30" r="10" transform="scale(2 1)" '
+        'fill="none" stroke="#ff0000"/>'
+    )
+    page = 'width="100mm" height="60mm" viewBox="0 0 100 60"'
+    data = f"<svg {SVG_NS} {page}>{body}</svg>".encode()
+
+    layers = SvgImporter(data).scan().color_layers
+
+    assert [layer.id for layer in layers] == ["#ff0000"]
+
+
+@newer("a speck finer than the laser's dot counts, but is not burnt")
 def test_a_speck_that_is_not_burnt_does_not_move_the_corner(
     context_initializer,
 ):
