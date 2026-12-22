@@ -56,3 +56,14 @@ def test_the_mac_app_has_every_package_an_addon_imports():
 
     assert {"raygeo", "numpy"} <= needed  # the search found the imports
     assert needed - collected == set()
+
+
+def test_the_mac_app_leaves_the_test_packages_out():
+    """scipy imports pytest in helpers that only its own tests call, and
+    PyInstaller follows that import into all of pytest."""
+    (excludes,) = [
+        ast.literal_eval(node.value)
+        for node in ast.walk(_tree(ROOT / "SwiftCut.macos.spec"))
+        if isinstance(node, ast.keyword) and node.arg == "excludes"
+    ]
+    assert {"pytest", "_pytest", "hypothesis", "ruida_pa"} <= {*excludes}
