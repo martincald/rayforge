@@ -514,6 +514,17 @@ class WorldSurface(Canvas):
     def _start_camera_animation(
         self, target_zoom: float, target_pan_x: float, target_pan_y: float
     ) -> None:
+        """
+        Eases the camera to a target. With Reduce Motion on (GTK reads
+        it as gtk-enable-animations) the view is there at once.
+        """
+        settings = Gtk.Settings.get_default()
+        if settings and not settings.props.gtk_enable_animations:
+            self._cancel_camera_animation()
+            self._camera.set_zoom(target_zoom)
+            self._camera.set_pan(target_pan_x, target_pan_y)
+            self._view_changed()
+            return
         now_ms = self._now_ms()
         self._camera_animator.start(
             target_zoom, target_pan_x, target_pan_y, now_ms

@@ -10,6 +10,7 @@ docstring rather than "fixing" it.
 from unittest.mock import MagicMock
 
 import pytest
+from gi.repository import Gtk
 from raygeo.geo import Matrix
 
 pytestmark = pytest.mark.ui
@@ -439,3 +440,19 @@ class TestRevealWorldBox:
 
         assert s.zoom_level == pytest.approx(1.0)
         assert (s.pan_x_mm, s.pan_y_mm) == pytest.approx((0.0, 0.0))
+
+
+def test_reduce_motion_takes_the_view_there_at_once(world_surface_factory):
+    settings = Gtk.Settings.get_default()
+    before = settings.props.gtk_enable_animations
+    s = world_surface_factory()
+    s.set_zoom(8.0)
+    settings.props.gtk_enable_animations = False
+    try:
+        s.zoom_to_fit()
+
+        assert s.zoom_level == pytest.approx(1.0)
+        assert s._animation_tick_id is None
+        assert not s._camera_animator.is_running
+    finally:
+        settings.props.gtk_enable_animations = before
