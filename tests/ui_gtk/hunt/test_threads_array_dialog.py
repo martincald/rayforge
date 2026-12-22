@@ -93,11 +93,6 @@ def another_project():
     return doc
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="Apply fills the project that is gone, and dirties this one",
-)
 def test_an_array_applied_after_another_project_opened(env):
     dialog = env.open()
     old = env.editor.doc
@@ -111,11 +106,6 @@ def test_an_array_applied_after_another_project_opened(env):
     assert env.editor.is_saved
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="the dialog and its outlines outlive their project",
-)
 def test_the_preview_goes_with_its_project(env):
     env.open()
     env.editor.set_doc(another_project())
