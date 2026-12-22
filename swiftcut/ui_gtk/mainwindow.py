@@ -7,7 +7,7 @@ from functools import partial
 from gettext import gettext as _
 from pathlib import Path
 
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk
+from gi.repository import Adw, GLib, GObject, Gdk, Gio, Gtk
 from raygeo.ops.axis import Axis
 
 from .. import __version__, const
@@ -646,6 +646,13 @@ class MainWindow(Adw.ApplicationWindow):
         )
         self.progress_bar.add_controller(gesture)
         vbox.append(self.progress_bar)
+        # The text of the work shows and hides with its bar.
+        self.progress_bar.bind_property(
+            "opacity",
+            self._status_message_label,
+            "opacity",
+            GObject.BindingFlags.SYNC_CREATE,
+        )
 
         self.doc_editor.pipeline.job_time_updated.connect(
             self._on_job_time_updated
