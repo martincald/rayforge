@@ -275,8 +275,9 @@ def test_number_fields_of_different_units_end_at_one_edge(
             page.acceleration_row.unit_label,
         ],
         [cut_scale.speed_row.unit_label, cut_scale.power_row.unit_label],
-        [heads.focus_power_row.unit_label, heads.spot_size_x_row.unit_label],
         [
+            heads.focus_power_row.unit_label,
+            heads.spot_size_x_row.unit_label,
             heads.frame_power_row.unit_label,
             heads.frame_speed_row.unit_label,
             heads.frame_repeat_row.unit_label,

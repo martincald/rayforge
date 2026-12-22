@@ -79,9 +79,6 @@ class LaserHeadDetailWidget:
         )
         self.spot_size_y_row.value_changed.connect(self._on_spot_size_changed)
         self.properties_group.add(self.spot_size_y_row)
-        self._properties_units = unit_column(
-            self.focus_power_row, self.spot_size_x_row, self.spot_size_y_row
-        )
 
         self.cut_color_button = Gtk.ColorButton()
         self.cut_color_button.set_size_request(32, 32)
@@ -160,7 +157,11 @@ class LaserHeadDetailWidget:
             self._on_frame_corner_pause_changed
         )
         self.frame_group.add(self.frame_corner_pause_row)
-        self._frame_units = unit_column(
+        # One column for both cards, so all the fields line up.
+        self._unit_column = unit_column(
+            self.focus_power_row,
+            self.spot_size_x_row,
+            self.spot_size_y_row,
             self.frame_power_row,
             self.frame_speed_row,
             self.frame_repeat_row,

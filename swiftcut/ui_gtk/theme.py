@@ -80,7 +80,7 @@ _DARK_TOKENS = """
 @define-color sc_accent_soft rgba(47, 123, 255, 0.2);
 @define-color sc_fill_subtle rgba(255, 255, 255, 0.035);
 @define-color sc_shadow rgba(0, 0, 0, 0.40);
-@define-color sc_more rgba(0, 0, 0, 0.6);
+@define-color sc_more rgba(0, 0, 0, 0.35);
 @define-color sc_overlay_solid #2C2C2E;
 """
 

@@ -69,7 +69,7 @@ are swapped wholesale when the colour scheme changes (§3.4).
 | `sc_ok_text` | `#1B7A33` | `#34C759` |
 | `sc_warn_text` | `#905400` | `#FFC252` |
 | `sc_info_text` | `#0B6E75` | `#5AC8D8` |
-| `sc_more` | `rgba(0,0,0,0.16)` | `rgba(0,0,0,0.6)` |
+| `sc_more` | `rgba(0,0,0,0.16)` | `rgba(0,0,0,0.35)` |
 | `sc_layer_magenta` | `#D63AD6` | `#D63AD6` |
 | `sc_overlay_solid` | `#F6F6F8` | `#2C2C2E` |
 | `sc_overlay_bg` | `alpha(@sc_overlay_solid, 0.92)` | same |
