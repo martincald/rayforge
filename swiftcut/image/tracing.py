@@ -332,7 +332,7 @@ def _fallback_to_hulls_from_image(
 
 
 def _handle_oversized_image(
-    image: np.ndarray, original_width: int, original_height: int
+    image: np.ndarray, original_height: int
 ) -> tuple[np.ndarray, float, float, int]:
     """
     Checks if an image exceeds the pixel limit and, if so, downscales it,
@@ -366,14 +366,14 @@ def _handle_oversized_image(
     resized_img = resize_linear_nd(img_uint8, (new_w, new_h))
     image_to_trace = resized_img > 127
 
-    upscale_x, upscale_y = 1.0, 1.0
-    new_content_w = new_w - (2 * BORDER_SIZE)
     new_content_h = new_h - (2 * BORDER_SIZE)
-    if new_content_w > 0 and new_content_h > 0:
-        upscale_x = original_width / new_content_w
-        upscale_y = original_height / new_content_h
 
-    return image_to_trace, upscale_x, upscale_y, new_content_h
+    return (
+        image_to_trace,
+        w_bordered / new_w,
+        h_bordered / new_h,
+        new_content_h,
+    )
 
 
 def _get_geometries_from_image(
@@ -427,12 +427,21 @@ def _get_geometries_from_image(
 
 
 def _apply_upscaling(
-    geometries: list[Geometry], upscale_x: float, upscale_y: float
+    geometries: list[Geometry],
+    upscale_x: float,
+    upscale_y: float,
+    border: int = 0,
 ) -> list[Geometry]:
-    """Applies an upscaling transform to a list of geometries if needed."""
+    """
+    Applies an upscaling transform to a list of geometries if needed.
+    border is the image's own border, which was scaled down with it but
+    taken off the geometries in full.
+    """
     if upscale_x != 1.0 or upscale_y != 1.0:
         logger.debug(f"Upscaling traced geometry by {upscale_x}, {upscale_y}")
-        upscale_matrix = Matrix.scale(upscale_x, upscale_y)
+        upscale_matrix = Matrix.translation(
+            border * (upscale_x - 1), border * (upscale_y - 1)
+        ) @ Matrix.scale(upscale_x, upscale_y)
         for geo in geometries:
             geo.transform(upscale_matrix)
     return geometries
@@ -603,12 +612,10 @@ def trace_surface(
         upscale_x,
         upscale_y,
         processing_surface_height,
-    ) = _handle_oversized_image(
-        cleaned_boolean_image, surface.get_width(), surface.get_height()
-    )
+    ) = _handle_oversized_image(cleaned_boolean_image, surface.get_height())
 
     geometries = _get_geometries_from_image(
         image_to_trace, processing_surface_height
     )
 
-    return _apply_upscaling(geometries, upscale_x, upscale_y)
+    return _apply_upscaling(geometries, upscale_x, upscale_y, BORDER_SIZE)
