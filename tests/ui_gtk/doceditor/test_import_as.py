@@ -793,8 +793,9 @@ class TestImportedFromTheDialog:
     def test_by_source_is_one_undo_step(self, import_from_dialog):
         """
         The Illustrator file by default: its layers Cut and Engrave as
-        SwiftCut layers, Engrave first, Engrave's groups one piece
-        each, its PNG an image workpiece; everything in one undo step.
+        SwiftCut layers, Engrave first, in the place of the blank Layer
+        1; Engrave's groups one piece each, its PNG an image workpiece;
+        everything in one undo step.
         """
         editor, import_ = import_from_dialog
         doc = editor.doc
@@ -804,7 +805,7 @@ class TestImportedFromTheDialog:
 
         import_(ILLUSTRATOR, SvgImporter)
 
-        new_layers = doc.layers[len(layers) :]
+        new_layers = doc.layers
         assert [layer.name for layer in new_layers] == ["Engrave", "Cut"]
         engrave, cut = new_layers
         (outline,) = cut.all_workpieces

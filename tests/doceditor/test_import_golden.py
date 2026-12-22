@@ -94,6 +94,17 @@ def _doc_record(doc, sent) -> dict:
     }
 
 
+def _without_blank_layer(record: dict) -> dict:
+    """
+    The recorded document less the blank Layer 1 it started with, which
+    an import that brings layers of its own takes the place of.
+    """
+    first, *others = record["layers"]
+    if others and not first["workpieces"]:
+        return {**record, "layers": others}
+    return record
+
+
 async def _wait_for_import(editor, task_mgr, timeout=60.0):
     """Waits until the import task and the pipeline are done."""
     deadline = time.monotonic() + timeout
@@ -159,5 +170,5 @@ async def test_import_is_unchanged(
         ]
         GOLDEN.write_text("{\n" + ",\n".join(lines) + "\n}\n")
         return
-    expected = json.loads(GOLDEN.read_text())[key]
+    expected = _without_blank_layer(json.loads(GOLDEN.read_text())[key])
     _assert_matches(actual, expected, key)
