@@ -523,8 +523,10 @@ class TestLabelsWhenZoomed:
         )
         size = (self.VIEW, self.VIEW)
         renderer.draw_grid_and_labels(mock_context, view, *size)
-        for axis in ("x", "y"):
-            renderer.draw_pinned_labels(mock_context, view, *size, axis)
+        for axis in ("y", "x"):
+            renderer.draw_pinned_labels(
+                mock_context, view, *size, axis, (1.0, 1.0, 1.0)
+            )
         return _drawn_labels(mock_context)
 
     def test_the_fitted_bed_has_its_numbers_at_its_edge(self, mock_context):
@@ -563,6 +565,21 @@ class TestLabelsWhenZoomed:
         assert row == 20 - 4
         assert all(abs(y - row) > 12 for _t, x, y in labels if x == 0)
         assert "-0" not in [text for text, _x, _y in labels]
+
+    def test_a_number_cut_by_the_edge_is_shown_whole(self, mock_context):
+        """Half of "100" would read "00"."""
+        # The numbers start 14 left of the bed and are 10 wide: the
+        # canvas's edge goes through them.
+        labels = self._labels(mock_context, 6, 8, -300)
+
+        # The row of X numbers, at 12, keeps its line to itself.
+        cut = [text for text, x, y in labels if x < 0 and y > 12 + 18]
+        assert len(cut) > 4
+        assert [text for text, x, _y in labels if x == 0] == cut
+        # The row, out of view here, has whole numbers only.
+        row = [x for _text, x, y in labels if y == 12]
+        assert row
+        assert all(0 <= x <= self.VIEW - 10 for x in row)
 
     def test_numbers_out_of_view_are_not_drawn(self, mock_context):
         near = len(self._labels(mock_context, 40, -1800, -1800))

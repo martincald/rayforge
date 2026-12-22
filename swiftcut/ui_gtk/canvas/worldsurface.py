@@ -181,7 +181,7 @@ class WorldSurface(Canvas):
         # were drawn for and their node, and the redraw that shows them.
         self._pinned_labels: tuple[tuple, Gsk.RenderNode | None] | None = None
         self._pinned_labels_id: int | None = None
-        self._pinned_labels_due = False
+        self._pinned_labels_due: tuple | None = None
 
         # Trackpad-flick pan inertia state.
         self.pan_inertia_enabled: bool = True
@@ -896,7 +896,6 @@ class WorldSurface(Canvas):
         # Update theme colors right before drawing to catch any live changes.
         self._update_theme_colors()
         super().do_snapshot(snapshot)
-        self._pinned_labels_due = False
 
     def _label_origin(self) -> tuple[float, float, float]:
         """Where the axis labels count from (0, 0)."""
@@ -911,18 +910,23 @@ class WorldSurface(Canvas):
         self.draw_content(ctx)
         # A tile is moved with the view, and these do not move with it.
         if not self._drawing_tile:
-            self._draw_pinned_labels(ctx, "x", width, height)
+            # Units, theme or origin may have changed with this frame.
+            self._pinned_labels = None
             self._draw_pinned_labels(ctx, "y", width, height)
+            self._draw_pinned_labels(ctx, "x", width, height)
 
     def _draw_pinned_labels(
         self, ctx: cairo.Context, axis: str, width: int, height: int
     ):
+        # Deprecated, but PyGObject has no gtk_widget_lookup_color.
+        found, colour = self.get_style_context().lookup_color("sc_canvas_bg")
         self._axis_renderer.draw_pinned_labels(
             ctx,
             self.view_transform,
             width,
             height,
             axis,
+            (colour.red, colour.green, colour.blue) if found else (1, 1, 1),
             self._label_origin(),
         )
 
@@ -941,13 +945,14 @@ class WorldSurface(Canvas):
         """
         if not super()._snapshot_tiled(snapshot, key, width, height, scale):
             return False
-        if self._view_moved and not self._pinned_labels_due:
+        view = self.view_transform.for_cairo()
+        if self._view_moved and view != self._pinned_labels_due:
             self._schedule_pinned_labels()
             return True
-        drawn_for = (key, self.view_transform.for_cairo())
+        drawn_for = (key, view)
         if self._pinned_labels is None or self._pinned_labels[0] != drawn_for:
             strips = Gtk.Snapshot.new()
-            for axis in ("x", "y"):
+            for axis in ("y", "x"):
                 strip = cairo.RecordingSurface(cairo.CONTENT_COLOR_ALPHA, None)
                 self._draw_pinned_labels(
                     cairo.Context(strip), axis, width, height
@@ -961,6 +966,7 @@ class WorldSurface(Canvas):
 
     def _schedule_pinned_labels(self):
         """Has them drawn at rest, unless a whole frame is due then."""
+        self._pinned_labels_due = None
         if self._pinned_labels_id is not None:
             GLib.source_remove(self._pinned_labels_id)
             self._pinned_labels_id = None
@@ -971,7 +977,8 @@ class WorldSurface(Canvas):
 
     def _on_pinned_labels_due(self) -> bool:
         self._pinned_labels_id = None
-        self._pinned_labels_due = True
+        # For this view only: it may move on before the next frame.
+        self._pinned_labels_due = self.view_transform.for_cairo()
         self.queue_view_draw()
         return GLib.SOURCE_REMOVE
 

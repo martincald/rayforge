@@ -203,6 +203,38 @@ def test_labels_pinned_to_the_edge_are_back_at_rest(surface):
     assert len(rows) == 0
 
 
+def test_a_number_cut_by_the_canvas_edge_is_whole_at_rest(surface):
+    _zoomed_in(surface)
+    # The bed's left edge a little inside the canvas's.
+    left = surface.view_transform.transform_point((0.0, 0.0))[0]
+    surface._pan_by_scroll_delta(left - 14.0, 0.0)
+    surface._on_pinned_labels_due()
+    rested = _frame(surface)
+    assert len(surface._view_tiles) > 0
+
+    surface.queue_draw()
+    rows, _columns = _changed(rested, _frame(surface))
+    assert len(rows) == 0
+
+
+def test_a_pan_that_resumes_before_the_frame_shows_no_pinned_labels(
+    surface, monkeypatch
+):
+    _zoomed_in(surface)
+    surface._pan_by_scroll_delta(-90.0, -110.0)
+    _frame(surface)
+    surface._on_pinned_labels_due()  # asks for the frame at rest ...
+    surface._pan_by_scroll_delta(-9.0, -11.0)  # ... and the pan goes on
+
+    drawn = []
+    monkeypatch.setattr(
+        surface, "_draw_pinned_labels", lambda *args: drawn.append(args)
+    )
+    _frame(surface)
+    assert drawn == []
+    assert surface._pinned_labels_id is not None
+
+
 def test_edit_mode_never_uses_tiles(surface):
     _frame(surface)
     surface.edit_context = surface.root.children[-1]
