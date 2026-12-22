@@ -259,6 +259,17 @@ def test_a_theme_switch_hook_keeps_nothing_alive():
     assert calls == []
 
 
+def test_an_empty_console_says_what_it_is_for(ui_context_initializer):
+    console = Console()
+    buffer = console.terminal.get_buffer()
+    buffer.set_text("")
+    assert console.empty_label.get_visible()
+
+    buffer.set_text("Homing")
+
+    assert not console.empty_label.get_visible()
+
+
 @BOTH_THEMES
 def test_the_canvas_shows_the_selection_over_the_grid(dark):
     tokens = _tokens(dark)

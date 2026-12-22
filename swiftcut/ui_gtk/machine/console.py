@@ -77,6 +77,20 @@ class Console(Gtk.Box):
         self.overlay = Gtk.Overlay()
         self.overlay.set_child(self.scrolled_window)
 
+        # What the empty box is for, until there is something in it.
+        self.empty_label = Gtk.Label(
+            label=_("Messages from the machine show here"),
+            can_target=False,
+        )
+        self.empty_label.add_css_class("dim-label")
+        self.overlay.add_overlay(self.empty_label)
+        self.terminal.get_buffer().connect(
+            "changed",
+            lambda buffer: self.empty_label.set_visible(
+                buffer.get_char_count() == 0
+            ),
+        )
+
         self.verbose_toggle = Gtk.ToggleButton()
         self.verbose_toggle.set_active(False)
         self.verbose_toggle.set_tooltip_text(
