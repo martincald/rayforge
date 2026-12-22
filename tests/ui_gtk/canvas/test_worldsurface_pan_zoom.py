@@ -422,6 +422,31 @@ class TestRevealWorldBox:
         assert (left + right) / 2 == pytest.approx(250, abs=1)
         assert right < self.WIDTH - 300
 
+    def test_a_shape_under_a_panel_comes_out_from_it(
+        self, world_surface_factory, finish_animation
+    ):
+        for box in ((150.0, 60.0, 180.0, 80.0), (110.0, 5.0, 198.0, 140.0)):
+            s = world_surface_factory()
+            assert min(self._on_screen(s, *box)[2:]) < self.WIDTH
+            covered = 420
+
+            assert not s.reveal_world_box(*box)
+            assert s.reveal_world_box(*box, covered_right=covered)
+            finish_animation(s)
+
+            left, top, right, bottom = self._on_screen(s, *box)
+            assert left >= 0
+            assert top >= 0
+            assert right <= self.WIDTH - covered
+            assert bottom <= self.HEIGHT
+
+    def test_a_shape_partly_under_a_panel_moves_nothing(
+        self, world_surface_factory
+    ):
+        s = world_surface_factory()
+
+        assert not s.reveal_world_box(20, 40, 170, 90, covered_right=300)
+
     def test_a_shape_easy_to_see_moves_nothing(self, world_surface_factory):
         s = world_surface_factory()
 

@@ -451,9 +451,11 @@ class WorldSurface(Canvas):
         Eases the view to a box of the world that is hard to find as the
         view stands now (its size, pan and zoom as of this call, so a
         window just resized to or from full screen counts): some of it
-        out of view, or the whole of it a speck. A box too big to zoom
-        in on brings the whole bed back. ``covered_right`` is the width
-        in px that panels cover. Returns True if the view had to move.
+        out of view, its middle under a panel, or the whole of it a
+        speck. A box too big to zoom in on brings the whole bed back,
+        unless a panel would cover it there. ``covered_right`` is the
+        width in px that panels cover. Returns True if the view had to
+        move.
         """
         width, height = self.get_width() - covered_right, self.get_height()
         if width <= 0 or height <= 0:
@@ -464,6 +466,7 @@ class WorldSurface(Canvas):
         in_view = (
             left >= 0
             and right <= self.get_width()
+            and (left + right) / 2 <= width
             and top >= 0
             and bottom <= height
         )
@@ -485,8 +488,10 @@ class WorldSurface(Canvas):
             )
         )
         if zoom <= 1.0:
-            self.zoom_to_fit()
-            return True
+            if content_x + middle[0] * base_x <= width:
+                self.zoom_to_fit()
+                return True
+            zoom = 1.0
         self._start_camera_animation(
             zoom,
             middle[0] - (width / 2 - content_x) / (zoom * base_x),
