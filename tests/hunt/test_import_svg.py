@@ -248,7 +248,6 @@ async def test_a_clipped_shape_is_cut_as_drawn_or_reported(
     assert found.told or widest < 62
 
 
-@bug("two layers with one id each get the shapes of both")
 async def test_two_layers_with_one_id_are_cut_once(doc_editor, tmp_path):
     path = write_svg(
         tmp_path / "f.svg",

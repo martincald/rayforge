@@ -5,7 +5,8 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
-from swiftcut.core.vectorization_spec import PassthroughSpec
+from swiftcut.core.layer import Layer
+from swiftcut.core.vectorization_spec import LayerImportMode, PassthroughSpec
 from swiftcut.image.svg.importer import SvgImporter
 from swiftcut.image.svg.svg_plain import plain_svg
 
@@ -167,3 +168,39 @@ def test_a_page_in_px_by_mm_has_the_units_per_inch_for_both():
     data = _svg("", 'width="144" height="50.8mm" viewBox="0 0 9 9"')
 
     assert plain_svg(data, 72) is data
+
+
+@pytest.mark.parametrize("mode", list(LayerImportMode))
+def test_layers_with_one_id_have_their_own_shapes_and_names(mode):
+    rect = '<rect x="{}" width="9" height="9"/>'
+    importer = SvgImporter(
+        _svg(
+            f'<g id="Cut">{rect.format(0)}</g>'
+            f'<g id="Cut">{rect.format(20)}</g>'
+            f'<g id="Cut" data-name="Score">{rect.format(40)}</g>'
+            f'<g id="Cut-2">{rect.format(60)}</g>'
+        )
+    )
+    layers = importer.scan().layers
+
+    assert [(layer.id, layer.name) for layer in layers] == [
+        ("Cut", "Cut"),
+        ("Cut-3", "Cut"),
+        ("Cut-4", "Score"),
+        ("Cut-2", "Cut-2"),
+    ]
+    result = importer.get_doc_items(
+        PassthroughSpec(
+            active_layer_ids=[layer.id for layer in layers],
+            layer_import_mode=mode,
+        )
+    )
+    shapes = []
+    for item in result.payload.items:
+        for wp in item.all_workpieces if isinstance(item, Layer) else [item]:
+            shapes += wp.source_segment.pristine_geometry.split_into_contours()
+    assert sorted(round(s.rect()[0]) for s in shapes) == [0, 20, 40, 60]
+    tree = importer.build_tree()
+    assert [layer.source_layer for layer in tree.layers()] == [
+        layer.id for layer in layers
+    ]

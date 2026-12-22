@@ -10,12 +10,13 @@ cut is the same shape in the same place.
 
 from __future__ import annotations
 
+import itertools
 import math
 import re
 from xml.etree import ElementTree as ET
 
 from .svg_tree import _has_stroke, _local, _props, _viewbox
-from .svgutil import PPI, _draws
+from .svgutil import INKSCAPE_NS, PPI, _draws
 
 _LENGTH = re.compile(
     r"\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*([a-z]*|%)\s*",
@@ -57,6 +58,7 @@ def plain_svg(data: bytes, ppi: float) -> bytes:
         return data
     writer = _PlainWriter()
     writer.write_page(root)
+    writer.write_layer_ids(root)
     writer.write(root, _drawing_area(root, ppi))
     writer.write_proportions(root, ppi)
     if not writer.changed:
@@ -176,6 +178,29 @@ class _PlainWriter:
             y -= (height / scale - down) * _ALIGN.get(align[5:8], 0.5)
             across, down = width / scale, height / scale
         self._set(root, "viewBox", " ".join(map(repr, (x, y, across, down))))
+
+    def write_layer_ids(self, root: ET.Element) -> None:
+        """
+        Another id for a top-level group with one that a group before
+        it has: a layer is found by its id. It keeps its name, which
+        chooses its operation.
+        """
+        ids = {element.get("id") for element in root.iter()}
+        seen = set()
+        for group in root:
+            name = group.get("id")
+            if _local(group) != "g" or not name:
+                continue
+            if name in seen:
+                number = next(
+                    n for n in itertools.count(2) if f"{name}-{n}" not in ids
+                )
+                self._set(group, "id", f"{name}-{number}")
+                ids.add(group.get("id"))
+                label = f"{{{INKSCAPE_NS}}}label"
+                if not group.get(label):
+                    group.set(label, group.get("data-name") or name)
+            seen.add(name)
 
     def _set(self, element: ET.Element, name: str, value: str) -> None:
         element.set(name, value)
