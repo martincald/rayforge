@@ -1,6 +1,6 @@
 from gettext import gettext as _
 
-from gi.repository import Gdk, GLib, Graphene, Gsk, Gtk
+from gi.repository import Gdk, GLib, Graphene, Gsk, Gtk, Pango
 from raygeo.ops.axis import Axis
 
 from ...machine.cmd import MachineCmd
@@ -210,8 +210,12 @@ class JogWidget(Gtk.Widget):
         # Row 4: position readout.
         self.position_label = Gtk.Label(label=self._format_position(None))
         self.position_label.add_css_class("sc-numeric")
-        self.position_label.set_halign(Gtk.Align.START)
+        self.position_label.set_xalign(0)
         self.position_label.set_hexpand(True)
+        # It fills the row and asks for no width: in a wide font it is
+        # cut short, and never pushes the buttons.
+        self.position_label.set_ellipsize(Pango.EllipsizeMode.END)
+        self.position_label.set_max_width_chars(1)
 
         status_box = Gtk.Box(
             orientation=Gtk.Orientation.HORIZONTAL, spacing=_SPACING
