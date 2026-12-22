@@ -336,8 +336,8 @@ class AssetBrowser(Gtk.Box):
         card.refresh()
 
     def _on_doc_changed(self, sender, **kwargs):
-        child = kwargs.get("child")
-        if child and not isinstance(child, StockItem):
+        origins = kwargs.get("origins") or (kwargs.get("origin"),)
+        if all(o and not isinstance(o, StockItem) for o in origins):
             return
         self._sync_cards(self.doc)
 
