@@ -699,8 +699,9 @@ def _reduce_to_power_levels(
 
 
 def _crop_to_ink(part: Part, alpha: np.ndarray | None) -> list[CropSpec]:
-    """Cuts the rows to the box around all that is burnt, one pixel
-    wider so that the rows on its edge are inside."""
+    """Cuts the rows to the outline drawn tight around all that is burnt,
+    one pixel wider so that the rows on its edge are inside. A box would
+    stand out past the ink once the picture is turned."""
     source, density = part.image_source, part.pixels_per_mm
     if source is None or density is None:
         return []
@@ -708,16 +709,41 @@ def _crop_to_ink(part: Part, alpha: np.ndarray | None) -> list[CropSpec]:
     ink = image.reshape(source.height, source.width) < 255
     if alpha is not None:
         ink &= alpha > 0
-    columns = np.flatnonzero(ink.any(axis=0))
     rows = np.flatnonzero(ink.any(axis=1))
-    if not columns.size:
+    if not rows.size:
         return []
-    left = (columns[0] - 1) / density[0]
-    right = (columns[-1] + 2) / density[0]
-    top = part.size_mm[1] - (rows[0] - 1) / density[1]
-    bottom = part.size_mm[1] - (rows[-1] + 2) / density[1]
-    box = [(left, bottom), (right, bottom), (right, top), (left, top)]
-    return [CropSpec(0.0, 0.0, [box])]
+    left = ink[rows].argmax(axis=1) - 1
+    right = ink.shape[1] - ink[rows][:, ::-1].argmax(axis=1) + 1
+    corners = np.concatenate(
+        [
+            np.column_stack([columns, edge])
+            for columns in (left, right)
+            for edge in (rows - 1, rows + 2)
+        ]
+    )
+    outline = [
+        (x / density[0], part.size_mm[1] - y / density[1])
+        for x, y in _hull(corners)
+    ]
+    return [CropSpec(0.0, 0.0, [outline])]
+
+
+def _hull(points: np.ndarray) -> list[tuple[float, float]]:
+    """The convex outline around points."""
+
+    def half(ordered):
+        kept = []
+        for x, y in ordered:
+            while len(kept) > 1:
+                (ax, ay), (bx, by) = kept[-2:]
+                if (bx - ax) * (y - ay) > (by - ay) * (x - ax):
+                    break
+                kept.pop()
+            kept.append((x, y))
+        return kept[:-1]
+
+    ordered = np.unique(points, axis=0).tolist()
+    return half(ordered) + half(ordered[::-1])
 
 
 def _holds_only_lines(workpiece: WorkPiece) -> bool:

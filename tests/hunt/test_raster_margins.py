@@ -18,6 +18,7 @@ from raster_harness import (
     empty_doc,
     send,
 )
+from raygeo.geo import Matrix
 
 INTERVAL = 0.1
 
@@ -58,3 +59,32 @@ def test_the_ink_starts_at_the_jobs_corner(context_initializer, values):
         f"{offset[1]:.1f} mm away from the job's corner, in a box of "
         f"{box[2] - box[0]:.0f} x {box[3] - box[1]:.0f} mm"
     )
+
+
+@pytest.mark.parametrize("angle", [0, 30, 45, -45, 135, -135])
+@pytest.mark.parametrize("scan_angle", [0.0, 45.0])
+def test_a_turned_picture_starts_at_the_jobs_corner(
+    context_initializer, angle, scan_angle
+):
+    """A black triangle: the box around it stands out past the ink once
+    the picture is turned."""
+    machine = bundled_machine(context_initializer, "ilab-614")
+    doc = empty_doc()
+    picture = np.triu(np.full((200, 200), 255), k=1)
+    part = add_picture(doc, picture, (20, 20))
+    part.matrix = Matrix.compose(100, 200, angle, 20, 20, 0)
+    add_step(
+        context_initializer,
+        doc,
+        "EngraveStep",
+        line_interval_mm=INTERVAL,
+        scan_angle=scan_angle,
+    )
+
+    box = job_ops(doc, machine).rect()
+    _job, burns = send(doc, machine)
+
+    xs = [x for b in burns for x in (b.x0, b.x1)]
+    ys = [y for b in burns for y in (b.y0, b.y1)]
+    ink = (min(xs), min(ys), max(xs), max(ys))
+    assert box == pytest.approx(ink, abs=3 * INTERVAL)
