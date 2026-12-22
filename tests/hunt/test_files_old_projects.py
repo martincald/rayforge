@@ -1,5 +1,7 @@
 """Projects of the versions before SwiftCut 0.1, from tests/assets."""
 
+import asyncio
+
 import pytest
 from files_harness import ASSETS, an_editor, lab_machine
 
@@ -39,3 +41,5 @@ async def test_an_old_engraving_opens_as_an_engraving(
             for step in layer.workflow:
                 assert step.power == 1.0
                 assert getattr(step, "max_power_level", 1.0) == 1.0
+        # Its job: seconds of tracing on a slow Mac.
+        assert await asyncio.to_thread(task_mgr.wait_until_settled, 60_000)
