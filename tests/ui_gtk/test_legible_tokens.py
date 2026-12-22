@@ -18,6 +18,7 @@ import pytest
 from gi.repository import Adw, GLib, GObject, Gtk
 from raygeo.geo import Matrix
 
+from swiftcut.core.layer import Layer
 from swiftcut.shared.gcodeedit.editor import GcodeEditor
 from swiftcut.shared.util.glib import connect_weak
 from swiftcut.ui_gtk import theme
@@ -26,6 +27,7 @@ from swiftcut.ui_gtk.canvas.overlays import (
     render_selection_frame,
 )
 from swiftcut.ui_gtk.canvas.worldsurface import _GRID_ALPHA
+from swiftcut.ui_gtk.doceditor.property_providers.layer import ChipChooser
 from swiftcut.ui_gtk.machine.console import Console
 from swiftcut.ui_gtk.machine.jog_widget import JogWidget
 from tests.ui_gtk.test_overlay_material import (
@@ -184,6 +186,28 @@ def test_a_live_toggle_wears_the_selected_look(ui_context_initializer, host):
     try:
         assert _ink(on) == _rgba(tokens, "sc_accent_text")
         assert _ink(off) != _ink(on)
+    finally:
+        window.destroy()
+
+
+def test_the_current_layer_chip_wears_the_selected_look(
+    ui_context_initializer,
+):
+    theme.install()
+    layers = [Layer("Cut"), Layer("Engrave")]
+    chooser = ChipChooser(lambda layer: None)
+    chooser.update(layers, {layers[0].uid})
+    window = Gtk.Window(child=chooser.widget)
+    window.present()
+    _pump()
+    tokens = _tokens(Adw.StyleManager.get_default().get_dark())
+    try:
+        on, off = (chooser._buttons[layer.uid] for layer in layers)
+        assert _ink(on) == _rgba(tokens, "sc_accent_text")
+        # The icon sits on the layer's own colour, not on the accent.
+        for button in (on, off):
+            icon = button.get_child().get_first_child()
+            assert _ink(icon) == _rgba(tokens, "sc_fg")
     finally:
         window.destroy()
 

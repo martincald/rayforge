@@ -38,7 +38,8 @@ def layer_chip(layer: Layer) -> Gtk.Image:
     apply_css(
         stylesheet(
             f".{css_class} "
-            f"{{ background: {bg}; border-radius: $radius_chip; "
+            f"{{ background: {bg}; color: @sc_fg; "
+            "border-radius: $radius_chip; "
             "padding: $compact_space_control; }"
         )
     )
@@ -127,10 +128,6 @@ class ChipChooser(LayerChooser):
             button = self._buttons[layer.uid]
             is_current = layer.uid in current
             button.set_active(is_current)
-            if is_current:
-                button.add_css_class("accent")
-            else:
-                button.remove_css_class("accent")
             self._checks[layer.uid].set_visible(is_current)
             button.set_tooltip_text(_tooltip(layer, is_current))
 
@@ -140,6 +137,7 @@ class ChipChooser(LayerChooser):
             self.widget.remove(child)
         for layer in layers:
             button = Gtk.ToggleButton()
+            button.add_css_class("sc-choice")
             box = Gtk.Box(spacing=COMPACT_SPACE_CONTROL)
             box.append(layer_chip(layer))
             box.append(_layer_label(layer))
