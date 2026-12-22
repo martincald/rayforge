@@ -10,7 +10,6 @@ def _step_types(doc) -> list[str]:
     ]
 
 
-@pytest.mark.xfail(strict=True, reason="the old engrave and frame labels")
 @pytest.mark.parametrize(
     ("name", "types"),
     [
@@ -36,3 +35,7 @@ async def test_an_old_engraving_opens_as_an_engraving(
     with an_editor(task_mgr, context_initializer) as editor:
         assert editor.file.load_project_from_path(ASSETS / f"{name}.ryp")
         assert _step_types(editor.doc) == types
+        for layer in editor.doc.layers:
+            for step in layer.workflow:
+                assert step.power == 1.0
+                assert getattr(step, "max_power_level", 1.0) == 1.0

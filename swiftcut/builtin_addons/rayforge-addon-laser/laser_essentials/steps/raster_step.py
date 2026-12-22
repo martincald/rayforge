@@ -410,6 +410,9 @@ class EngraveStep(LaserStep):
             "max_power_level",
             legacy.get("max_power", data.get("max_power", 1.0)),
         )
+        if step.max_power_level > 1:
+            # The oldest files have the machine's highest power there.
+            step.max_power_level = 1.0
         if "max_power_level" not in data:
             # Legacy engrave files stored the raster ceiling under the
             # max_power key; don't let it leak into the hardware max slot.

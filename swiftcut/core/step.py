@@ -52,6 +52,10 @@ _REMOVED_STEP_TYPES = {
 # them. Documents saved without a step_type name the type by its label.
 _LEGACY_TYPELABELS = {
     "Contour": "ContourStep",
+    "Engrave (Raster)": "EngraveStep",
+    "Engrave (Depth-Aware)": "EngraveStep",
+    "Engrave (Dither)": "EngraveStep",
+    "Frame Outline": "FrameStep",
     "Shrink Wrap": "ShrinkWrapStep",
     "Wavefront": "WavefrontStep",
 }
