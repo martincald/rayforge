@@ -1,8 +1,10 @@
+import functools
 import io
 import logging
 import warnings
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Any, Optional, cast
 
+from ...core.vectorization_spec import PassthroughSpec
 from ..base_renderer import (
     RasterRenderer,
     RenderSpecification,
@@ -20,6 +22,38 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# Source metadata: the object numbers of the optional-content groups
+# that each top-level layer shows, by the layer's name.
+LAYER_GROUPS = "pdf_layer_groups"
+
+
+@functools.lru_cache(maxsize=16)
+def _only_groups(data: bytes, shown: frozenset[int]) -> bytes:
+    """The PDF with every optional-content group off but the shown."""
+    # Imported here: pypdf takes about 0.1 s to import.
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import ArrayObject, NameObject
+
+    reader = PdfReader(io.BytesIO(data))
+    properties = cast("dict[str, Any]", reader.root_object["/OCProperties"])
+    numbers = [group.idnum for group in properties["/OCGs"]]
+    writer = PdfWriter(clone_from=reader)
+    properties = cast("dict[str, Any]", writer.root_object["/OCProperties"])
+    groups = properties["/OCGs"]
+    config = properties["/D"]
+    for key in ("/BaseState", "/AS"):
+        if key in config:
+            del config[key]
+    for key, on in (("/ON", True), ("/OFF", False)):
+        config[NameObject(key)] = ArrayObject(
+            group
+            for number, group in zip(numbers, groups)
+            if (number in shown) == on
+        )
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
 
 class PdfRenderer(RasterRenderer):
     """Renders PDF data."""
@@ -30,9 +64,41 @@ class PdfRenderer(RasterRenderer):
         target_size: tuple[int, int],
         source_context: "RenderContext",
     ) -> "RenderSpecification":
-        return crop_render_spec(
+        spec = crop_render_spec(
             segment, target_size, source_context, apply_mask=False
         )
+        spec.data = self._shown_layers(
+            spec.data, segment, source_context.metadata
+        )
+        return spec
+
+    @staticmethod
+    def _shown_layers(
+        data: bytes,
+        segment: Optional["SourceAssetSegment"],
+        metadata: dict[str, Any],
+    ) -> bytes:
+        """The PDF with only the layers the segment is made of."""
+        groups = metadata.get(LAYER_GROUPS)
+        if (
+            not groups
+            or segment is None
+            or not isinstance(segment.vectorization_spec, PassthroughSpec)
+        ):
+            return data
+        spec = segment.vectorization_spec
+        if segment.layer_id in groups:
+            shown = [segment.layer_id]
+        else:
+            shown = spec.active_layer_ids or list(groups)
+        if set(shown) >= set(groups):
+            return data
+        numbers = frozenset(n for name in shown for n in groups.get(name, []))
+        try:
+            return _only_groups(data, numbers)
+        except Exception:
+            logger.warning("Could not pick layers of a PDF", exc_info=True)
+            return data
 
     def render_preview_image(
         self,

@@ -137,7 +137,6 @@ async def test_further_pages_are_reported(doc_editor, tmp_path):
     assert found.told or len(found.strokes()) == 2
 
 
-@bug("the engraving of a layer is made from the whole page")
 @pytest.mark.parametrize("suffix", [".ai", ".pdf"])
 async def test_engraving_a_layer_leaves_the_others_out(
     doc_editor, tmp_path, suffix

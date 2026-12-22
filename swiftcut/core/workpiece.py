@@ -879,7 +879,7 @@ class WorkPiece(DocItem):
 
         if source is not None and not spec.kwargs:
             raw_image = source.get_cached_base_image(
-                id(spec.data), spec.width, spec.height
+                hash(spec.data), spec.width, spec.height
             )
 
         if raw_image is None:
@@ -891,7 +891,7 @@ class WorkPiece(DocItem):
                 return None
             if source is not None and not spec.kwargs:
                 source.cache_base_image(
-                    id(spec.data), spec.width, spec.height, raw_image
+                    hash(spec.data), spec.width, spec.height, raw_image
                 )
 
         # 4. Process (Crop/Mask/Resize) based on the spec

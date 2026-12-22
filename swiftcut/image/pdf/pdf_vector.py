@@ -36,7 +36,7 @@ from ..structures import (
 )
 from ..util import to_mm
 from .pdf_layers import PdfLayer, PdfLayers, read_layers
-from .renderer import PDF_RENDERER
+from .renderer import LAYER_GROUPS, PDF_RENDERER
 
 logger = logging.getLogger(__name__)
 
@@ -297,6 +297,13 @@ class PdfVectorImporter(Importer):
             width_mm=width_mm,
             height_mm=height_mm,
         )
+        groups: dict[str, list[int]] = {}
+        for top in self._layers.top:
+            groups.setdefault(top.name, []).extend(
+                layer.xref for layer in top.walk() if layer.visible
+            )
+        if groups:
+            source.metadata[LAYER_GROUPS] = groups
 
         return source
 
