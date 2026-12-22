@@ -31,11 +31,6 @@ FROM_TOP = '<path fill="none" stroke="#000" d="M30 10L10 50L50 45Z"/>'
 HOLE = ((0.25, 0.25), (0.75, 0.25), (0.75, 0.75), (0.25, 0.75))
 
 
-lost_tabs = pytest.mark.xfail(
-    strict=True, reason="tabs are kept by segment number only"
-)
-
-
 @pytest.fixture
 def bench(doc_editor, context_initializer):
     """The editor, a lab machine and one layer with one Contour step."""
@@ -173,9 +168,9 @@ def _plate(layer):
 @pytest.mark.parametrize(
     ("deleted", "tabbed"),
     [
-        pytest.param({1, 2, 3, 4}, 6, id="outline deleted", marks=lost_tabs),
+        pytest.param({1, 2, 3, 4}, 6, id="outline deleted"),
         pytest.param({6, 7, 8, 9}, 2, id="hole deleted"),
-        pytest.param({2}, 3, id="side before it deleted", marks=lost_tabs),
+        pytest.param({2}, 3, id="side before it deleted"),
     ],
 )
 def test_a_tab_stays_where_it_is_when_lines_are_deleted(
@@ -195,7 +190,6 @@ def test_a_tab_stays_where_it_is_when_lines_are_deleted(
     assert there == pytest.approx(where)
 
 
-@lost_tabs
 def test_a_hole_keeps_its_tab_when_the_outline_is_deleted(bench):
     editor, machine, layer = bench
     plate = _plate(layer)

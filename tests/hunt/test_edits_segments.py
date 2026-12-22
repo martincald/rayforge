@@ -19,8 +19,10 @@ from edits_harness import (
     place,
     polygons,
 )
+from raygeo.geo import Geometry, Move
 
 from swiftcut.core.vectorization_spec import PassthroughSpec
+from swiftcut.doceditor.edit_cmd import _without_segments
 
 HOLE = ((0.25, 0.25), (0.75, 0.25), (0.75, 0.75), (0.25, 0.75))
 OUTLINE_SIDES = (1, 2, 3, 4)
@@ -40,20 +42,7 @@ def plate(doc_editor, context_initializer):
     return doc_editor, machine, shape
 
 
-@pytest.mark.parametrize(
-    "side",
-    [
-        side
-        if side in (4, 9)
-        else pytest.param(
-            side,
-            marks=pytest.mark.xfail(
-                strict=True, reason="the next line starts where the last ended"
-            ),
-        )
-        for side in OUTLINE_SIDES + HOLE_SIDES
-    ],
-)
+@pytest.mark.parametrize("side", OUTLINE_SIDES + HOLE_SIDES)
 def test_deleting_one_side_adds_no_cut(plate, side):
     editor, machine, shape = plate
     before = job_bytes(editor.doc, machine)
@@ -65,6 +54,35 @@ def test_deleting_one_side_adds_no_cut(plate, side):
     stray = burnt_apart(after, before)
     assert stray == 0
     assert burnt_length(after) == pytest.approx(600 - length, abs=0.2)
+
+
+def test_curves_stay_where_they_are():
+    """Each kept command starts and ends where it did, whatever it is."""
+    outline = Geometry()
+    outline.move_to(0, 0)
+    outline.line_to(10, 0)
+    outline.arc_to(10, 10, 0, 5)
+    outline.bezier_to(0, 10, 7, 12, 3, 12)
+    outline.line_to(0, 0)
+    outline.move_to(2, 2)
+    outline.arc_to(4, 2, 1, 0, clockwise=False)
+    outline.line_to(2, 2)
+    drawn = [i for i, c in enumerate(outline.data) if not isinstance(c, Move)]
+
+    def pieces(geometry, indices):
+        return [
+            [geometry.get_point_at(i, t)[:2] for t in (0.0, 0.3, 1.0)]
+            for i in indices
+        ]
+
+    for mask in range(1 << len(drawn)):
+        gone = {i for n, i in enumerate(drawn) if mask >> n & 1}
+        kept = [i for i in drawn if i not in gone]
+        left, new_index = _without_segments(outline, gone)
+        assert pieces(left, [new_index[i] for i in kept]) == pieces(
+            outline, kept
+        )
+        assert sum(not isinstance(c, Move) for c in left.data) == len(kept)
 
 
 @pytest.mark.parametrize("sides", [OUTLINE_SIDES, HOLE_SIDES])
