@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 import cairo
 import pytest
-from gi.repository import Adw, GLib, Gtk
+from gi.repository import Adw, GLib, GObject, Gtk
 from raygeo.geo import Matrix
 
 from swiftcut.shared.gcodeedit.editor import GcodeEditor
@@ -253,10 +253,11 @@ def test_a_theme_switch_hook_keeps_nothing_alive():
     calls.clear()
     del follower
     gc.collect()
-    source.set_value(2)
 
     assert gone() is None
-    assert calls == []
+    assert not GObject.signal_has_handler_pending(
+        source, GObject.signal_lookup("value-changed", Gtk.Adjustment), 0, True
+    )
 
 
 def test_an_empty_console_says_what_it_is_for(ui_context_initializer):

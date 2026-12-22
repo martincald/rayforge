@@ -17,12 +17,14 @@ def connect_weak(source, signal: str, method: Callable) -> None:
 
     def call(*args):
         alive = ref()
-        if alive is None:
-            source.disconnect(handler)
-        else:
+        if alive is not None:
             alive(*args)
 
+    # The handler goes with the object, not at the next signal.
     handler = source.connect(signal, call)
+    weakref.finalize(
+        method.__self__, source.disconnect, handler
+    ).atexit = False
 
 
 @contextmanager
