@@ -560,7 +560,8 @@ def _draws(element: ET.Element, tag: str) -> bool:
 def extract_layer_manifest(data: bytes) -> list[dict[str, Any]]:
     """
     Parses the SVG to find top-level groups with IDs, treating them as layers.
-    Also counts the number of geometric elements in each layer.
+    Also counts the number of geometric elements in each layer, a <use>
+    (a clone, a symbol) as one.
     """
     if not data:
         return []
@@ -573,7 +574,8 @@ def extract_layer_manifest(data: bytes) -> list[dict[str, Any]]:
             # Count visual elements recursively to detect empty layers
             feature_count = 0
             for elem in child.iter():
-                if _get_local_tag_name(elem) in SHAPE_TAGS:
+                tag = _get_local_tag_name(elem)
+                if tag in SHAPE_TAGS or tag == "use":
                     feature_count += 1
 
             layers.append(
