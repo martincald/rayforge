@@ -9,8 +9,9 @@ import pytest
 pytestmark = pytest.mark.ui
 
 
+# Both after ui_context_initializer: GTK sets the locale as it starts.
 @pytest.fixture
-def decimal_comma():
+def decimal_comma(ui_context_initializer):
     before = locale.setlocale(locale.LC_NUMERIC)
     for name in ("de_DE.UTF-8", "de_DE.utf8", "es_ES.UTF-8", "es_ES.utf8"):
         try:
@@ -26,7 +27,7 @@ def decimal_comma():
 
 
 @pytest.fixture
-def decimal_point():
+def decimal_point(ui_context_initializer):
     before = locale.setlocale(locale.LC_NUMERIC)
     locale.setlocale(locale.LC_NUMERIC, "C")
     yield
