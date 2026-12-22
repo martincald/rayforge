@@ -134,32 +134,27 @@ def _build_rect(w: float, h: float, cr: float) -> Geometry:
         geo.close_path()
     else:
         cr = min(cr, hw, hh)
-        segments = 8
-        pts = _rounded_rect_points(-hw, -hh, w, h, cr, segments)
-        geo.move_to(pts[0][0], pts[0][1])
-        for px, py in pts[1:]:
-            geo.line_to(px, py)
+        dx, dy = hw - cr, hh - cr
+        geo.move_to(-hw, -dy)
+        quarter = math.pi / 2
+        # The straight side before each corner, and the corner.
+        for number, (side, center) in enumerate(
+            (
+                (0.0, (-dx, -dy)),
+                (dx, (dx, -dy)),
+                (dy, (dx, dy)),
+                (dx, (-dx, dy)),
+            )
+        ):
+            start = math.pi + number * quarter
+            if side > 0:
+                geo.line_to(
+                    center[0] + cr * math.cos(start),
+                    center[1] + cr * math.sin(start),
+                )
+            _add_ellipse_arc(geo, center, (cr, cr), start, quarter)
         geo.close_path()
     return geo
-
-
-def _rounded_rect_points(
-    x: float, y: float, w: float, h: float, r: float, seg: int
-) -> list[tuple[float, float]]:
-    pts: list[tuple[float, float]] = []
-    for i in range(seg + 1):
-        a = (math.pi / 2) * (i / seg)
-        pts.append((x + r - r * math.cos(a), y + r - r * math.sin(a)))
-    for i in range(seg + 1):
-        a = (math.pi / 2) * (i / seg)
-        pts.append((x + w - r + r * math.sin(a), y + r - r * math.cos(a)))
-    for i in range(seg + 1):
-        a = (math.pi / 2) * (i / seg)
-        pts.append((x + w - r + r * math.cos(a), y + h - r + r * math.sin(a)))
-    for i in range(seg + 1):
-        a = (math.pi / 2) * (i / seg)
-        pts.append((x + r - r * math.sin(a), y + h - r + r * math.cos(a)))
-    return pts
 
 
 def _build_ellipse(rx: float, ry: float) -> Geometry:
@@ -167,19 +162,37 @@ def _build_ellipse(rx: float, ry: float) -> Geometry:
     if rx <= 0 or ry <= 0:
         return geo
 
-    n_segments = 32
-    pts: list[tuple[float, float]] = []
-    for i in range(n_segments):
-        a = 2 * math.pi * i / n_segments
-        pts.append((rx * math.cos(a), ry * math.sin(a)))
-
-    if pts:
-        geo.move_to(pts[0][0], pts[0][1])
-        for px, py in pts[1:]:
-            geo.line_to(px, py)
-        geo.close_path()
-
+    geo.move_to(rx, 0.0)
+    _add_ellipse_arc(geo, (0.0, 0.0), (rx, ry), 0.0, 2 * math.pi)
+    geo.close_path()
     return geo
+
+
+def _add_ellipse_arc(
+    geo: Geometry,
+    center: tuple[float, float],
+    radii: tuple[float, float],
+    start: float,
+    sweep: float,
+) -> None:
+    """Continue the path along an ellipse, a curve per eighth of a turn."""
+    cx, cy = center
+    rx, ry = radii
+    curves = max(1, round(abs(sweep) / (math.pi / 4)))
+    step = sweep / curves
+    k = 4.0 / 3.0 * math.tan(step / 4.0)
+    for number in range(curves):
+        a = start + number * step
+        b = a + step
+        ax, ay, bx, by = math.cos(a), math.sin(a), math.cos(b), math.sin(b)
+        geo.bezier_to(
+            cx + rx * bx,
+            cy + ry * by,
+            cx + rx * (ax - k * ay),
+            cy + ry * (ay + k * ax),
+            cx + rx * (bx + k * by),
+            cy + ry * (by - k * bx),
+        )
 
 
 def _build_path_from_verts_and_prims(

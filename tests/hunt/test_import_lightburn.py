@@ -145,17 +145,7 @@ async def test_a_shape_that_is_not_imported_is_reported(
     assert found.told or length(found.strokes()) > 200
 
 
-coarse = bug("an ellipse is imported as 32 straight lines")
-
-
-@pytest.mark.parametrize(
-    "radius",
-    [
-        5,
-        pytest.param(50, marks=coarse),
-        pytest.param(200, marks=coarse),
-    ],
-)
+@pytest.mark.parametrize("radius", [5, 50, 200])
 async def test_a_circle_is_round(doc_editor, tmp_path, radius):
     """Within 0.05 mm, half the kerf of the lab's lasers. SwiftCut's
     own arcs are 0.01 mm true."""
@@ -172,6 +162,28 @@ async def test_a_circle_is_round(doc_editor, tmp_path, radius):
     center = (circle.min(axis=0) + circle.max(axis=0)) / 2
     flat = radius - np.hypot(*(middles - center).T).min()
     assert flat < 0.05
+
+
+@pytest.mark.parametrize("corner", [10, 20, 30])
+async def test_a_rounded_corner_is_round(doc_editor, tmp_path, corner):
+    """80 x 40 mm; a corner is at most half the short side."""
+    path = write_lightburn(
+        tmp_path / "f.lbrn2",
+        lightburn_cut(0),
+        lightburn_shape("Rect", 0, 100, 100, W=80, H=40, Cr=corner),
+    )
+
+    found = await import_file(doc_editor, path)
+
+    (outline,) = found.canvas()
+    outline = np.vstack((outline, (outline[1:] + outline[:-1]) / 2))
+    points = np.abs(outline - (outline.min(axis=0) + outline.max(axis=0)) / 2)
+    radius = min(corner, 20)
+    beyond = np.maximum(points - (40 - radius, 20 - radius), 0)
+    off = np.max(beyond, axis=1), np.hypot(*beyond.T)
+    straight = np.min(beyond, axis=1) == 0
+    distance = np.where(straight, off[0], off[1])
+    assert distance == pytest.approx(np.full(len(points), radius), abs=0.02)
 
 
 def lightburn_picture(cut: int, x: float, y: float) -> str:
