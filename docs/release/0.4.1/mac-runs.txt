@@ -11,3 +11,10 @@
    App: version 0.4.1, build 4847; no test-only package; scipy is in the app: 465 modules, 82 compiled files
    Sketch in the built app: ok, a 100 mm line set to 80 mm is 80.000 mm (scipy 1.18.0, from inside SwiftCut.app)
    PKG installed on the runner: all checks passed
+4  52777904265  the tag v0.4.1, 2c32665e8 (2026-12-30): green on the first try, 15:17 to 15:38 UTC
+   Tests: 8669 passed, 12 skipped, 105 xfailed in 897 s (2 workers)
+   App: version 0.4.1, build 4854; no test-only package; scipy is in the app: 465 modules, 82 compiled files
+   Sketch in the built app: ok, a 100 mm line set to 80 mm is 80.000 mm (scipy 1.18.0, from inside SwiftCut.app)
+   PKG installed on the runner: all checks passed
+   2a3f07c6ff19b1bc331e85a154720031f8d58c2df75243ee4858ba83d64cca72  SwiftCut-0.4.1.pkg
+   460974a30d7571bdfdb01113fa541f3888b5eea0615d8e70adedbb4353923a15  SwiftCut-0.4.1.dmg

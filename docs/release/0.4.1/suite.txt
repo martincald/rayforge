@@ -26,3 +26,5 @@ tests/hunt/test_lead_edit_during_build.py::test_without_auto_update_start_sends_
 363f2a0ba: UI files 186 of 186 (2326 passed, 13 xfailed), job hashes the same, UIS-04 6 of 6; memory gates not repeated
 11fd0f35f, as on the Mac, in four parts at once: 8671 passed, 0 failed, 12 skipped, 105 xfailed
 11fd0f35f, tests/hunt three more times on one thread each: 545 passed, 1 failed each (test_opening_50_projects..., asyncio pool threads; skipped on a Mac)
+2c32665e8 (the tag), pixi run test --dist worksteal, 2026-12-30: 8671 passed, 12 skipped, 105 xfailed in 108.67 s
+2c32665e8, memory gates alone: 2 passed, 3 xfailed (the known misses of 0.4.0)

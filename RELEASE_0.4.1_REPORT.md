@@ -1,48 +1,71 @@
-# SwiftCut 0.4.1 release report (2026-12-22)
+# SwiftCut 0.4.1 release report (2026-12-30)
 
-**NOT FINISHED. The work stopped at a usage limit, before the tag.** There is
-no tag `v0.4.1` and no release build, and nothing is in
-`dist-release/0.4.1/`. `fix/ruida-driver` holds the merge, the version and the
-test repairs.
+**Built and green: a test build, not for the lab yet.** Unsigned, from the tag
+`v0.4.1` on `2c32665e8`. The run:
+https://github.com/martincald/rayforge/actions/runs/52777904265
 
 ## Not done or uncertain
 
-1. **The tag and its Mac build.** Three of the at most four attempts are used,
-   counting two for which GitHub had no Mac. The repaired tests have not run on
-   a Mac yet. A tag run stops at the first failed test, before it builds.
-2. Download, sizes, SHA-256 and the check of the PKG: not done.
-3. Nothing was tried on a real laser or by hand on a Mac. **Not for the lab.**
-4. JOB-01 is open: cut a letter F on scrap to see which way up a job is.
-5. 27 known S1 faults are not fixed, and the bug hunt fixes bring rare new
+1. **Never on a real laser, never used by hand on a Mac.** The Mac runner
+   installed it, and opened the built app once to solve one sketch.
+2. **JOB-01 is open.** Cut a letter F on scrap to see which way up a job is,
+   before any lab use.
+3. **27 known S1 faults are not fixed**, and the bug hunt fixes bring rare new
    ones (IMP-57, IMP-58, RAS-12, FIL-19, FIL-20, PLT-18, PLT-19): see
    `BUG_HUNT_REPORT.md`.
-6. Two rare controller races, also in 0.4.0, are not fixed (below).
+4. **Three faults that matter at the laser are in this build** and are fixed
+   only on the unreleased branch `safety/0.4.2`. From
+   `SAFETY_0.4.2_REPORT.md`; I did not test them again:
+   - a hidden layer is still cut, engraved and framed;
+   - a job that runs past the bed is not refused;
+   - a Start can wait for ever although its job is ready (58 of 3600 tries).
+5. Two rare controller races, also in 0.4.0, are not fixed (below).
+6. The app is unsigned, so Santa must allow it.
 
-## Is scipy in the Mac app?
+## The files
 
-**Yes, in the third dry run** (`14880b631`, same app code): 465 modules and 82
-compiled files, and the built app on the Mac set a 100 mm line to 80.000 mm.
-That run is red only because of four test problems, repaired since:
-https://github.com/martincald/rayforge/actions/runs/51072602930
-Its files are dry-run files, not the release: PKG `f68289fc520587f3fd2fc34c17d25a14908786818b16b22323f709da520c63ec`,
-DMG `1a921bc0ba9d474c498394f06c7c2519bfa4102b449a9e3240a2e229ed3594da`.
-Runs 1 and 2 got no machine: 51058595257, 51061674681.
+| File | Bytes | SHA-256 |
+|---|---|---|
+| `SwiftCut-0.4.1.pkg` | 178,127,765 | `2a3f07c6ff19b1bc331e85a154720031f8d58c2df75243ee4858ba83d64cca72` |
+| `SwiftCut-0.4.1.dmg` | 215,082,270 | `460974a30d7571bdfdb01113fa541f3888b5eea0615d8e70adedbb4353923a15` |
 
-## To finish
+On the server: `~/projects/swiftcut/dist-release/0.4.1/`, checked against the
+runner's `SHA256SUMS`. On GitHub: the run's artifacts `SwiftCut-0.4.1-pkg` and
+`SwiftCut-0.4.1-dmg`, until 2027-03-30.
 
-In `~/projects/.worktrees/swiftcut/release-0.4.1`, on the tip of
-`fix/ruida-driver`:
+Version 0.4.1, build 4854, arm64, macOS 12 or later. I opened both files here
+too: the PKG and the DMG hold the same app, file for file, with no test package
+in it.
 
-1. `git tag -a v0.4.1 -m "SwiftCut 0.4.1"`, then
-   `git push origin refs/tags/v0.4.1`. It starts only `release-pkg.yml` (two
-   publishing workflows start and skip themselves). This is attempt 4.
-2. When green, download the PKG and DMG to
-   `~/projects/swiftcut/dist-release/0.4.1/`, compare with `SHA256SUMS`, and
-   put sizes, hashes and the run link here.
+## Is scipy in the Mac app? Yes (PLT-01)
 
-First check on a Mac: draw a 100 mm sketch line, set it to 80, and see 80 on
-the canvas. Then the Mac lists in `UI_SMOOTHER_REPORT.md` and
-`RELEASE_0.4.0_REPORT.md`. Santa must allow the unsigned app.
+- In the bundle: 465 modules and 82 compiled files. The same count came out on
+  the runner and here. 0.4.0 has none of either.
+- In use: the built app on the Mac set a 100 mm line to 80 mm, and it became
+  80.000 mm, with the scipy 1.18.0 from inside `SwiftCut.app`.
+- The build now fails if scipy is missing or if that sketch comes out wrong. If
+  the app opens no window on the runner, it only warns; this time it solved it.
+
+## Check first on a Mac
+
+1. Draw a 100 mm line in a sketch and set it to 80. The canvas must show 80.
+   In 0.4.0 nothing happened.
+2. The seven checks under "NEEDS-OWNER" in `UI_SMOOTHER_REPORT.md`, about 15
+   minutes. Only the last one needs the laser.
+3. "Checks only you can do" in `BUG_HUNT_REPORT.md`. The letter F is the one
+   that decides about the lab.
+
+## The Mac runs: four attempts, all used
+
+| | Run | On | Result |
+|---|---|---|---|
+| 1 | 51058595257 | `14880b631` | GitHub had no Mac; nothing ran |
+| 2 | 51061674681 | `14880b631` | the same |
+| 3 | 51072602930 | `14880b631` | red: four test problems (below). Build, scipy, sketch and install passed |
+| 4 | 52777904265 | the tag, `2c32665e8` | **green**, first try: 8669 passed, 0 failed, 12 skipped, 105 expected failures; bundle, sketch and install checks passed |
+
+Two tests fewer pass on the Mac than here because three need Linux and one
+needs macOS. The same 8786 tests were collected on both.
 
 ## The merge
 
@@ -75,7 +98,8 @@ Commits on top of the merges:
 11. `363f2a0ba` test: an addon test does not hand its context to the next test
 12. `217607649` test: the wait for an opened project covers its second build
 13. `11fd0f35f` test(ruida): Stop has its turn before the encoding ends
-14. a documents-only commit with this report
+14. `2c32665e8` docs(release): evidence so far (**the tag `v0.4.1`**)
+15. a documents-only commit above the tag, with this report
 
 Commits 8 to 13 change tests only. The app is the same as in `14880b631`.
 
@@ -116,7 +140,7 @@ Commits 8 to 13 change tests only. The app is the same as in `14880b631`.
      was always the last command, and no job data was sent. So a Stop in that
      instant can still see the head start to move, and then stop.
 
-**Left alone, all also in 0.4.0:**
+**Left alone** (the first three are in 0.4.0 too):
 
 - Codex pointed out two rarer relatives of that race, by reading only: a
   controller made in the instant the other laser is chosen could still
@@ -145,6 +169,11 @@ Commits 8 to 13 change tests only. The app is the same as in `14880b631`.
 | Undo within a second of a resize (UIS-04) | both | 6 of 6 |
 | The same after the test repairs | `363f2a0ba` | 8671 passed, 0 failed; UI files 186 of 186; hashes the same; UIS-04 6 of 6. Memory gates not repeated |
 | The suite as the Mac runs it, 2 workers | `11fd0f35f` | 8671 passed, 0 failed |
+| Full suite on the tagged commit, before the tag | `2c32665e8` | 8671 passed, 0 failed, 12 skipped, 105 expected failures |
+| Memory gates, alone | `2c32665e8` | 2 passed, and the 3 known misses of 0.4.0 |
+
+Between `363f2a0ba` and the tag only four test files and documents changed, so
+the UI files, job hashes and undo tests were not run again.
 
 The two extra tests are the ones for the pytest exclusion and for the race.
 Details: `docs/release/0.4.1/`.
